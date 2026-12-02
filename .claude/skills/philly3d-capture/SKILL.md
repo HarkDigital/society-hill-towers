@@ -345,9 +345,9 @@ share of pixels over 24 levels from A next to the second A's. What made the nois
 - **Traffic.** `trafficReconcile` runs every 1,000 ms of REAL time, not per frame, so a build whose frames are faster
   spawns its cars somewhere else even where main matches itself exactly. Click `btnTraffic` off in every pose's `js`
   (or expect cars in the diff).
-- **People.** The walkers (Round 227) are off unless the page is opened with `?people=1`; under it they move by the
-  real second, so `__dbg.people(false)` takes them out of a parity pose and `__dbg.peopleAt(t)` pins their second for a
-  capture that must repeat (`__dbg.peopleAt(null)` lets it go).
+- **People.** The walkers (Round 227) are on by default since Round 265 (`?people=0` builds none, tier 2 has none,
+  and `?people=1` reads as on); they move by the real second, so `__dbg.people(false)` takes them out of a parity pose
+  and `__dbg.peopleAt(t)` pins their second for a capture that must repeat (`__dbg.peopleAt(null)` lets it go).
 - **Take the floor before believing a number.** Render main twice and compare main against main first (Round 228). On
   Nov 10 most poses came back at 0.000% but two did not: `r-walnut-topdown` differs by about 1% between two renders of
   the SAME page (one grove whose art lands late; the top block is at (256, 256)), and `x-30th-st` by about 6% some runs.
@@ -378,6 +378,20 @@ share of pixels over 24 levels from A next to the second A's. What made the nois
 - **River and tree poses.** A parity pose set with its noise run now includes river and tree poses, and their water and
   wind differ between two runs of the SAME build by up to about 1.3% of pixels (measured Nov 10 for Round 225:
   kelly-drive 1.26%, r-banks-low 0.87%). Read those poses against the noise run, never against zero.
+- **Start the arms together, on one poses file (Round 277).** Two renders of main started in the same batch agreed
+  far more closely than two started minutes apart: the waterfront poses read 0.000% over 24 levels in one batch against
+  1.7 to 2.4% across batches (most likely the live feeds and everything that runs by the real second, which a batch
+  shares). And a pose compares only with itself in the SAME poses file: the towers' meadow taken as one of 3 poses and
+  as one of 13 differed by about 1% at a low eye among the trees, on one build. So start A, B and both noise arms in
+  one batch (at most three captures at once, the rest in the next batch with its own noise arm), give every arm the
+  same poses file, and isolate a difference with single-hatch runs on that same file, never against an earlier set.
+- **A default-on look is read with its hatches first (Round 277).** Prove the new build equals main with every hatch
+  of the round set (CLAUDE.md lists a round's parity flags), then take the default-on set apart one hatch at a time.
+  `scripts/parity_cmp.py <A> <B>` prints each pose's share over 24 and over 8 levels. `--eval scripts/progs.js` proves
+  "no shader text changed" in the same pass: it hashes `gl.getShaderSource` of every linked program's two shaders, and
+  three's `cacheKey`, into one fingerprint a run. Its `src` must match main's, while `key` may differ where the order
+  of first use moved (two ShaderMaterials swapped three's internal ids when the bus lamps' set was first drawn
+  earlier; the texts were identical), and it reports a pending GL error and `PERF.failed` beside them.
 
 ### 7e. Save a Picture's own output (Round 277)
 
