@@ -44,7 +44,7 @@ Every `ROOT / "..."` input of `build.py` and every `*.py` in the folder is liste
 | File | Role |
 |---|---|
 | `society-hill-towers.html` | The built, self-contained page (24.85 MB raw / 10.58 MB gzip). Output of `build.py`, committed, served by both homes. |
-| `template.html` | Page shell: a real document head (title, description, canonical, OG/Twitter card, inlined favicons), the veil, bar, panels, the bottom credit line, and the `{{CSS}} {{DATA}} {{THREE}} {{REBUILDS}} {{APP}} {{ABOUT_BODY}} {{FAVICON_SVG_B64}} {{FAVICON_32_B64}} {{APPLE_ICON_B64}}` placeholders. |
+| `template.html` | Page shell: a real document head (title, description, canonical, OG/Twitter card, inlined favicons), the veil, bar, panels, the on-screen credit chip (`#creditchip`, Round 277; Round 87 took the old bottom line away), the first script that sets `body.hud2` for the phone HUD unless `?hud=old`, and the `{{CSS}} {{DATA}} {{THREE}} {{REBUILDS}} {{APP}} {{ABOUT_BODY}} {{FAVICON_SVG_B64}} {{FAVICON_32_B64}} {{APPLE_ICON_B64}}` placeholders. |
 | `privacy.html` | The privacy policy (Round 164), served at https://philly3d.com/privacy.html by `deploy_philly3d.sh` (which checks the live copy) and linked from the About panel (`#aboutPrivacy`). It covers the site and the apps: Google Analytics runs on the website only (`GA_ID` and `ON_SITE` in app.js), Search Console, the load beacon, location on the device. Change the date at the top with any change. |
 | `app.js` | All application code (~22,800 lines, one IIFE). Everything interesting is here; see Architecture. |
 | `rebuilds/_kit.js`, `rebuilds/<id>.js` | The landmark rebuilds (Round 161): the modelling kit (`RB.kit(THREE)`: frames, boxes, extrusions, roofs, pediments, columns and colonnades, window grids, crenellations, canvas signs, per-material merge; `K.mat` takes a photo colour and stores it for the legacy pipeline, calibrated on the Museum of Art's Kasota stone) and one file per rebuilt building (`t30` 30th Street Station, `ww` the Fairmount Water Works, `esp` Eastern State Penitentiary, `dl` the Divine Lorraine, `gc` Founder's Hall, `rtm` the Reading Terminal, `shot` the Sparks Shot Tower), each `RB.add({ id, name, center, skip, views, build(api) })`. `build.py` inlines them as one script ahead of `app.js`; the wide loop skips the generic footprints under each `skip` ring and 'Rebuilding the landmarks' builds them through a small api (see Architecture's rebuild note in devlog Round 161). |
@@ -102,6 +102,7 @@ Every `ROOT / "..."` input of `build.py` and every `*.py` in the folder is liste
 | `tests/test_roof_kit_scan.py` | Round 225: the roof-kit mask by scanline equals `roofKitMask` for every record of the three packed tiers and the core's buildings in `scene.json` (holes as the core loop hands them, the Liberty Bell Center as `lbellSplit` leaves it, cut by the same markers as `tests/test_liberty_bell.py`), under Node and under JavaScriptCore's JIT shell (`/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc`; skipped where it is missing, Node carrying the gate); the fallback is needed (masks differ with `RK_EPS` at 0); the `?dev` self-check counts what differs and `?rkcheck=0` turns it off; `ROOF_KIT_ON` is the one flag for the step and the note; `roofClutter` each way by flag and device. One wall-clock assertion: the scan no dearer than the old mask. |
 | `tests/test_collide_museum.py` | Round 225: the Art Museum is solid to the flight. Its block cut from app.js and run under Node with the page's HIT block on the shipped DEM: nothing drawn changes, every 4 m column is the drawn mass at its cell's centre (2.5 m under, 1.6 m over at most), the terrace and steps stay ground, the eye stops at the walls and lands on the tiles, `?collide=0` notes nothing. `tests/test_collide.py` gained `hitGable`'s strips and two anchors in `test_every_loop_notes`; `tests/test_remodel_liberty.py`'s Builder now runs with the real HIT block (One and Two Liberty Place's columns, five flights). |
 | `tests/test_app_art.py` | Round 225: the app carries exactly the art a phone can ask for. The page's own `artSrc` line run under Node with `isTouch` true over every record of build.py's art manifests against `art-touch.mjs`'s list; `artNamed` over the built page against the manifests; `copy-web.mjs` run for real into a temp folder (byte for byte, the by-name resync, each refusal before any write); and, as pure text, every mention of `artImage` and `artSrc` in app.js is a call the test reads, every `fetch` is pinned by its first argument, and the other routes to a picture (loaders, image elements, `.src =`, `createImageBitmap`, `url(`) are counted, none in the rebuilds. Stricter than it looks: see the art gotcha below before adding a feed or a loader. |
+| `tests/test_abtrial.py`, `test_aniso.py`, `test_bus_lamps.py`, `test_credit_chip.py`, `test_hud_phone.py`, `test_r277_consts.py`, `test_shot_tiles.py` | Round 277 (the phone plan's first deploy), each run on the page's own text under Node: the cost trial's machine (every way a queue ends and its letter on the wire, the wake lock's four answers, the crumb that is no death, the switches' registry, `beacons.py`'s reader held to the page's `AB_WHY`); `anisoSet` and `anisoLive` (each arm equal to its boot texture for texture, the six callers); the bus lamps' places against the instances' matrices and the atlas; the credit chip's clock, folds, links and its hatch on the lettering memo's allow-list; the phone HUD's type floor table, targets, hairlines, the card's z-index rule and `lblAt`'s retry; the five constants and their hatches (the shop-name slots by tier); Save a Picture's tiles (the viewport limit by side, tiles asked before the frame, `shotScale` put back, `shotDraw` following `frame()`'s draw lines). `test_dpr_controller.py`, `test_measure_two.py`, `test_pins.py` and `test_label_memo.py` gained the round's cases (the ladder's reach rule, the new beacon fields at their widest, the finger slop, the allow-list). |
 | `tests/test_art_files.py` | Round 184, extended in Round 225: the art files and their wiring (every file on disk named by its hash and named by a manifest, the build's refusals, the app's copy), and the deploy's art step: `--ignore-existing` on the art rsync, the hash-name refusal (`art_files.unhashed`, `art_files.py check`), the listing with sizes and the ETag reader run as text cut from the script, a moved ETag only a warning, and a local rsync through a stand-in remote shell that leaves an existing file's time, bytes and mode alone (it fails under a `TMPDIR` whose path holds a space). |
 | `tests/environment_gpu.html` | Round 106: production grass, pavement, weather, water and sky GPU checks in four depth/detail configurations; stable filtering, lane paint, wet/snow layering, sky-colour reflections, night brightness and independent river/fountain ripple scales. |
 | `tests/test_traffic.py` / `tests/traffic_checks.js` | Rounds 107/112: production traffic lifecycle and geometry under Node, upstream inflow to empty visible streets, citywide baked coverage and short connectors; population caps, camera/clock changes, visible-car preservation, T-junction connectivity, separated overpasses, route transfers, following gaps, birth spacing and one-way dead ends. |
@@ -765,7 +766,8 @@ One IIFE, top to bottom, with `// ------- banner` comments you can grep for. In 
 - **Visual constants to tune by eye:** `LANDMARK_H` (wide-ring landmark heights and spires from
   `wide_landmarks_research.json`), `RING_AO = 0.78` (bottom-vertex darkening of ring walls; 1.0
   disables), `SKY_DITHER = 1/255` and `MAT_DITHER` (banding), `anisoOf(n)` (texture anisotropy
-  clamped to the hardware cap).
+  clamped to the hardware cap; since Round 277 a level is set only through `anisoSet(tex, name, now, was)`, before the
+  texture's first upload, so `?aniso=old` and `anisoLive` can put every level back).
 
 ## Hard-won gotchas (do not relearn these)
 
@@ -1176,6 +1178,13 @@ More rules the log paid for (details in `devlog.md`):
 
 ## State
 
+As of 2026-12-02 the work in front is the phone-and-profit plan Mike approved that day (`.audit/2026-12-01-phone-and-profit/PLAN.md`;
+the root `PLAN.md` carries its status). Round 277 is its first deploy: the instruments (the beacons' new fields and the cost
+trial behind a long press on Graphics), a paced phone keeping its sharper rung at night, anisotropy as sampler state, four
+constants, the phone HUD's type floor and targets, the on-screen credit chip, Save a Picture in tiles and lamps on the live
+buses. JavaScript, CSS and data only. Next: the trial-gated half of phone Batch 1 once the iPhone's first trial has
+reported, and the Foundation's F1 (the clean feed profile), F3 and F4.
+
 As of 2026-11-10 the work follows the staged plan in `.audit/2026-11-10-performance-and-realism/PLAN.md` (six stages, approved
 by Mike on Nov 10). Round 225 is the first part of its Stage 1 (JavaScript and data only, no shader text): the river's edge
 search gated on its reach, the roof-kit masks by scanline, the traffic reconcile in one walk, the Art Museum and Liberty
@@ -1207,7 +1216,9 @@ touch LOD for the far ring if phones still die (needs Mike's sign-off); and ever
 reversal, measurement and rerun order, Rounds 1–45 plus the VPS incident) is in
 `devlog.md`; read the entry for whatever you are about to touch before changing it.**
 
-Data © OpenStreetMap contributors (ODbL) — the OSM credit link must stay in the page. Since
-Round 87 it lives only in the About panel, which names every source and is opened by the guide's
-Credits link (`#guideCredits`) or the `i` key; the bottom credit line (`#osmcredit`) is gone on
-every device. See `DATA-LICENSE.md` for every source's terms.
+Data © OpenStreetMap contributors (ODbL) — the OSM credit must be on the screen when the city opens
+(`#creditchip`, Round 277: it folds after five seconds or at the first input) and its link must stay in the
+page. The About panel names every source and is opened by the chip's Credits word, the guide's Credits link
+(`#guideCredits`) or the `i` key; Round 87's bottom credit line (`#osmcredit`) stays gone. See
+`DATA-LICENSE.md` for every source's terms (corrected in Round 277: the City's open data is under the City's
+own terms of use, not CC-BY).

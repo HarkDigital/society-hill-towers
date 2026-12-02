@@ -367,8 +367,9 @@ console.log(JSON.stringify([THREE.ShaderChunk.fog_fragment, sky].map((c) => {
 
     def test_a_phone_holds_its_near_map(self):
         s = self.s
-        # 256 px over 400 m on a phone: 0.7 MB in half float with its mips
-        self.assertIn('size: isTouch ? 256 : 1024, span: isTouch ? 400 : 640,', s)
+        # 256 px over 400 m on a phone: 0.7 MB in half float with its mips (Round 277 tried 512 px, 2.8 MB, and its captures
+        # showed no gain: ?lampnear=512 draws it; tests/test_r277_consts.py runs the line)
+        self.assertIn("size: isTouch ? (/[?&]lampnear=512\\b/.test(location.search) ? 512 : 256) : 1024, span: isTouch ? 400 : 640,", s)
         self.assertIn('const LAMP_NEAR_EVERY = isTouch ? 250 : 0;', s)
         upd = cut(s, '  function lampNearUpdate() {', '  function lampLightPatch(')
         hold = 'if (N.rt && LAMP_NEAR_EVERY && now - N.at < LAMP_NEAR_EVERY && Math.max(Math.abs(cx - N.cx), Math.abs(cz - N.cz)) <= 2 * step) {'

@@ -11,11 +11,32 @@ import json
 from pathlib import Path
 import plistlib
 import re
+import struct
 import unittest
+import zlib
 
 MODEL = Path(__file__).resolve().parents[1]
 APP = MODEL.parent / 'app'
 IOS = APP / 'ios' / 'App'
+
+
+def png_first_pixel(path):
+    """The top left pixel of an 8-bit RGB or RGBA PNG, with the standard library alone: the first scanline's filter
+    byte and the bytes after it (no pixel to its left and no row above it, so every filter leaves that pixel as it is)."""
+    b = path.read_bytes()
+    assert b[:8] == b'\x89PNG\r\n\x1a\n', path
+    i, head, data = 8, None, b''
+    while i < len(b) and len(data) < 64:
+        n, kind = struct.unpack('>I4s', b[i:i + 8])
+        if kind == b'IHDR':
+            head = struct.unpack('>IIBBBBB', b[i + 8:i + 21])
+        elif kind == b'IDAT':
+            data += b[i + 8:i + 8 + n]
+        i += 12 + n
+    assert head and head[2] == 8 and head[3] in (2, 6) and head[6] == 0, (path, head)
+    row = zlib.decompressobj().decompress(data, 8)
+    assert row[0] in (0, 1, 2, 3, 4), path
+    return tuple(row[1:4])
 
 
 @unittest.skipUnless(APP.exists(), 'no app/ project')
@@ -77,6 +98,44 @@ class AppIos(unittest.TestCase):
         cat = IOS / 'App' / 'Assets.xcassets' / 'Splash.imageset'
         named = {i['filename'] for i in json.loads((cat / 'Contents.json').read_text())['images']}
         self.assertEqual(named, {p.name for p in cat.glob('*.png')})    # every image referenced, none stray
+
+    def test_the_launch_screen_is_the_pages_ink(self):
+        # Round 277 (the phone plan's item 15, verdict E6): the launch screen was the brand plate's warm #171512 and the
+        # page under it the cool #161a1e, a step in colour as the web view took over. The launch screen is one image view,
+        # the Splash image filling the screen (scaleAspectFill, opaque), so the colour a person sees is the IMAGE's plate:
+        # the storyboard's own background shows only if the image did not load. Both are the page's ink, and so is
+        # everything else that draws before the page does.
+        ink = re.search(r'--ink:\s*#([0-9a-f]{6});', (MODEL / 'style.css').read_text()).group(1)
+        rgb = tuple(int(ink[k:k + 2], 16) for k in (0, 2, 4))
+        self.assertEqual(ink, '161a1e')
+        sb = (IOS / 'App' / 'Base.lproj' / 'LaunchScreen.storyboard').read_text()
+        self.assertIn('contentMode="scaleAspectFill"', sb)
+        self.assertIn('image="Splash"', sb)
+        m = re.search(r'<color key="backgroundColor" red="([\d.]+)" green="([\d.]+)" blue="([\d.]+)" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>', sb)
+        self.assertEqual(tuple(round(float(v) * 255) for v in m.groups()), rgb)
+        self.assertEqual(json.loads((APP / 'capacitor.config.json').read_text())['backgroundColor'], '#' + ink)
+        for tag in ('name="theme-color" content="#%s"' % ink,):
+            self.assertIn(tag, (MODEL / 'template.html').read_text())
+        cat = IOS / 'App' / 'Assets.xcassets' / 'Splash.imageset'
+        shots = sorted(cat.glob('*.png'))
+        self.assertEqual(len(shots), 6)
+        for p in shots:
+            self.assertEqual(png_first_pixel(p), rgb, p.name)
+        # the sources they are drawn from, the script that draws them and the command that spreads them, and Android's copies
+        for p in (APP / 'assets' / 'splash.png', APP / 'assets' / 'splash-dark.png'):
+            self.assertEqual(png_first_pixel(p), rgb, p.name)
+        make = (APP / 'scripts' / 'make-assets.py').read_text()
+        self.assertIn('SPLASH_INK = (0x%s, 0x%s, 0x%s)' % (ink[0:2], ink[2:4], ink[4:6]), make)
+        self.assertEqual(make.count("plate(2732, 0.18, SPLASH_INK + (255,), OUT / 'splash"), 2)
+        self.assertIn('INK = (0x17, 0x15, 0x12)', make)                 # the icons keep the brand plate
+        self.assertEqual(png_first_pixel(APP / 'assets' / 'icon-only.png'), (0x17, 0x15, 0x12))
+        cmd = "npx @capacitor/assets generate --iconBackgroundColor '#171512' --splashBackgroundColor '#%s'" % ink
+        self.assertIn(cmd, make)
+        self.assertIn(cmd, (APP / 'README.md').read_text())
+        droid = sorted((APP / 'android' / 'app' / 'src' / 'main' / 'res').glob('drawable*/splash.png'))
+        self.assertEqual(len(droid), 26)
+        for p in droid:
+            self.assertEqual(png_first_pixel(p), rgb, str(p.relative_to(APP)))
 
     def test_one_location_prompt(self):
         pkg = json.loads((APP / 'package.json').read_text())

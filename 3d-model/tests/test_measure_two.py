@@ -19,6 +19,21 @@ Node against a scripted WebGL context whose calls advance a scripted clock, so e
 - the geometry's bytes by family: noted before an upload frees the array, a shared buffer once;
 - measFacts by checkpoint, its characters (a query escapes none of them), no URL, and the longest beacon's length;
 - the wiring: where each call sits, a computer's lost context beaconed, the capture skill's beacons.py reading it all.
+
+Round 277 (Step 0 of the Dec 2 plan, sharper and more real on a phone: read before spending), still fields and timers:
+- cap gains f, h and l (a float target, a half-float target, a float texture filtered: from the list of extensions, never
+  asked for) and the most anisotropy (Cap277);
+- tf on the perf, settled and late beacons: a drawn frame's calls and triangles by family, from the main pass's render
+  lists as three left them, one frame in 31, counted the way three r149 draws an item (DrawsByFamily);
+- tt and cv on the settled beacon: the five largest textures of GPUMEM's own records, named by a walk of the scene, and
+  the canvases textures still hold (Textures);
+- pl's four more numbers and the finding behind them: the pins' own fence is laid on every WebGL 2 device, a phone too,
+  so the fence, the read before it and the status polls are timed (PinFences).
+The review of Round 277:
+- pl's numbers are sums since the load, and the plan asked for a beacon's own window: beacons.py takes it, one run beacon
+  less the one before it in the same load, and never across two loads (BeaconsPy);
+- a mesh of several materials is counted group by group, and the walk's two sets follow lists that only grow, which a
+  new writer of either list would break here first (DrawsByFamily).
 """
 import importlib.util
 import io
@@ -82,7 +97,9 @@ class GL {
   getExtension() { this.asked++; return null; }
 }
 const gl = new GL();
-const renderer = { getContext: () => gl, info: { programs: [] }, capabilities: { maxTextureSize: 16384, maxSamples: 4 } };
+// Round 277: the main pass's render lists as three leaves them (RL: a test pushes its items), three's own counts, and the most anisotropy
+const RL = { opaque: [], transmissive: [], transparent: [] };
+const renderer = { getContext: () => gl, info: { programs: [], render: { calls: 0, triangles: 0 } }, capabilities: { maxTextureSize: 16384, maxSamples: 4, getMaxAnisotropy: () => 16 }, renderLists: { get: () => RL } };
 const sceneObjs = [];
 const scene = { traverse: (f) => { for (const o of sceneObjs) f(o); }, updateMatrixWorld: () => { MW++; NOW += 0.25; } };
 const outerMeshes = [], LANE_MATS = [];
@@ -678,6 +695,16 @@ out.enter = measFacts('enter');
 out.off = [LINK.on, Object.keys(gl).filter((k) => typeof gl[k] === 'function').length];
 Object.assign(MEAS.stall, { n: 3, ms: 2100.4, pn: 2, pms: 1800, max: 1300 });
 PIN_OCC.landN = 40; PIN_OCC.landMs = 172.6;
+PIN_OCC.fenceN = 31; PIN_OCC.fenceMs = 61.6; PIN_OCC.pollMs = 12.4; PIN_OCC.readMs = 4.5;   // Round 277: the pins' own fences, status polls and reads
+// Round 277: two sampled frames of a chunk, a pulled wall and fifty tree cards, the second with a pin image drawn in it
+{ const G3 = (n) => ({ drawRange: { start: 0, count: Infinity }, index: { count: n * 3 }, attributes: {} }), M0 = { userData: {} };
+  const chunkO = { isMesh: true, userData: {}, geometry: G3(1200400) }, wallO = { isMesh: true, userData: { wallPull: true }, geometry: G3(1036600) }, treeO = { isMesh: true, isInstancedMesh: true, count: 50, userData: { treeCard: true }, geometry: G3(2000) };
+  outerMeshes.push(chunkO, wallO);
+  for (const o of [chunkO, wallO, treeO]) RL.opaque.push({ object: o, geometry: o.geometry, material: M0, group: null });
+  renderer.info.render = { calls: 3, triangles: 2337000 };
+  frameNo = 77; tfSample();
+  frameNo = 78; capNote(false, 3, { triangles: 2307000, calls: 174 }); tfSample();
+  RL.opaque.length = 0; outerMeshes.length = 0; }
 Object.assign(MEAS.cap, { n: 6, ms: 21, tris: 14778000, calls: 888, near: 2 });
 MEAS.eh = [1, 71, 7, 1]; MEAS.js = [4, 320, 1680, 360, 40]; MEAS.jsN = 400; MEAS.fg = [232, 4, 6400, 394]; MEAS.traf = 39.84;
 out.perf = measFacts('perf'); out.late = Object.keys(measFacts('late')).join(); out.settled = Object.keys(measFacts('settled')).join();
@@ -711,7 +738,7 @@ class Facts(unittest.TestCase):
         self.assertEqual(r['gy'], '155.695.225.14.12')
         self.assertEqual(r['gf'], '14.3.410.1894.372.5.1.2.0', 'and the ms the fence calls took, and the state')
         self.assertEqual((r['hd'], r['hn'], r['bl']), (4200, 1, 3100))
-        self.assertEqual(r['cap'], 'absk.16384.4')
+        self.assertEqual(r['cap'], 'abskl.16384.4.16', 'Round 277: l, a float texture filtered, and the most anisotropy after the samples')
         self.assertEqual(o['asked'], 0, 'the extensions are read from the list, never asked for')
         self.assertEqual(r['db'], '2240x1260')
         self.assertEqual(r['gbf'], '0.0.0.0.3.0')
@@ -721,9 +748,14 @@ class Facts(unittest.TestCase):
         self.assertEqual(e, {'cold': 1, 'f1p': 3, 'f1k': '3.6.3.183.0.0', 'f1t': '1.4', 'f15': 'Sha-wx-halo2.65_Sha-wx-halo1.64_Sha-wx-halo0.63', 'lit': 2017, 'eb': 1})
         self.assertEqual(o['off'], [False, 0], 'composing the enter beacon takes the wraps off if the frame never did')
         p = o['perf']
-        self.assertEqual(p, {'stl': '3.2100.2.1800.1300', 'prg': 15, 'db': '2240x1260', 'gbf': '0.0.0.0.3.0', 'pl': '40.173', 'pt': '6.2463.148.35.2', 'eh': '1.89.9.1',
-                             'js': '0.8.42.9.1.400', 'fgl': '580.4.162.394', 'trm': 39.8, 'an': 2})
-        self.assertEqual(o['late'], o['settled'])
+        self.assertEqual(p, {'stl': '3.2100.2.1800.1300', 'prg': 15, 'db': '2240x1260', 'gbf': '0.0.0.0.3.0', 'pl': '40.173.31.62.12.5', 'pt': '6.2463.148.35.2', 'eh': '1.89.9.1',
+                             'js': '0.8.42.9.1.400', 'fgl': '580.4.162.394', 'trm': 39.8, 'an': 2,
+                             'tf': '1.1200_1.1037_0.0_1.100_0.0_87.1154_0.0_3.2337_2.0.0'})
+        # Round 277: pl's third to sixth numbers are the pins' fences, their fenceSync ms, their status polls' ms and the ms
+        # of their reads into the pack buffer; tf is the mean of the two sampled frames by family (the pins' image was
+        # drawn in one of them: 174 calls and 2,307 thousand triangles, halved), three's own count, then the frames, the
+        # walks that threw and a walk's microseconds
+        self.assertEqual(o['late'], o['settled'], 'this world has no renderer.properties: the texture walk throws, and tt and cv cost only themselves (Textures holds the walk)')
         self.assertEqual(o['late'], ','.join(p.keys()))
 
     def test_nothing_a_query_escapes_and_no_url(self):
@@ -777,7 +809,8 @@ Object.assign(YLD, { n: 9999, ms: 999999, max: 99999, afN: 999, afMs: 99999 });
 Object.assign(MEAS.fence, { n: 999, late: 999, lo: 999999, hi: 999999, max: 99999, at: 47, pend: 8, cms: 99999, st: 3 });
 HID.n = 99; HID.ms = 999999; HID.bail = 999999; MEAS.artNull = 999; LINK.err = 999;
 const COLD = { n: 999999 }; MEAS.pp = '5.1.' + new Array(12).fill(99999).join('.'); MEAS.ppk = 'Std-venue-texture-rich-n-12345';   // part two: a salted cold load that ran the link probe, every number at its widest
-gl.ext = ['WEBGL_compressed_texture_astc', 'EXT_texture_compression_bptc', 'WEBGL_compressed_texture_s3tc', 'EXT_texture_compression_rgtc', 'WEBGL_compressed_texture_etc', 'WEBGL_compressed_texture_etc1', 'WEBKIT_WEBGL_compressed_texture_pvrtc', 'KHR_parallel_shader_compile', 'EXT_disjoint_timer_query_webgl2'];
+gl.ext = ['WEBGL_compressed_texture_astc', 'EXT_texture_compression_bptc', 'WEBGL_compressed_texture_s3tc', 'EXT_texture_compression_rgtc', 'WEBGL_compressed_texture_etc', 'WEBGL_compressed_texture_etc1', 'WEBKIT_WEBGL_compressed_texture_pvrtc', 'KHR_parallel_shader_compile', 'EXT_disjoint_timer_query_webgl2',
+  'EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear'];   // Round 277: every letter the page knows, and the widest anisotropy
 for (let k = 0; k < 6; k++) sceneObjs.push({ isInstancedMesh: k === 3, geometry: { attributes: { position: { array: { byteLength: 9999 * 1048576 } } } }, material: { userData: { wxSurf: k === 2 } } });
 outerMeshes.push(sceneObjs[0]); LANE_MATS.push(sceneObjs[1].material);
 PERF.ready = 599999; NOW = 600000; measReady();
@@ -795,7 +828,7 @@ console.log(JSON.stringify({ bytes: sent[0].length, q, keys: Object.keys(q).leng
         self.assertEqual(len(q['l5'].split('_')), 5)
         for e in q['l5'].split('_'):
             self.assertRegex(e, r'^Std-venue-texture-rich-n-\d{3}\.47000$')
-        self.assertEqual(q['cap'], 'absre1pkt.16384.4')
+        self.assertEqual(q['cap'], 'absre1pktfhl.16384.4.16')
         self.assertEqual(q['gbf'], '9999.9999.9999.9999.19998.0')
         self.assertEqual(q['gbs'], '911.844.89.172')
         self.assertEqual(len(q['pc']), 80)
@@ -803,7 +836,9 @@ console.log(JSON.stringify({ bytes: sent[0].length, q, keys: Object.keys(q).leng
         for k in ('ws', 'fs', 'rs', 'lk', 'tu', 'gy', 'gf', 'hd', 'hn', 'bl', 'db', 'on', 'an', 'wn', 'sp', 'prg', 'fl', 'flms', 'flp', 'pu', 'pub', 'gb', 'gbp', 'gbw', 'gbm'):
             self.assertIn(k, q)
         # part two: the bound was 3,072 before the link probe's two fields and the salt's (pp, ppk, cs: 3,135 with every number
-        # of theirs at its widest too, on a load that is salted, cold and probed at once)
+        # of theirs at its widest too, on a load that is salted, cold and probed at once). Round 277: cap's three letters and
+        # its anisotropy are six bytes more, the ready beacon's only new ones (tf, tt, cv and pl's new numbers ride the run
+        # beacons: Textures.test_the_run_beacons_new_fields_at_their_widest)
         self.assertLess(o['bytes'], 3200, 'the longest beacon at its worst, well under nginx\'s 8 KB request line: %d' % o['bytes'])
         print('\n    the ready beacon at its worst: %d bytes, %d fields' % (o['bytes'], o['keys']))
 
@@ -897,6 +932,408 @@ console.log(JSON.stringify(out));
         self.assertIn('Reload the page', o['running']['text'])
 
 
+# Round 277 (Step 0 of the Dec 2 plan: read before spending). A render item the way three r149 keeps one, and the things
+# the walk tells apart
+WALK = r"""
+const INF = Infinity, DR = (start, count) => ({ start, count });
+const geo = (o) => Object.assign({ drawRange: DR(0, INF), index: null, attributes: {} }, o);
+const mesh = (ud, g, extra) => Object.assign({ isMesh: true, userData: ud, geometry: g }, extra);
+const put = (list, o, m, grp) => { RL[list].push({ object: o, geometry: o.geometry, material: m, group: grp || null }); return o; };
+const plain = { userData: {} }, lane = { userData: { wxSurf: true } }, park = { userData: { wxSurf: true } }, wire = { userData: {}, wireframe: true };
+const glass = { userData: {}, transparent: true, side: 2, forceSinglePass: false }, single = { userData: {}, transparent: true, side: 2, forceSinglePass: true };
+const TREE_MESHES = [];
+LANE_MATS.push(lane);
+"""
+
+
+class DrawsByFamily(unittest.TestCase):
+    """tf: draw calls and triangles by family, from the main pass's render lists as three left them. The arithmetic is three's
+    own (renderObject and renderBufferDirect, r149); on a real GPU the walk's sum is renderer.info to the triangle, which
+    the headless runs check at many poses (PERF.tf(true).now.same)."""
+
+    def test_an_item_is_counted_the_way_three_draws_it(self):
+        o = node(self, WALK + r'''
+const chunk = put('opaque', mesh({}, geo({ index: { count: 300 } })), plain);                                   // 1 call, 100 triangles
+const wallM = put('opaque', mesh({ wallPull: true }, geo({ index: { count: 98298 }, drawRange: DR(0, 60) })), plain);   // a pulled wall mesh: the shared index, ten walls drawn
+outerMeshes.push(chunk, wallM);
+const multi = mesh({}, geo({ index: { count: 900 }, drawRange: DR(0, 600) }));                                   // two groups of one mesh, the second cut by the draw range
+put('opaque', multi, plain, { start: 0, count: 300 }); put('opaque', multi, plain, { start: 300, count: 600 });
+put('opaque', mesh({}, geo({ attributes: { position: { count: 900 } } })), lane);                                // a road, not indexed: 300
+put('opaque', mesh({ tileSet: {} }, geo({ index: { count: 30 } })), plain);                                      // a tile: 10
+put('opaque', mesh({}, geo({ index: { count: 60 } })), park);                                                    // a flat: 20
+put('opaque', mesh({ treeCard: true }, geo({ index: { count: 6 } }), { isInstancedMesh: true, count: 500 }), plain);   // tree cards: one call, 1,000
+TREE_MESHES.push(put('opaque', mesh({}, geo({ index: { count: 240 } }), { isInstancedMesh: true, count: 40 }), plain));   // the survey's crowns: 3,200
+put('opaque', mesh({}, geo({ index: { count: 36 } }), { isInstancedMesh: true, count: 50 }), park);              // another instanced mesh, even on a weather-marked material: 600
+put('opaque', mesh({}, geo({ index: { count: 36 } }), { isInstancedMesh: true, count: 0 }), plain);              // no instance: no call
+put('opaque', mesh({}, geo({ index: { count: 12 }, isInstancedBufferGeometry: true, instanceCount: INF, _maxInstanceCount: 7 })), plain);   // seven instances of four triangles
+put('opaque', mesh({}, geo({})), plain);                                                                         // nothing to draw and no end to it: three returns
+put('opaque', mesh({}, geo({ index: { count: 30 }, drawRange: DR(60, 30) })), plain);                             // the range starts past the index: three returns
+put('opaque', mesh({}, geo({ index: { count: 30 }, drawRange: DR(30, 30) })), plain);                             // an empty draw is still a call three issues
+put('transparent', mesh({}, geo({ index: { count: 600 } })), glass);                                             // see-through and two-sided: the back, then the front
+put('transparent', mesh({}, geo({ index: { count: 600 } })), single);                                            // told to draw once
+put('transparent', { isSprite: true, userData: {}, geometry: geo({ index: { count: 6 } }) }, plain);             // a sprite: two triangles
+put('transparent', { isPoints: true, userData: {}, geometry: geo({ attributes: { position: { count: 5000 } } }) }, plain);   // points: a call, no triangle
+put('opaque', { isLine: true, userData: {}, geometry: geo({ attributes: { position: { count: 80 } } }) }, plain);            // a line: a call, no triangle
+put('opaque', mesh({}, geo({ index: { count: 300 } })), wire);                                                   // a wireframe is lines
+renderer.info.render = { calls: 19, triangles: 6080 };
+const out = { before: tfField() };
+frameNo = 5; capNote(true, 2, { triangles: 1900000, calls: 150 });
+out.now = PERF.tf(true).now;
+frameNo = 6;
+out.next = PERF.tf(true).now.pins;
+// anything that transmits makes three draw the opaque list once more
+put('transmissive', mesh({}, geo({ index: { count: 3 } })), plain);
+out.transmits = PERF.tf(true).now.chunks;
+RL.transmissive.length = 0;
+out.plain = tfThree();
+console.log(JSON.stringify(out));
+''')
+        n = o['now']
+        self.assertEqual(o['before'], '', 'nothing sampled, nothing sent')
+        self.assertEqual(n['chunks'], [1, 100])
+        self.assertEqual(n['walls'], [1, 20], 'the draw range, not the shared index')
+        self.assertEqual(n['flats'], [3, 330], 'a lane material, a tile, a weather-marked flat')
+        self.assertEqual(n['trees'], [2, 4200], 'every tree card and the survey\'s meshes')
+        self.assertEqual(n['instanced'], [2, 628], 'instances by the mesh\'s count or the geometry\'s; a mesh with none is no call')
+        self.assertEqual(n['rest'], [10, 802], 'two groups, an empty draw, a two-sided glass twice, a single pass, a sprite, points, a line, a wireframe')
+        self.assertEqual(n['pins'], [150, 1900000], 'the pins\' image the same frame drew, by three\'s own count of it')
+        self.assertEqual(o['next'], [0, 0], 'and none in a frame that drew none')
+        self.assertEqual(n['items'], 21)
+        self.assertEqual((n['three'], n['same']), ([19, 6080], True), 'the families less the pins add up to three\'s own count of the pass')
+        self.assertEqual(o['transmits'], [2, 200])
+        self.assertEqual(o['plain'], [19, 6080])
+
+    def test_the_post_pipeline_s_own_counts(self):
+        o = node(self, WALK + r'''
+const POST = { on: true, calls: 640, tris: 7600000 };
+renderer.info.render = { calls: 1, triangles: 2 };   // the last quad of the post chain
+const a = tfThree();
+POST.on = false;
+console.log(JSON.stringify([a, tfThree()]));
+''')
+        self.assertEqual(o, [[640, 7600000], [1, 2]], "under the post pipeline the scene pass's own counts are the ones kept apart")
+
+    def test_one_drawn_frame_in_31_after_the_frame_s_timers(self):
+        o = node(self, WALK + r'''
+const c = put('opaque', mesh({}, geo({ index: { count: 3000 } })), plain);
+outerMeshes.push(c);
+renderer.info.render = { calls: 1, triangles: 1000 };
+const at = [];
+for (let k = 1; k <= 100; k++) { frameNo = k; const n = TF.n; measJs(0, 1, 2, 3, 4, 5); if (TF.n > n) at.push(k); }
+console.log(JSON.stringify({ at, every: TF_EVERY, field: tfField(), probe: PERF.tf(), jsN: MEAS.jsN }));
+''')
+        self.assertEqual(o['every'], 31)
+        self.assertEqual(o['at'], [1, 32, 63, 94], 'the first frame after Enter, then every 31st: a prime, in step with no cadence of the frame')
+        self.assertEqual(o['field'], '1.1_0.0_0.0_0.0_0.0_0.0_0.0_1.1_4.0.0')
+        self.assertEqual(o['probe']['mean'], {'three': [1, 1000], 'chunks': [1, 1000], 'walls': [0, 0], 'flats': [0, 0], 'trees': [0, 0], 'instanced': [0, 0], 'pins': [0, 0], 'rest': [0, 0]})
+        self.assertEqual((o['probe']['frames'], o['probe']['err'], o['jsN']), (4, 0, 100))
+        # the wiring: measJs is called once a drawn frame after Enter, never for a frame a tool draws (once), after the draw
+        # and after the frame's own timers are read, with no other render of the scene in between
+        f = cut(SRC, '  function frame(now, once) {', '\n  }\n')
+        draw, call = '    if (POST.on) renderPost(scene, camera); else renderer.render(scene, camera);\n', 'measJs(tFrame, tj1, tj2, tj3, tj4, tPre);'
+        self.assertEqual((f.count(draw), f.count(call)), (1, 1))
+        between = f[f.index(draw) + len(draw):f.index(call)]
+        # (the merge: a cost trial's frame, ABTRIAL, goes to its own window in place of the medians, the split and the walk)
+        self.assertTrue(between.startswith('    if (ZREV.sub) zrevPresent();\n    if (ab) abFrame(rawMs, tPre - tFrame, performance.now() - tPre);'), between[:120])
+        self.assertIn('\n    else if (!once && DPR.live) {', between)
+        self.assertEqual(between.count('\n'), 4, 'the present, the trial\'s line, the gate and the pace\'s own line: nothing else between the draw and the walk')
+        self.assertNotIn('.render(', between)
+        self.assertNotIn('occRender', between)
+        self.assertIn('P.sub[i] = performance.now() - tPre;', between, 'jr is read before the walk')
+        self.assertIn('MEAS.jsN++; if (TF.err < 3 && MEAS.jsN % TF_EVERY === 1) tfSample(); }', BLOCK)
+        walk = cut(BLOCK, '  function tfWalk(w) {', '\n  }\n') + cut(BLOCK, '  function tfSample() {', '\n  }\n')
+        for bad in ('gl.', 'getContext', 'getError', 'readPixels', 'fenceSync', 'finish('):
+            self.assertNotIn(bad, walk, 'no GL call')
+
+    def test_a_walk_that_throws_costs_only_itself(self):
+        o = node(self, r'''
+renderer.renderLists = undefined;
+for (let k = 0; k < 400; k++) measJs(0, 1, 2, 3, 4, 5);
+const p = measFacts('perf');
+console.log(JSON.stringify({ n: TF.n, err: TF.err, meas: MEAS.err, tf: p.tf, js: p.js }));
+''')
+        self.assertEqual(o, {'n': 0, 'err': 3, 'meas': 0, 'tf': '0.0_0.0_0.0_0.0_0.0_0.0_0.0_0.0_0.3.0', 'js': '10.10.10.10.10.400'},
+                         'three walks threw and no more were asked for; the beacon says so; nothing else moved')
+
+    def test_a_family_is_decided_once_and_follows_new_chunks(self):
+        o = node(self, WALK + r'''
+const a = put('opaque', mesh({}, geo({ index: { count: 30 } })), plain);
+renderer.info.render = { calls: 1, triangles: 10 };
+const first = PERF.tf(true).now;
+// a chunk made later joins the list of chunks: the set follows the list's length
+const b = put('opaque', mesh({}, geo({ index: { count: 60 } })), plain);
+outerMeshes.push(b);
+const second = PERF.tf(true).now;
+console.log(JSON.stringify({ first: [first.chunks, first.rest], second: [second.chunks, second.rest] }));
+''')
+        self.assertEqual(o, {'first': [[0, 0], [1, 10]], 'second': [[1, 20], [1, 10]]})
+
+    def test_a_mesh_of_several_materials_is_counted_group_by_group(self):
+        """The review of Round 277. The family was decided once a mesh, from the first item of it the walk met, so a mesh
+        whose groups wear a flat's material and another's went whole to whichever the sort put first. Now the mesh
+        settles it where the mesh can (a chunk, a pulled wall, a tree, an instanced mesh, a tile) and each group's own
+        material where it cannot. (MEASURED on both paths: four meshes carry several materials, none straddles.)"""
+        o = node(self, WALK + r'''
+const both = mesh({}, geo({ index: { count: 900 } }));
+put('opaque', both, plain, { start: 0, count: 300 }); put('opaque', both, lane, { start: 300, count: 600 });     // 100 to the rest, 200 to the flats
+const flip = mesh({}, geo({ index: { count: 900 } }));
+put('opaque', flip, park, { start: 0, count: 600 }); put('opaque', flip, plain, { start: 600, count: 300 });     // the flat's group first this time: 200 and 100
+const chunk = mesh({}, geo({ index: { count: 600 } }));
+outerMeshes.push(chunk);
+put('opaque', chunk, plain, { start: 0, count: 300 }); put('opaque', chunk, lane, { start: 300, count: 300 });   // a chunk is a chunk whatever it wears: 200
+put('opaque', mesh({ tileSet: {} }, geo({ index: { count: 60 } })), plain);                                      // and a tile a flat: 20
+const bare = { userData: {} }; LANE_MATS.push(bare);
+put('opaque', mesh({}, geo({ index: { count: 90 } })), bare);                                                    // a lane material with no weather mark: 30
+renderer.info.render = { calls: 8, triangles: 850 };
+const a = PERF.tf(true).now;
+// a mesh given another material later is counted by the one its item wears now
+const swap = put('opaque', mesh({}, geo({ index: { count: 30 } })), plain);
+const b = PERF.tf(true).now;
+RL.opaque[RL.opaque.length - 1].material = park;
+const c = PERF.tf(true).now;
+console.log(JSON.stringify({ a: [a.chunks, a.flats, a.rest, a.same], b: [b.flats, b.rest], c: [c.flats, c.rest], kept: [TF.fam.get(both), TF.fam.get(chunk), TF.mfam.get(lane), TF.mfam.get(plain)] }));
+''')
+        self.assertEqual(o['a'], [[2, 200], [4, 450], [2, 200], True], 'each group to its own material\'s family; the walk still adds up to three\'s count')
+        self.assertEqual(o['b'], [[4, 450], [3, 210]])
+        self.assertEqual(o['c'], [[5, 460], [2, 200]], 'the same mesh, now a flat')
+        self.assertEqual(o['kept'], [-1, 0, 2, 6], 'kept by the mesh where the mesh settles it, by the material where it does not')
+
+    def test_the_two_sets_follow_lists_that_only_grow(self):
+        """tfWalk rebuilds its sets of chunks and trees when the chunks' list has another length or the trees' list is
+        another array. That is exact while the chunks' list is only ever pushed to (addChunkMesh, as it adds the mesh to
+        the scene) and the trees' list is assigned whole and never written in place. A new writer of either list fails
+        here, so whoever adds one makes the walk follow it."""
+        code = '\n'.join(ln.split('//')[0] for ln in SRC.splitlines())
+        writes = lambda name: re.findall(r'\b' + name + r'\s*(?:\.(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin)\s*\(|\.length\s*=(?!=)|\[[^\]\n]*\]\s*=(?!=)|=(?!=))', code)
+        self.assertEqual(writes('outerMeshes'), ['outerMeshes =', 'outerMeshes.push('], 'declared, and pushed to in one place')
+        self.assertIn('    groupCity.add(m);\n    outerMeshes.push(m);\n', SRC, 'a chunk joins the list as it joins the scene: none is drawn before the list has it')
+        self.assertEqual(writes('TREE_MESHES'), ['TREE_MESHES =', 'TREE_MESHES ='], 'declared empty, then assigned whole by the trees\' step')
+        walk = cut(BLOCK, '  function tfWalk(w) {', '\n  }\n')
+        self.assertIn('if (!T.outer || T.oN !== outerMeshes.length || T.tA !== trees || T.tN !== trees.length) {', walk)
+        o = node(self, WALK.replace('const TREE_MESHES = [];', 'let TREE_MESHES = [];') + r'''
+const t1 = put('opaque', mesh({}, geo({ index: { count: 30 } }), { isInstancedMesh: true, count: 2 }), plain);
+const t2 = put('opaque', mesh({}, geo({ index: { count: 60 } }), { isInstancedMesh: true, count: 2 }), plain);
+TREE_MESHES = [t1];
+const first = PERF.tf(true).now;
+TF.fam = new WeakMap();   // (a family is kept by the mesh: only the sets are asked about here)
+TREE_MESHES = [t2];       // another array of the same length
+const second = PERF.tf(true).now;
+console.log(JSON.stringify({ first: [first.trees, first.instanced], second: [second.trees, second.instanced] }));
+''')
+        self.assertEqual(o, {'first': [[1, 20], [1, 40]], 'second': [[1, 40], [1, 20]]}, 'the trees\' set follows the array itself, not only its length')
+
+
+class Textures(unittest.TestCase):
+    """tt and cv on the settled beacon: GPUMEM's own records, largest first, named by a walk of the scene."""
+
+    BODY = r'''
+class TGL { constructor() { this.t2 = null; } getParameter(p) { return p === 0x8069 ? this.t2 : null; } bufferData() {} deleteBuffer() {} texImage2D() {} texStorage2D() {} generateMipmap() {} deleteTexture() {} framebufferTexture2D() {} renderbufferStorage() {} deleteRenderbuffer() {} }
+GMI
+gpuMemInstall(GPUMEM, [TGL], () => '');
+const tg = new TGL(), T2 = 0x0DE1, RGBA8 = 0x8058, R8 = 0x8229, RGBA32F = 0x8814, DEPTH32F = 0x8CAC;
+const glTex = (w, h, ifmt, levels) => { const t = {}; tg.t2 = t; tg.texStorage2D(T2, levels || 1, ifmt || RGBA8, w, h); return t; };
+const props = new Map();
+renderer.properties = { get: (o) => { let q = props.get(o); if (!q) props.set(o, q = {}); return q; } };
+const tex = (gl, image) => { const t = { isTexture: true, image: image || null }; if (gl) renderer.properties.get(t).__webglTexture = gl; return t; };
+const canvas = (w, h) => ({ width: w, height: h, getContext() {} });
+const U = (o) => { const u = {}; for (const k in o) u[k] = { value: o[k] }; return u; };
+const mat = (uniforms, extra) => { const m = Object.assign({ type: 'MeshStandardMaterial', userData: {} }, extra); renderer.properties.get(m).uniforms = uniforms; return m; };
+const K = (c) => ['standard', 'highp', 3001, 0, '', 0, true, false, false, 0, 0, 2, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 4, 0, 0, 3201, 1, 2, 3001, c].join();
+const shadow = tex(glTex(2048, 2048));                                   // a light's shadow map: 16 MB, a framebuffer's
+tg.framebufferTexture2D(0x8D40, 0x8CE0, T2, renderer.properties.get(shadow).__webglTexture, 0);
+const people = tex(glTex(1728, 1360, RGBA8, 11));                        // with mips: a third more
+const names = tex(glTex(4096, 2244, R8, 13));                            // one channel
+const badge = tex(glTex(2048, 1024, RGBA8, 12), canvas(2048, 1024));     // an atlas that is drawn again: its canvas is kept, 8 MB of it
+const front = tex(glTex(1024, 1024, RGBA8, 11));
+const wall0 = tex(glTex(1024, 48, RGBA32F)), wall1 = tex(glTex(1024, 16, RGBA32F));   // two pulled wall meshes' records
+const depth = glTex(768, 352, DEPTH32F); tg.framebufferTexture2D(0x8D40, 0x8D00, T2, depth, 0);   // a depth texture no material reads
+const loose = glTex(1536, 1536, R8);                                     // nobody names it and no framebuffer has it
+const freed = tex(glTex(512, 512), canvas(0, 0));                        // a phone's canvas, let go at its upload
+const small = tex(glTex(256, 320), canvas(256, 320));
+const pinMat = mat(U({ map: badge, opacity: 1, diffuse: { r: 1 } }));
+renderer.properties.get(pinMat).currentProgram = { name: 'MeshBasicMaterial', cacheKey: K('pinAnchor') };
+const wallMat = mat(U({ uWallRec: wall1 }));                             // the shared uniform holds the last wall drawn
+sceneObjs.push({ isLight: true, shadow: { map: { texture: shadow } }, userData: {} });
+sceneObjs.push({ name: '', userData: {}, material: pinMat });            // one of three's slots on a mesh with no name: its program's tag
+sceneObjs.push({ name: 'fronts-brick', userData: {}, material: mat(U({ map: front })) });   // a slot on a named mesh
+sceneObjs.push({ userData: {}, material: [mat(U({ tPeople: people, directionalShadowMap: [shadow] })), mat(U({ alphaMap: names }))] });
+sceneObjs.push({ userData: {}, material: mat(U({ uNames: names })) });   // the same texture through a uniform of the page's own
+sceneObjs.push({ userData: { wallTex: wall0, wallPull: true, n: 7 }, material: wallMat });
+sceneObjs.push({ userData: { wallTex: wall1, wallPull: true }, material: wallMat });
+sceneObjs.push({ userData: {}, material: { type: 'ShaderMaterial', userData: {}, uniforms: U({ uOld: freed, tSmall: small, uNone: null, uNum: 3 }) } });   // never compiled: its own uniforms
+const own = tex(glTex(64, 64)); own.name = 'lamp splat (own name)';      // a texture that carries a name keeps it, whatever reads it
+sceneObjs.push({ name: 'a-mesh', userData: { held: own }, material: mat(U({ map: own, uSplat: own })) });
+'''
+
+    def run_body(self, tail, search=''):
+        gmi = cut(SRC, '  function gpuMemInstall(G, classes, where) {', '  function gpuMemWhere() {')
+        return node(self, self.BODY.replace('GMI', gmi) + tail, search=search)
+
+    def test_the_five_largest_by_name_and_the_canvases_held(self):
+        o = self.run_body(r'''
+const out = { facts: texFacts(), settled: measFacts('settled'), perf: Object.keys(measFacts('perf')).join(), late: Object.keys(measFacts('late')).join() };
+const T = PERF.textures();
+out.named = T.named; out.count = T.textures; out.canvases = T.canvases;
+console.log(JSON.stringify(out));
+''')
+        tt = 'shadowMap-2048x2048.160_tPeople-1728x1360.119_uNames-4096x2244.117_Bas-pinAnchor-map-2048x1024.106_fronts-brick-map-1024x1024.53'
+        self.assertEqual(o['facts'], {'tt': tt, 'cv': '2.83.0'})
+        # the light names its map before a material's uniform can; a uniform of the page's own wins over three's slot for the
+        # same texture; a slot takes the mesh's name, or its program's tag where the mesh has none
+        self.assertEqual((o['settled']['tt'], o['settled']['cv']), (tt, '2.83.0'), 'two canvases with pixels (the freed one is not counted), 8.3 MB, the walk\'s ms')
+        self.assertNotIn('tt', o['perf'].split(','))
+        self.assertNotIn('cv', o['late'].split(','))
+        self.assertEqual(o['count'], 12)
+        named = {r[0]: r[1:] for r in o['named']}
+        self.assertEqual(named['wallTex'], [2, 1, '1024x48'], 'each pulled wall by its mesh\'s own key, before the shared uniform can name the last drawn')
+        self.assertNotIn('uWallRec', named)
+        self.assertEqual(named['rt'], [1, 1, '768x352'], 'a framebuffer\'s texture no scene material reads')
+        self.assertEqual(named['tex'], [1, 2.3, '1536x1536'], 'and one nobody names')
+        self.assertEqual(named['uOld'][0], 1, 'a material never compiled is read by its own uniforms')
+        self.assertEqual(named['lamp-splat-own-name'][0], 1, "a texture's own name over a userData key, a uniform and a slot")
+        for k in ('held', 'uSplat', 'a-mesh-map'):
+            self.assertNotIn(k, named)
+        self.assertEqual(o['canvases'], [[2048, 1024], [256, 320]])
+        for e in tt.split('_'):
+            self.assertRegex(e, r'^[A-Za-z0-9-]+\.\d+$')
+
+    def test_without_the_accounting_and_what_a_query_escapes(self):
+        o = self.run_body(r'''
+GPUMEM.on = false;
+const off = measFacts('settled');
+GPUMEM.on = true;
+// a name longer than the cut, with characters a query would escape
+sceneObjs.push({ name: 'a mesh / with: odd_chars & a very long name that goes on and on', userData: {}, material: mat(U({ map: tex(glTex(4096, 4096)) })) });
+const long = texFacts().tt.split('_')[0];
+renderer.properties = undefined;
+const gone = measFacts('settled');
+console.log(JSON.stringify({ off: [off.tt === undefined, off.cv], long, gone: [gone.tt === undefined, gone.cv === undefined, gone.stl] }));
+''')
+        self.assertEqual(o['off'], [True, '2.83.0'], '?gpumem=0: no table, no tt; the canvases need none')
+        self.assertEqual(o['long'], 'a-mesh-with-odd-chars-a-map-4096x4096.640', 'the mesh\'s name cut at 24, the slot kept whole, one dash for whatever a query would escape')
+        self.assertEqual(o['gone'], [True, True, '0.0.0.0.0'], 'a walk that throws costs tt and cv and nothing else')
+
+    def test_the_run_beacons_new_fields_at_their_widest(self):
+        """tf, tt, cv and pl with every number at its widest and five names at the cut: what Round 277 can add to a settled
+        beacon (tf and pl to perf and late). MEASURED headless on the phone path a settled beacon is 1,020 bytes whole and a
+        perf beacon 834; nginx logs a request line of 8 KB."""
+        o = self.run_body(r'''
+for (let k = 0; k < 5; k++) sceneObjs.push({ name: 'a-very-long-mesh-name-number-' + k + '-that-is-cut', userData: {}, material: mat(U({ clearcoatRoughnessMap: tex(glTex(16384, 16384 - k, RGBA32F, 15)) })) });
+TF.n = 9999; TF.err = 3; TF.ms = 99999; TF.tc = 99999 * 9999; TF.tt = 99999000 * 9999;
+for (let i = 0; i < 14; i++) TF.sum[i] = (i & 1 ? 99999000 : 99999) * 9999;
+Object.assign(PIN_OCC, { landN: 999999, landMs: 9999999, fenceN: 999999, fenceMs: 9999999, pollMs: 9999999, readMs: 9999999 });
+const s = measFacts('settled'), q = { tf: s.tf, tt: s.tt, cv: s.cv, pl: s.pl };
+console.log(JSON.stringify({ q, bytes: new URLSearchParams(q).toString().length }));
+''')
+        q = o['q']
+        self.assertEqual(q['tf'], '_'.join(['99999.99999'] * 8) + '_9999.3.9998')
+        self.assertEqual(q['pl'], '999999.9999999.999999.9999999.9999999.9999999')
+        self.assertEqual(len(q['tt'].split('_')), 5)
+        self.assertEqual(q['tt'].split('_')[0], 'a-very-long-mesh-name-nu-clearcoatRoughnessMap-16384x16384.54477')
+        for k, v in q.items():
+            self.assertRegex(v, r'^[A-Za-z0-9._-]+$', k)
+            self.assertEqual(urllib.parse.quote(v, safe='*-._'), v, 'nothing a query escapes')
+            self.assertNotIn('http', v.lower())
+        self.assertLess(o['bytes'], 530, 'the four fields at their worst: %d' % o['bytes'])
+        print('\n    the run beacons\' new fields at their worst: %d bytes' % o['bytes'])
+
+    def test_the_wiring(self):
+        facts = cut(BLOCK, '  function measFacts(st) {', '\n  }\n')
+        self.assertIn("      if (st === 'settled') { const T = f(texFacts); if (T) { if (T.tt) o.tt = T.tt; o.cv = T.cv; } }", facts)
+        self.assertEqual(BLOCK.count('texFacts()'), 2, 'the definition and the probe: the beacon asks through f, once, at settled')
+        names = cut(BLOCK, '  function texNames() {', '\n  }\n')
+        for bad in ('getContext(', 'createElement', 'gl.'):
+            self.assertNotIn(bad, names, 'no context is asked for and no GL call made')
+
+
+class PinFences(unittest.TestCase):
+    """pl's new numbers. The finding first: the pins' own fence is laid on every WebGL 2 device, a phone too (nothing like
+    FENCE_OK gates it), as often as every PIN_OCC_READ_EVERY-th frame. Then the timers, round the calls as they were."""
+
+    def test_the_fence_is_laid_on_a_phone_too(self):
+        code = lambda t: '\n'.join(ln.split('//')[0] for ln in t.splitlines())
+        occ = cut(SRC, '  const PIN_OCC_MOVE_EVERY = ', '  function pinOccMat() {')
+        self.assertIn('const PIN_OCC_READ_EVERY = isTouch ? 4 : 2;', occ)
+        cap = cut(SRC, "  function pinOccCapture(kind = 'full') {", '\n  }\n')
+        self.assertIn('gl2 = renderer.capabilities.isWebGL2 && !A.off;', cap, 'the read behind a fence is taken wherever WebGL 2 is, whatever the device or the engine')
+        self.assertIn('s.read = now || !gl2;', cap)
+        read = cut(SRC, '  function pinOccRead() {', '\n  }\n')
+        self.assertIn('if (A.sync || frameNo - A.at < PIN_OCC_READ_EVERY) return;', read)
+        self.assertIn('if (pinOccIssue(s, ch.cpu.buf))', read)
+        issue = cut(SRC, '  function pinOccIssue(s, dst) {', '\n  }\n')
+        for word in ('isTouch', 'FENCE_OK', 'window.chrome'):
+            for part in (cap, read, issue):
+                self.assertNotIn(word, code(part))
+        self.assertIn('    pinOccRead();\n', cut(SRC, '  function pinOccUpdate(dt = 1 / 60) {', '\n  }\n'), 'asked every frame a pin stands')
+        self.assertIn("const FENCE_OK = !isTouch && typeof window.chrome === 'object' && !!window.chrome", BLOCK, "the build's own fences are the ones a phone never lays")
+
+    def test_the_fence_and_the_polls_are_timed(self):
+        issue = cut(SRC, '  function pinOccIssue(s, dst) {', '\n  }\n', inclusive=True)
+        poll = cut(SRC, '  function pinOccPoll() {', '\n  }\n', inclusive=True)
+        self.assertIn("      const tf0 = performance.now();\n      const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);\n      if (!f) throw new Error('no fence');\n      gl.flush();", issue)
+        self.assertIn('      PIN_OCC.fenceN++; PIN_OCC.fenceMs += performance.now() - tf0;\n      A.sync = f; A.age = 0; A.issued++;', issue)
+        self.assertIn('fenceN: 0, fenceMs: 0, pollMs: 0, readMs: 0,', cut(SRC, '  const PIN_OCC = {', '\n  const pinDepthClear'))
+        self.assertIn('      const tr0 = performance.now();', issue)
+        self.assertIn('      PIN_OCC.readMs += performance.now() - tr0;\n', issue)
+        o = run_node(self, r'''
+let NOW = 0; const performance = { now: () => NOW };
+let frameNo = 10, signaled = false, dropped = 0, installed = 0;
+const PIN_OCC = { w: 4, h: 2, syncN: 0, syncMs: 0, landN: 0, landMs: 0, fenceN: 0, fenceMs: 0, pollMs: 0, readMs: 0, fresh: false };
+const PIN_ASYNC = { pbo: null, bytes: 0, sync: null, chan: null, slot: -1, at: -1e9, age: 0, off: false, issued: 0, landed: 0, dropped: 0, checked: false, tick: false };
+const pinOccTick = { port2: { postMessage() {} } };
+const calls = [];
+const gl = { PIXEL_PACK_BUFFER: 1, STREAM_READ: 2, SYNC_GPU_COMMANDS_COMPLETE: 3, SYNC_STATUS: 4, SIGNALED: 5, NO_ERROR: 0,
+  getError() { return 0; }, createBuffer() { return {}; }, deleteBuffer() {}, bindBuffer() {}, bufferData() {}, isContextLost() { return false; },
+  fenceSync() { calls.push('fenceSync'); NOW += 7; return { f: 1 }; }, flush() { calls.push('flush'); NOW += 1; },
+  getSyncParameter() { calls.push('poll'); NOW += 3; return signaled ? 5 : 6; }, deleteSync() {}, getBufferSubData() { calls.push('land'); NOW += 4; } };
+const renderer = { getContext: () => gl, readRenderTargetPixels() { calls.push('read'); NOW += 2; } };
+function pinOccDrop() { dropped++; }
+function pinOccInstall() { installed++; }
+ISSUE
+POLL
+const ch = { cpu: { buf: new Uint8Array(32) }, slots: [{ rt: {} }] }, out = {};
+out.issued = pinOccIssue(ch.slots[0], ch.cpu.buf);
+out.afterIssue = { fenceN: PIN_OCC.fenceN, fenceMs: PIN_OCC.fenceMs, readMs: PIN_OCC.readMs, sync: !!PIN_ASYNC.sync, syncN: PIN_OCC.syncN, calls: calls.join() };
+PIN_ASYNC.chan = ch; PIN_ASYNC.slot = 0;
+pinOccPoll(); pinOccPoll();
+out.waiting = { pollMs: PIN_OCC.pollMs, landN: PIN_OCC.landN, installed };
+signaled = true; pinOccPoll();
+out.landed = { pollMs: PIN_OCC.pollMs, landN: PIN_OCC.landN, landMs: PIN_OCC.landMs, syncMs: PIN_OCC.syncMs, installed, fresh: PIN_OCC.fresh };
+pinOccPoll();
+out.idle = PIN_OCC.pollMs;
+gl.fenceSync = () => { NOW += 7; return null; };
+out.refused = pinOccIssue(ch.slots[0], ch.cpu.buf);
+out.afterRefused = { fenceN: PIN_OCC.fenceN, fenceMs: PIN_OCC.fenceMs, readMs: PIN_OCC.readMs, syncN: PIN_OCC.syncN, off: PIN_ASYNC.off };
+console.log(JSON.stringify(out));
+'''.replace('ISSUE', issue).replace('POLL', poll))
+        self.assertEqual(o['issued'], True)
+        self.assertEqual(o['afterIssue'], {'fenceN': 1, 'fenceMs': 8, 'readMs': 2, 'sync': True, 'syncN': 0, 'calls': 'read,fenceSync,flush'}, 'the call and its flush, 7 and 1 ms; the read into the pack buffer apart, 2')
+        self.assertEqual(o['waiting'], {'pollMs': 6, 'landN': 0, 'installed': 0}, 'two polls of a fence not yet passed, 3 ms each')
+        self.assertEqual(o['landed'], {'pollMs': 9, 'landN': 1, 'landMs': 4, 'syncMs': 4, 'installed': 1, 'fresh': True}, 'the poll that finds it passed, then the landing as it always was')
+        self.assertEqual(o['idle'], 9, 'no read in flight: no poll')
+        self.assertEqual(o['refused'], False)
+        self.assertEqual(o['afterRefused'], {'fenceN': 1, 'fenceMs': 8, 'readMs': 4, 'syncN': 2, 'off': True}, 'a fence the context refuses is no fence: the synchronous read it falls back to is counted as it always was')
+
+
+class Cap277(unittest.TestCase):
+    def test_the_float_letters_and_the_anisotropy(self):
+        o = node(self, r'''
+const out = {};
+out.full = capField();
+MEAS.caps = null; gl.ext = ['WEBKIT_EXT_color_buffer_float', 'EXT_color_buffer_half_float']; renderer.capabilities.getMaxAnisotropy = () => 0;
+out.none = capField();
+MEAS.caps = null; gl.ext = []; delete renderer.capabilities.getMaxAnisotropy;
+out.bare = capField();
+out.asked = gl.asked;
+console.log(JSON.stringify(out));
+''')
+        self.assertEqual(o, {'full': 'abskl.16384.4.16', 'none': 'fh.16384.4.0', 'bare': '0.16384.4.0', 'asked': 0})
+        c = cut(BLOCK, '  function capField() {', '\n  }\n')
+        self.assertIn("['f', 'EXT_color_buffer_float'], ['h', 'EXT_color_buffer_half_float'], ['l', 'OES_texture_float_linear']];", c)
+        self.assertNotIn('getExtension', c, 'read from the list, never asked for')
+        self.assertNotIn('getParameter', c, "three's own cached answer for the anisotropy, not a GL read here")
+
+
 class BeaconsPy(unittest.TestCase):
     """The capture skill's log reader learns every new field (--all)."""
 
@@ -914,6 +1351,28 @@ class BeaconsPy(unittest.TestCase):
         self.assertEqual(d('gw', '4.6.116.1.225'), {'steps': 5, 'ms': 352, 'longest': [(4, 225), (2, 116), (1, 6), (0, 4), (3, 1)]})
         self.assertEqual(d('cap', 'absk.16384.4'), {'formats': ['ASTC', 'BPTC', 'S3TC', 'parallel-compile'], 'max_texture': 16384, 'max_samples': 4})
         self.assertEqual(d('cap', '0.4096.4')['formats'], [])
+        # Round 277: cap's three letters and its fourth number (a line from before them, above, still reads as it did)
+        self.assertEqual(d('cap', 'aefhl.16384.4.16'), {'formats': ['ASTC', 'ETC2', 'float-target', 'half-float-target', 'float-linear'], 'max_texture': 16384, 'max_samples': 4, 'max_anisotropy': 16})
+        # the pins' fences and polls after the landings; a line from before them still reads
+        self.assertEqual(d('pl', '1116.5136.1116.29.5.31'), {'landings': 1116, 'ms': 5136, 'fences': 1116, 'fence_ms': 29, 'poll_ms': 5, 'read_ms': 31})
+        self.assertEqual(d('pl', '40.173'), {'landings': 40, 'ms': 173})
+        # draws by family: (calls, thousands of triangles) each, three's own count, then the tail
+        self.assertEqual(d('tf', '126.1221_74.1045_128.2056_22.99_92.722_34.520_111.901_554.6045_157.0.69'),
+                         {'chunks': (126, 1221), 'walls': (74, 1045), 'flats': (128, 2056), 'trees': (22, 99), 'instanced': (92, 722), 'pins': (34, 520), 'rest': (111, 901),
+                          'three': (554, 6045), 'frames': 157, 'threw': 0, 'walk_us': 69})
+        t = d('tf', '126.1221_74.1045_128.2056_22.99_92.722_34.520_111.901_554.6045_157.0.69')
+        # (a real settled beacon's numbers, headless on the phone path: the families less the pins are the main pass, to the
+        # rounding of six means)
+        self.assertAlmostEqual(sum(t[k][0] for k in ('chunks', 'walls', 'flats', 'trees', 'instanced', 'rest')), t['three'][0], delta=3)
+        self.assertAlmostEqual(sum(t[k][1] for k in ('chunks', 'walls', 'flats', 'trees', 'instanced', 'rest')), t['three'][1], delta=3)
+        self.assertEqual(d('tf', ''), '')
+        # the largest textures as (name, megabytes), the canvases still held
+        self.assertEqual(d('tt', 'shadowMap-2048x2048.160_street-names-alphaMap-4096x2244.117_rt-768x1024.60'),
+                         [('shadowMap-2048x2048', 16.0), ('street-names-alphaMap-4096x2244', 11.7), ('rt-768x1024', 6.0)])
+        self.assertEqual(d('cv', '15.99.4'), {'canvases': 15, 'mb': 9.9, 'walk_ms': 4})
+        for k in ('tf', 'tt', 'cv'):
+            self.assertIn(k, self.m.RUN2)
+        self.assertEqual(self.m.FIELDS['pl'], ('landings', 'ms', 'fences', 'fence_ms', 'poll_ms', 'read_ms'))
         self.assertEqual(d('gbs', '911.844.89.120'), {'buffers_mb': 911, 'textures_mb': 844, 'renderbuffers_mb': 89, 'attached_mb': 120})
         self.assertEqual(d('db', '2240x1260'), '2240x1260')
         self.assertEqual(d('gi', ''), '')
@@ -939,6 +1398,41 @@ class BeaconsPy(unittest.TestCase):
         for k in ('lk', 'f1k', 'tu', 'f1t', 'gy', 'gf', 'gbs', 'gbf', 'on', 'stl', 'pl', 'pt', 'eh', 'js', 'fgl'):
             self.assertIn(k, self.m.FIELDS)
 
+    def test_the_sums_since_the_load_as_a_beacon_s_own_window(self):
+        """The review of Round 277. The plan asked for the fence's ms per beacon window and the page sends pl as sums
+        since the load (the pins count from the first frame; a lost beacon then loses nothing), so the reader takes the
+        window: a run beacon's numbers less those of the run beacon before it in the same load."""
+        w = self.m.window
+        self.assertEqual(self.m.SUMS, ('pl',))
+        for k in self.m.SUMS:
+            self.assertIn(k, self.m.FIELDS)
+            self.assertIn(k, self.m.RUN2)
+        # the load's first run beacon: the window is the load so far, the numbers as they came, and what a call cost
+        self.assertEqual(w('pl', '445.2067.446.18.2.9'),
+                         {'landings': 445, 'ms': 2067, 'fences': 446, 'fence_ms': 18, 'poll_ms': 2, 'read_ms': 9, 'ms_a_landing': 4.64, 'ms_a_fence': 0.04, 'ms_a_read': 4.7})
+        self.assertEqual(w('pl', '445.2067.446.18.2.9', ''), w('pl', '445.2067.446.18.2.9'))
+        # the next: its own two minutes (headless Chrome's real numbers, the phone path)
+        self.assertEqual(w('pl', '1116.5136.1116.29.5.31', '445.2067.446.18.2.9'),
+                         {'landings': 671, 'ms': 3069, 'fences': 670, 'fence_ms': 11, 'poll_ms': 3, 'read_ms': 22, 'ms_a_landing': 4.57, 'ms_a_fence': 0.02, 'ms_a_read': 4.63})
+        # an engine whose fenceSync waits shows in the window it waited in, however long the load has run
+        slow = w('pl', '2000.9000.2000.4300.9.60', '1116.5136.1116.29.5.31')
+        self.assertEqual((slow['fences'], slow['fence_ms'], slow['ms_a_fence']), (884, 4271, 4.83))
+        # a sum that fell is another load's line: nothing may be subtracted
+        self.assertIsNone(w('pl', '12.50.12.1.0.0', '445.2067.446.18.2.9'))
+        # a line from before Round 277 has the landings alone, and a number the beacon before did not carry is left out
+        self.assertEqual(w('pl', '40.172'), {'landings': 40, 'ms': 172, 'ms_a_landing': 4.3})
+        self.assertEqual(w('pl', '100.400.100.5.1.2', '40.172'), {'landings': 60, 'ms': 228, 'ms_a_landing': 3.8})
+        # nothing landed, nothing to divide by; nothing sent or nothing readable, nothing said
+        self.assertEqual(w('pl', '0.0.0.0.0.0'), {'landings': 0, 'ms': 0, 'fences': 0, 'fence_ms': 0, 'poll_ms': 0, 'read_ms': 0, 'ms_a_landing': '', 'ms_a_fence': '', 'ms_a_read': ''})
+        for bad in ('', None, 'a.b', '5.x'):
+            self.assertIsNone(w('pl', bad))
+        self.assertIsNone(w('pl', '5.20', 'a.b'))
+        # the page does send them as sums since the load, and says so where it composes them
+        facts = cut(BLOCK, '  function measFacts(st) {', '\n  }\n')
+        self.assertIn("pl: f(() => [PIN_OCC.landN, PIN_OCC.landMs, PIN_OCC.fenceN || 0, PIN_OCC.fenceMs || 0, PIN_OCC.pollMs || 0, PIN_OCC.readMs || 0].map(Math.round).join('.'))", facts)
+        self.assertIn("SUMS SINCE THE LOAD", BLOCK)
+        self.assertIn("SUMS SINCE THE LOAD", BEACONS_PY.read_text())
+
     def test_a_log(self):
         ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
         def line(ip, **q):
@@ -951,7 +1445,12 @@ class BeaconsPy(unittest.TestCase):
             line('1.1.1.1', st='ready', t=60000, tch=0, tier=0, ms=59000, cold=1, lk='144.0.1.48000.52.496.330', l5='Std-fabric-wx.812_Sha-f14332.640', fll='10.5.27570.60', gw='4.6.116', gf='14.3.410.1894.372.5.1',
                  hd=12000, hn=1, bl=5000, cap='bs.16384.8', db='1920x1080', gbs='911.844.89.120', gbf='459.177.92.28.153.0'),
             line('1.1.1.1', st='enter', t=70000, tch=0, tier=0, ms=70000, cold=1, f1p=24, f1k='27.0.0.9000.3.82', lit=9100, eb=0),
-            line('1.1.1.1', st='perf', t=130000, tch=0, tier=0, p50=50, stl='3.2100.2.1800.1300', js='4.8.172.99.60.440', eh='0.87.13.0', trm='39.8', gbs='924.1153.99.144'),
+            line('1.1.1.1', st='perf', t=130000, tch=0, tier=0, p50=50, stl='3.2100.2.1800.1300', js='4.8.172.99.60.440', eh='0.87.13.0', trm='39.8', gbs='924.1153.99.144',
+                 tf='126.1221_74.1045_128.2056_22.99_92.722_34.520_111.901_554.6045_157.0.69', pl='445.2067.446.18.2.9'),
+            line('1.1.1.1', st='settled', t=250000, tch=0, tier=0, p50=50, tt='shadowMap-2048x2048.160_wallTex-1024x48.8', cv='15.99.4', pl='1116.5136.1116.29.5.31'),
+            line('1.1.1.1', st='late', t=670000, tch=0, tier=0, p50=50, pl='1500.7000.1500.40.7.44'),
+            # (another tab's line run into this load: its sums are smaller, which one load's never are)
+            line('1.1.1.1', st='perf', t=700000, tch=0, tier=0, p50=50, pl='12.50.12.1.0.0'),
             # a warm one
             line('2.2.2.2', st='step:Raising the outer districts', t=9000, tch=0, tier=0, ms=6000),
             line('2.2.2.2', st='ready', t=26000, tch=0, tier=0, ms=25500, cold=0, lk='144.0.0.3231.51.0.9'),
@@ -980,6 +1479,21 @@ class BeaconsPy(unittest.TestCase):
         self.assertIn("last session's crumb (pc): q6,e2,f41,m48,w900,gb871,b520,x260,r91,p165,l1 at step ready", out)
         self.assertIn("enter, round two: {'cold': '1', 'f1p': '24', 'f1k': {'programs': 27, 'compile_ms': 0, 'link_ms': 0, 'query_ms': 9000, 'intro_ms': 3, 'drain_ms': 82}, 'lit': '9100', 'eb': '0'}", out)
         self.assertIn("'stl': {'stalls': 3, 'ms': 2100, 'with_programs': 2, 'with_programs_ms': 1800, 'longest_ms': 1300}", out)
+        # Round 277: the run beacons' new fields, decoded on their own lines
+        self.assertIn("'pl': {'landings': 445, 'ms': 2067, 'fences': 446, 'fence_ms': 18, 'poll_ms': 2, 'read_ms': 9}", out)
+        self.assertIn("'tf': {'chunks': (126, 1221), 'walls': (74, 1045), 'flats': (128, 2056), 'trees': (22, 99), 'instanced': (92, 722), 'pins': (34, 520), 'rest': (111, 901), 'three': (554, 6045), 'frames': 157, 'threw': 0, 'walk_us': 69}", out)
+        self.assertIn("settled, round two: {'pl': {'landings': 1116, 'ms': 5136, 'fences': 1116, 'fence_ms': 29, 'poll_ms': 5, 'read_ms': 31}, "
+                      "'tt': [('shadowMap-2048x2048', 16.0), ('wallTex-1024x48', 0.8)], 'cv': {'canvases': 15, 'mb': 9.9, 'walk_ms': 4}}", out)
+        # the review: pl is sums since the load, so each run beacon is followed by its own window, the first's being the
+        # load so far (Ready was at t=60000), with what a call cost in it
+        self.assertIn("perf, pl in its own window (the load so far, 70 s from Ready): {'landings': 445, 'ms': 2067, 'fences': 446, 'fence_ms': 18, 'poll_ms': 2, 'read_ms': 9, "
+                      "'ms_a_landing': 4.64, 'ms_a_fence': 0.04, 'ms_a_read': 4.7}", out)
+        self.assertIn("settled, pl in its own window (the 120 s since perf): {'landings': 671, 'ms': 3069, 'fences': 670, 'fence_ms': 11, 'poll_ms': 3, 'read_ms': 22, "
+                      "'ms_a_landing': 4.57, 'ms_a_fence': 0.02, 'ms_a_read': 4.63}", out)
+        self.assertIn("late, pl in its own window (the 420 s since settled): {'landings': 384, 'ms': 1864, 'fences': 384, 'fence_ms': 11, 'poll_ms': 2, 'read_ms': 13, "
+                      "'ms_a_landing': 4.85, 'ms_a_fence': 0.03, 'ms_a_read': 4.92}", out)
+        self.assertIn("perf, pl: a sum fell since late, which one load's never does (two loads' lines run together): nothing subtracted", out)
+        self.assertEqual(out.count('in its own window'), 3)
         # cold and warm loads are reduced apart
         self.assertIn("('desk', 'Win', '0', 'cold') n= 1", out)
         self.assertIn("('desk', 'Win', '0', 'warm') n= 1", out)

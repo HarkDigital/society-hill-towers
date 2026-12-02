@@ -167,11 +167,13 @@ class Node(unittest.TestCase):
 
     def test_wave_slopes(self):
         fn = cut_function(self.s, 'makeWaveSlopes')
+        # Round 277: the slopes' anisotropy goes through the page's own anisoSet (a computer's is still the hardware's limit)
+        aniso = self.s[self.s.index('  const ANISO_OLD = '):self.s.index('  // ?dev=1, __dbg.aniso():')]
         js = """
-const isTouch = false;
+const isTouch = false, location = { search: '' };
 const renderer = { capabilities: { getMaxAnisotropy: () => 16 } };
 const THREE = { DataTexture: function (d, w, h) { this.image = { data: d, width: w, height: h }; }, RGBAFormat: 1023, RepeatWrapping: 1000, LinearMipmapLinearFilter: 1008, LinearFilter: 1006 };
-""" + fn + """
+""" + aniso + fn + """
 const t0 = Date.now();
 const a = makeWaveSlopes(256, 32, 0x51ed270b), b = makeWaveSlopes(256, 32, 0x51ed270b);
 const ms = Date.now() - t0, d = a.image.data, n = d.length / 4;

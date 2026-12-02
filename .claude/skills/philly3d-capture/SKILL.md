@@ -139,6 +139,10 @@ for (const id of ['btnGuideClose', 'btnEnter']) {
 The guide is a first-visit overlay keyed on `localStorage philly3d.guide`, and the
 scratch origin is always a first visit. Turn off `#btnTransit` and `#btnIndego`
 for a clean architectural view: the SEPTA bubbles clutter every pose.
+`render.mjs` and `shot.mjs` click both off themselves after Enter, so a pose that
+needs the live buses (their lamps after dark, Round 277, or a bus card) must click
+`btnTransit` back on in its own `js` and wait for the feed, or park one with
+`__dbg.busAt(x, z, heading, route)`.
 
 ### 6. Check markup headlessly before reaching for pixels
 
@@ -202,7 +206,12 @@ screenshot instead, which means the pane has to be visible, or run `render.mjs -
 placards and the cards over the canvas, in device pixels. The event placards come up on
 demand with `__dbg.scoreTest(); __dbg.concertTest()` in a pose's `js`. In zsh pass
 `--touch --w 740 --h 360` literally: an unquoted `$extra` is one argument there, and
-the run silently renders a computer.
+the run silently renders a computer. For the phone's HUD as an iPhone lays it (Round
+277), add `--dsf 3` (with `--w 956 --h 440` the shot is 2868 by 1320, and `dpr=1.6` in
+the query is the ratio the city is drawn at): it starts Chrome at that scale, because
+the emulated ratio alone lays a `0.5px` border as a whole CSS pixel and the hairlines
+do not show. A pin that is not drawn for a second rises from nothing again
+(`pinRise`), so a probe that taps pins draws frames without a gap that long.
 
 ### 7b. Measure pins and flicker instead of eyeballing them
 
@@ -228,6 +237,11 @@ Mike has reported pins that flash or vanish (Rounds 126, 127, 138, 143) and flic
   many gate shapes from one recorded run, `--grab oldcity:240:0` writes the frames, `scripts/frames_to_mp4.swift` turns
   them into an MP4 and `scripts/video_frames.swift` pulls the frames out of a screen recording Mike sends (no ffmpeg here).
   Round 262's baseline, phone, Old City: 636 flashes on the old gate (`?pinsoft=0` since Round 263), 22 on the soft one.
+- **Taps on pins** (Round 277): `render.mjs ... --touch --w 956 --h 440 --eval scripts/pin_taps.js` taps every shown
+  marker pin twice at 54 eyes in the core with real pointer events, on its badge and 8 CSS px off it, and counts the pins
+  whose near miss opens another card than the badge's (`total.refused`, `total.other`). Both must read 0: the finger slop
+  shows a pin exactly where a direct hit does. Its first cut asked the tap's ray as well and read 11 and 1 of 35, all on
+  pins 220 to 780 m off, which a check on one pin in clear view 60 m away had passed.
 - **Flicker**: three PNG captures 0.5 m apart, then
   `python3 scripts/flicker_diff.py captures/<prefix> --crop x0,y0,x1,y1` and read the crop.
 
@@ -274,6 +288,54 @@ and a plain http server on port+600 serves the directory), so `ON_SITE` holds an
 records from the network log (the /b answers are 501s the page ignores); it also reads the `PERF` probes at Ready and
 compares the page's GPU-byte accounting with gpuhook's. Its JSON lands beside it as `measure-<label>.json`.
 
+Round 277's fields (`beacons.py --all` decodes them): `tf` on the run beacons, draw calls and thousands of triangles by
+family (the chunks, the pulled walls, the flats, the trees, the other instanced meshes, the pins' depth image, the rest,
+then three's own count of the main pass; every family is a mean over all the sampled frames, so the pins' is what their
+image costs a frame on average, a frame that drew none counting nothing, and one capture's own size is `pt`'s), `tt` and
+`cv` on settled (the five largest textures by name, the canvases textures still hold), and the pins' own fenceSync, poll
+and read ms after the landings in `pl`. `pl`'s numbers are sums since the load (the pins count from the first frame,
+before Enter), so one beacon read alone is the whole load so far: `--all` prints `pl in its own window` under each run
+beacon (its sums less those of the run beacon before it in the same load, with the window's seconds and `ms_a_fence`,
+`ms_a_landing` and `ms_a_read`), which is where to read what a fence cost from the first frame to a minute after
+Enter, in the two minutes after that and in the seven after those. On a dev page
+`__dbg.PERF.tf(true).now` walks the render lists as the last `frameOnce()` left them (`same` says the walk agrees with
+`renderer.info` for that pass: check it at a few poses after any change to how something is drawn), `__dbg.PERF.tf()`
+reads the sampled means, and `__dbg.PERF.textures()` lists every texture name with its count and megabytes. A frame a
+tool draws through `frameOnce()` is never sampled (the page samples one of its OWN drawn frames in 31, after Enter): to
+fill `tf` under `render.mjs`, which holds rAF, call the page's held frame callback
+(`window.__held[window.__held.length - 1](performance.now())`) with 36 ms between calls, moving the camera so a phone's
+pace stays active.
+
+### 7c3. A cost trial, headless (Round 277)
+
+The A-B-A cost trial (`ABTRIAL` in app.js: `?abtrial=<switch>[,<switch>]`, or a 1.5 s press on the word Graphics in the
+Layers panel) counts only frames the page's own loop draws, never a `frameOnce()`. `render.mjs` holds
+`requestAnimationFrame`, so a trial there needs the held callbacks handed their frames. An `--eval` file that does it:
+
+```js
+(async () => {
+  const P = __dbg.PERF, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), t0 = performance.now();
+  P.abtrial('null,traffic', true);                     // armed without the waits (Enter plus 20 s, a still eye)
+  while (P.abtrial().st && performance.now() - t0 < 300000) { for (const cb of window.__held.splice(0)) cb(performance.now()); await sleep(4); }
+  return P.abtrial();                                  // .ab is the beacon field, .last the last trial's windows
+})()
+```
+
+What that proves is the machinery (the windows alternate, the switch flips, the page's own counters stand still: compare
+`__dbg.PERF.rn`, `__dbg.paceState()` and `__dbg.PERF.meas.jsN` before and after), not a cost: frames pumped from a timer
+are as long as their JavaScript, so only `jp` and `jr` mean anything there, and headless Chrome with its own animation
+frames draws the phone path inside one refresh, where every interval reads 16.7 ms and A equals B. The frame interval is
+a phone's reading. `beacons.py --all` prints the field decoded (`ab`, and the `abtrial1` beacon a queue sends as it ends).
+
+A trial that did not finish is `name.x<letter>.<seconds>` in `ab` (`P.abtrial().why` has the page's own word): `t` a
+touch, key or wheel, `h` a hidden page, `m` the eye moved, `g` a frame of 4 s, `r` a resize, `f` the Graphics choice,
+`e` the switch threw, `d` the probe's `(false)`, `w` a long press's queue that found no still eye in 90 s, `b` the tool's
+own fault (`PERF.failed` has `abtrial`); the number is the seconds the queue had run. A stopped queue sends its
+`abtrial<n>` beacon too. `wk` rides beside `ab` (`P.abtrial().wk`): how the screen wake lock answered, 0 none in this
+browser, 1 no answer, 2 granted, 3 refused. It reads 2 through `render.mjs` (localhost is a secure origin) and 0 on a
+page served over plain http under another name (`beacons_headless.mjs`), where Chrome has no `navigator.wakeLock`:
+neither says what the app's web view answers, which is the reason the field exists.
+
 ### 7d. Parity sets: main against a new build, pixel for pixel (Round 192)
 
 When the acceptance test is "the page looks the same" (a depth change, a renderer change), render every pose in four
@@ -316,6 +378,42 @@ share of pixels over 24 levels from A next to the second A's. What made the nois
 - **River and tree poses.** A parity pose set with its noise run now includes river and tree poses, and their water and
   wind differ between two runs of the SAME build by up to about 1.3% of pixels (measured Nov 10 for Round 225:
   kelly-drive 1.26%, r-banks-low 0.87%). Read those poses against the noise run, never against zero.
+
+### 7e. Save a Picture's own output (Round 277)
+
+The button's picture is not the canvas: where no post pipeline composites the frame (every phone, a computer under
+`?bloom=0`) it is 2 by 2 tiles of it, twice the canvas each way, with a stamp. `scripts/shot.mjs` saves that picture
+for each pose three ways at one frame clock (`--touch --w 956 --h 440` with `dpr=1.6` in the query gives Mike's 3058 by
+1408; `--click` presses the real button), `scripts/shot_seam.py <outdir>` measures it, and `__dbg.PERF.shot(o)` makes
+one in the page and reports it: `{ w, h, n, ms, draws, grid, post, hatch, vp }`, with `{ url: true }` the PNG as a data
+URL. `draws` must read 5 for a tiled picture (four tiles and the frame put back): anything more is a map or an image
+drawn between tiles. `vp` is the largest viewport the context said it takes (`SHOT_VP`, asked once beside the renderer):
+a picture wider or taller than it keeps the single frame, because GL would cut the tiles' viewport down with no error.
+
+To prove tiles against one frame, take three pictures at ONE frame clock (a second call with the same `now` steps
+nothing): `PERF.shot({ n: 1, now, url: true })` (the single frame), `PERF.shot({ now, url: true })` (the tiles), then
+`__dbg.renderer.setPixelRatio(2 * r)`, `PERF.shot({ n: 1, now, url: true })` (one real frame of twice the size) and the
+ratio back. Use a ratio that keeps the sizes whole (`dpr=1` or `1.25` at 956 by 440; 1.6 makes 1529 against 3059).
+Round 277 read at most 0.03% of pixels over 24 levels apart at ratio 1 and 0.14% at 1.25, none of it a seam:
+
+- **Pin the walkers first** (`__dbg.peopleAt(1000)`): they move by the real second, between two calls too.
+- The screen-door fades (the house fronts' ring, the cars, the walkers) key their pattern on the buffer's pixel, so a
+  tile's pattern differs from the frame's wherever one is fading: speckle in one patch, never a line.
+- An odd buffer width (1195, 1529) sets the right-hand tiles' 2 by 2 quads one pixel off the frame's, and lit window
+  edges there pick another mip: scattered pixels over the right half only.
+- A seam shows as a step: compare the mean difference across the centre column and row pairs with the pairs beside
+  them, in the tiles and in the real frame (the two ratios should agree to about 0.02).
+- A size the GPU or a shader clamps in pixels keeps that clamp in the finer picture (the GPU's point size range, a far
+  car's or aircraft's lamp at its two-pixel floor, the wet air's halo at 128, a snowflake at 13), so a few sprites come
+  out a little smaller against the city: the night's lit area read 1.01 to 1.22 of four times the single frame's.
+- A resize that lands in the picture's own frame: give `window.innerWidth` or `innerHeight` a getter in a pose's
+  `before` (`fitView` is `frame()`'s first line and refits inside the picture's frame) and put the property back in its
+  `post`. The picture must be tiles of the NEW buffer, with one pins' image drawn by it (`delta.pinImgs` 1) and the
+  gate's image the picture frame's own (`gate.frame` equal to `gate.now`).
+- A pinned `now` must never be earlier than the last frame's clock. After frames drawn on the real clock
+  (`__dbg.frameOnce()`), ask for the next picture with `{ now: null }` (shot.mjs: an extra's `opts`), which takes the
+  real clock: `frame()` does not floor its dt at 0, and a frame handed an earlier clock steps every fade backwards (a
+  picture with no pins at all, which looks like a pin bug and is the tool's).
 
 ### 8. Syntax-check after every app.js edit
 

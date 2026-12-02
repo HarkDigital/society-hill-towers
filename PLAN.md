@@ -4,9 +4,89 @@ This is the plan the project is working from now, and where it stands. Any sessi
 should read this file first, then `CLAUDE.md` for the rules and `devlog.md` for the round it is about to touch. Keep
 this file current: when a round ships, move its line from "in flight" to "shipped" and correct anything it changed.
 
-Last updated: Nov 25, 2026, after Round 276 (the street lettering's fit kept on the device).
+Last updated: Dec 2, 2026, after Round 277 (the phone-and-profit plan's first deploy).
 
-## The ask
+## The work in front: the phone-and-profit plan (approved Dec 2, 2026)
+
+Mike, Nov 30, 2026: "Take a look at this app. Plan a bunch of items that can make it look sharper and more realistic
+on a phone. Also give me a separate breakdown of things we could add or do with this that would make it marketable. I
+would like to come up with some strategy to make this profitable." He approved the plan on Dec 2. The six-stage plan
+of Nov 10 (below) is not replaced: its Stage 4 and 5 work is what put the phone on the full city, and its rules still
+bind.
+
+**Where its record is** (an ignored folder, on disk only): `.audit/2026-12-01-phone-and-profit/`. `PLAN.md` there is
+the plan as approved (every item's cost, hatch and reason); `verdicts.json` is ten skeptics' corrected spec for each
+item (**read an item's verdict before building it**); `phone-proposals.json` and `market-research.json` are the 19
+research agents' output; the capture sheets and the reduced beacons are beside them.
+
+**His decisions** (Nov 30 to Dec 2): a side business (a few thousand dollars a month, several hours a week of his own
+time); all four ways of earning are acceptable (people pay in the app, businesses pay, sponsors pay, goods and
+commissions); everything the app does today stays free; up to about $100 a month before revenue; warm leads in all
+four groups (a residential building, real estate agents, architects or developers, city or district groups); he is the
+public face, name and face. Approved with the plan as its defaults, and his to change: an email is a free membership
+required for the new extras and never a wall in the app (Apple's review rules 5.1.1 (v) and 5.1.2 (ii); the sign-up
+wording names future projects, since he wants the list for a later, similar project); a quiet App Store listing in
+mid-December with the press push later; the non-commercial feeds swapped for about $80 a month with every layer kept.
+
+**What his iPhone said** (the app's beacons, Nov 26 to 30): the full city (tier 0) since Round 271 with no death; 661
+MB at Ready, 777 to 792 in flight (the real ceiling unknown); Auto rests at ratio 1.6, which is 1529 by 704, 28% of
+the screen's own pixels; a frame of 33 to 58 ms at the median, set by the scene and not the pixel count. Public: about
+one outside visitor a day, and all three iPhone Safari visitors failed.
+
+**Rules it adds to the ones below:** no megabytes for the lighter phone tiers while website iPhones run out of memory;
+an item that adds triangles or a pass stays on only after the cost trial (`?abtrial=`, a long press on the word
+Graphics in the app) has priced it on the iPhone; the non-commercial feeds (Blitzortung, adsb.fi, keyless Open-Meteo,
+ESPN) and SEPTA's logo bind the whole product, a free tier included, so the clean feed profile (F1) comes before any
+revenue, sponsor or mailing list; server changes are asked one at a time.
+
+### The phone plan: where it stands
+
+| Part | Items (the approved plan's numbers) | Status |
+|---|---|---|
+| Step 0, read before spending | Beacon fields (`cap`, `tf`, `tt`, `cv`, `pl`); the cost trial; one Sharper session; a jetsam report | Fields and trial shipped (Round 277). The long press, the Sharper session and the jetsam file wait on Mike. |
+| Batch 1, first deploy (free items) | 1 the ladder at night; 3 anisotropy; 4 Save a Picture in tiles; 8 no cloud shadow under a clear sky; 9 the shadow grid and radius; 11 lamps on the live buses (the lamp pools at 512 px built and left off); 12 shop-name boards at 512 by 64 (full tier); 15 the HUD, finger slop and launch colour | Shipped (Round 277). The anisotropy's cost on the iPhone is owed by the first trial. |
+| Batch 1, second deploy | 2 a sharper picture when held still (needs the Sharper reading); 5 tree cards from a baked compressed atlas; 6 every street tree on a phone (trial first); 7 parapet lips and rooftop units; 10 haze and horizon in the city's grade; 12 the people's atlas compressed; 13 a street pace; 14 the people's feet and reach; 16 the pins' depth image every second frame above 150 m (trial first, and only if `pin_through` stays 0) | Next. |
+| Batch 2, programs only a phone compiles | A sharpening pass at the present; alpha to coverage on cutouts and pins; the building shadows finished (applied to the sun's light; read by fronts, skins, town strips, glass and street floors); a filtered shadow edge; night lights that keep their colour; Society Hill's trees casting real shade; tighter street names and art clarity | Not started. |
+| Batch 3, the one wide train (every phone program recompiles once) | The phone's tone chunk rewritten once (the grade by uniforms, the straighter day toe, a hue-keeping shoulder, a dither); fog mixed in linear light; a metre of shade inside each flat roof's edge; then, only if their readings hold, contact and canyon shade, lane detail, front glass through the shared optics | Not started. |
+| Spend after the readings (his picks) | Auto's top rung at 2.0 (+29 MB); fronts, shopfronts and the town atlas at full size as 6x6 (+9.3 MB, needs ARM's astcenc as a bake tool); mid-rise skins on a phone; rooftop units and longer reaches; party walls nobody sees left out at pack time; the far city as a cached picture | Waits on the readings. |
+
+### Making it pay: where it stands
+
+The foundation, in order:
+
+| # | Do | Status |
+|---|---|---|
+| F1 | A clean feed profile for the whole product: paid weather through the server, a licensed aircraft feed, licensed scores, our own bus badge, Indego from its official feed, ships hidden until permission or our own receiver, lightning from the weather service's cue with drawn bolts | Not started. Each server change needs Mike's go. |
+| F2 | A corner credit that folds away after 5 s; an ODbL offer line in About; `DATA-LICENSE.md` corrected | Shipped (Round 277). Open: a contact address for the offer line. |
+| F3 | A light landing page for phones (under 3 MB: a flyover video and the App Store button); website phones that enter get the compressed art | Not started. |
+| F4 | Measurement inside the policy: share, screenshot, card and store-click events; tagged links; App Store analytics | Not started. |
+| F5 | A preview picture per shared link (`/at/<neighbourhood>#view` for 158 neighbourhoods), then about 60 hand-written place pages and a sitemap | Not started. |
+| F6 | The privacy policy rewritten for membership email, orders and sponsored tags | Not started (his read). |
+| F7 | The App Store pack: screenshots from Save a Picture, review notes and a recording, privacy labels; no team names, SEPTA or Rocky in the listing | Not started. |
+| F8 | Permission emails (the City's open data office, SEPTA, DRPA, BOMA, Ticketmaster) and one hour with an IP lawyer | Drafts to write; his to send. |
+| F9 | A bandwidth check before any push (20,000 visits is about 290 GB) | Not started. |
+
+What to sell, ranked (year one, verified down from the first estimates: consumer lines together $1,000 to $10,000,
+business lines $4,000 to $35,000, so the business deliverables lead): 1 the development-review pack ($750 to $2,500 a
+project: a proposed building's massing in the measured city, street views, solstice and equinox shadows, a link for
+neighbours; it needs a massing tool from a footprint and height with `hitNote`, lot clearing and a print export); 2
+the view from a floor and a sun study for condo sales and agents; 3 the living-skyline lobby display (`?kiosk=1` and a
+72 h soak); 4 prints and digital renders of any shared view; 5 Plus in the app (new extras only: saved places, alerts,
+an hours-of-sun card, large renders); 6 grants and pilots when a call fits. Every deliverable is labelled
+illustrative, not a certified study.
+
+**Order of work:** Step 0 and Batch 1 in two deploys (the first is Round 277); the Foundation's F1 to F4 alongside,
+then F5 to F7 and the iOS submission; phone Batch 2, the massing tool, the showcase and kiosk mode; phone Batch 3 and
+the spend choices once the readings are in; prints, then Plus.
+
+Open notes from Round 277: nothing in it has run on a real iPhone or in a WKWebView yet (the anisotropy's cost, the
+pins' fence in WebKit, the wake lock's answer and Save a Picture's share sheet all come from his phone). The ladder
+has no smoothness floor (sharpness over smoothness, as he chose): if a night stutters for it, that is the knob. One
+reviewer saw a GL error (1282) pending on the headless phone path of the build BEFORE the round, in Society Hill, and
+could not make it recur; none was pending in any of the merged build's runs. If a phone-path capture ever misbehaves
+there, read `gl.getError()` in a probe first.
+
+## The ask (the Nov 10 plan)
 
 Mike, Nov 9, 2026: "I want you to come up with ways to improve the performance and loading of this app. I also want you
 to delve into how to make it more realistic looking. I am open to all ideas." He approved a six-stage roadmap on Nov 10.
@@ -66,12 +146,13 @@ ranked syntheses and a critique. That record is NOT in git (the folder is ignore
 | Stage | What | Status |
 |---|---|---|
 | 1 | Free seconds, missing numbers, no dead button (JavaScript and data only) | Batches one and two shipped (Rounds 225, 229, and Camden's heights as 231). Remainder below. |
-| 2 | The shader train: program diet, roofs by photograph, lit floors, floodlights, snow that stays, the light | Shipped as Round 252 (Nov 13), with Mike's picks from both pages. Left for a later train: the straighter day toe, `?streetfloor=lit`, the buses' lamps. |
+| 2 | The shader train: program diet, roofs by photograph, lit floors, floodlights, snow that stays, the light | Shipped as Round 252 (Nov 13), with Mike's picks from both pages. Left for a later train: the straighter day toe (the phone plan's Batch 3 carries it). The lit street floors are the default since Round 265 and the buses' lamps shipped in Round 277. |
 | 3 | Link ahead (the cold load's main fix) | Not started. Built only for an engine where Round 229's probe shows batched linking under half of serial. |
 | 4 | The phone holds the whole city (walls as instance records, ASTC, building shadows) | Started Nov 18: Round 255's probe (ASTC upload, IndexedDB survival) on every phone's beacons. |
 | 5 | Repeat launches, and Ready on the near city | The lettering's fit trimmed and kept (Rounds 275, 276). Next: Ready on the near city (computers). |
 | 6 | The Mac's frame | Waits on Mike's flight on the Mac, then once with `?dpr=1`. |
-| Picks | People walking, canopy, junctions, street pace, the Art Museum, twenty towers, tree heights, the Schuylkill's pool | People: first look shipped behind a flag (Round 227). The rest not started. |
+| Picks | People walking, canopy, junctions, street pace, the Art Museum, twenty towers, tree heights, the Schuylkill's pool | People: on by default since Round 265. The street pace is in the phone plan's Batch 1 (second deploy). The rest not started. |
+| Phone and profit | The Dec 2 plan (above): the phone's look in three batches, then the foundation for selling and six products | Round 277 shipped Step 0, the free half of Batch 1 and F2. |
 
 ## What has shipped under this plan
 
@@ -170,6 +251,17 @@ ranked syntheses and a critique. That record is NOT in git (the folder is ignore
   Round 244's), their pictures as 4x4 twins in the app. Looks now ship on by default with a hatch; no review pages.
 - **Rounds 266 to 269** (Mike's asks, outside the stages): SEPTA buses no longer start a turn they do not take; every
   underground L, B and PATCO station with its entrances, pins and timetable card; Bookbinders' blade sign and its lobster.
+- **Round 277** (the Dec 2 plan's first deploy; JavaScript, CSS and data only, no shader text): the instruments (the
+  beacons' `cap` letters and anisotropy, `tf` a frame's triangles by family, `tt` and `cv` the largest textures and
+  kept canvases, the pins' fence in `pl`; the cost trial behind `?abtrial=` and a 1.5 s press on Graphics); a paced
+  phone keeps its sharper rung where the lower one cannot reach the pace either (`?dprnight=old`); anisotropy as
+  sampler state (`?aniso=old`); no cloud shadow under a clear sky, the shadow grid on the collision cells, a softer
+  near-shadow edge, larger shop-name slots at the full tier; the phone HUD's 10 px type floor, 44 px targets,
+  hairlines and finger slop (`?hud=old`, `?pinslop=0`); the OpenStreetMap credit on the screen at Enter, folding after
+  5 s (`?credit=0`), with `DATA-LICENSE.md` corrected; Save a Picture as 2 by 2 tiles, 3058 by 1408 on his iPhone
+  (`?shot=1x`); head and tail lamps on the live buses and trolleys (`?buslamps=0`). With every hatch on the build is
+  main's picture on both paths, and the linked programs are main's by text. Nothing in it has run on a real iPhone
+  yet: his next beacons and one long press judge it.
 - **Round 276** (Stage 5, Mike: "Yes, go ahead"): the lettering's fit kept in IndexedDB per build, device kind, tier and
   Graphics choice, 74 names refitted and checked to the bit on each reuse; the fit 445 to 13 ms on a reuse. `?memo=0`.
 - **Round 275** (Stage 5, the lettering's first step): two exact shortcuts in the street lettering's fit, the same geometry
@@ -296,6 +388,10 @@ Philadelphia's roofs toward the sun; not on the train unless he asks again.
 
 ## Stage 4: where it stands (Nov 18)
 
+Dec 2: it worked. Since Round 271's reset the iPhone app has run the full city (tier 0) in six sessions, Nov 26 to 30,
+with no death: 661 MB at Ready, 708 to 720 after Enter, 777 to 792 in flight. The real ceiling is still unknown (the
+JetsamEvent file below), and the phone plan above spends from here.
+
 The beacons already answer two of the probe's four questions (Mike's iPhone app, Nov 10 to 18):
 - The web view offers ASTC (`cap` absre1pk on every iPhone load).
 - The art is larger than the plan assumed. Tier 1: textures 165 MB at Ready, 232 to 292 MB after a flight (of 787 to
@@ -368,7 +464,7 @@ are invented; a layer switch; the wardrobe hand-overs (50 and 70 F today).
 |---|---|---|
 | The city's real canopy | The land mask's two invented channels from measured 1 m land cover | Art +0.4 to 2.3 MB; medium to large; a citywide side by side |
 | Junctions that work | The City's 16,992 intersection controls: stop signs and queues (the signals' look is Round 239's mast arms) | +45 to 90 KB; 6 to 9 days |
-| A street pace | The flight slows in its last 12 m and comes down to eye level | Small; Mike's feel on the phone |
+| A street pace | The flight slows in its last 12 m and comes down to eye level (the Dec 2 plan's Batch 1 item 13, second deploy) | Small; Mike's feel on the phone |
 | The Art Museum's massing | A kit rebuild, then its walls and Rocky | Large, three to four review rounds |
 | Twenty stone towers | Round 198's pipeline again in a second atlas | +55.9 MB on a computer; phones after ASTC |
 | Street trees at measured height | The median tree is drawn 1.27 times too short | 0 bytes; the frame cost read first |
@@ -376,6 +472,24 @@ are invented; a layer switch; the wardrobe hand-overs (50 and 70 F today).
 
 ## What is waiting on Mike
 
+From the Dec 2 plan (the first five each take a minute or two on the phone, on the TestFlight build of Round 277):
+- A long press (1.5 s) on the word Graphics in the Layers panel, then the phone left still about two minutes until it
+  says "Measured, thank you". It prices the round's sampler change, the pins' image, the building shadows, the people
+  and the traffic on his own phone, and tells us whether the app can keep the screen awake.
+- One Sharper session: pick Sharper, fly 10 minutes with one 60 s still view over Center City, then back to Auto. It
+  is the only reading at ratio 2.0 and decides the still rung and Auto's top rung.
+- One JetsamEvent file from the iPhone (Settings, Privacy and Security, Analytics and Improvements, Analytics Data):
+  the real memory ceiling.
+- One tap on Save a Picture: is the saved picture 3058 by 1408, and does the share sheet come up promptly?
+- A night flight on Auto: does the picture still drop in sharpness now and then?
+- OK to add ARM's astcenc as a bake-time tool (6x6 blocks: full-size fronts, shopfronts and town atlas for 9.3 MB)?
+- A contact address for the About panel's Open Database License sentence.
+- The three defaults approved with the plan, his to change: email as a free membership for new extras; a quiet App
+  Store listing in mid-December; the feeds swapped for about $80 a month.
+- Accounts when their step arrives: Stripe, a print lab, RevenueCat, the lawyer's hour, an insurance quote. Each
+  server change (the landing route, proxies, bakers) is asked for on its own.
+
+From the Nov 10 plan:
 1. The people (on by default since Round 265): what to change, from the app.
 2. Three minutes of flying the site on his Mac, then once with `?dpr=1` (Stage 6 cannot be planned without it).
 3. May the beacon name the graphics chip on website computers (one sentence in the privacy policy)?

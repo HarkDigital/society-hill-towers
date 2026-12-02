@@ -134,7 +134,7 @@ class Page(unittest.TestCase):
         def body(start):
             i = code.index(start)
             return code[i:code.index('\n  }', i)] if start.startswith('  function') else code[i:code.index('\n  };', i)]
-        st = body('  const streetTex = (im, mirror) => {')
+        st = body('  const streetTex = (im, mirror, name) => {')   # Round 277: each street texture named for __dbg.aniso()
         for t in ('t.wrapS = t.wrapT = mirror ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;', 't.encoding = THREE.sRGBEncoding;', 't.needsUpdate = true;'):
             self.assertIn(t, st)
         sf = body('  function sfTextures(im, mk) {')

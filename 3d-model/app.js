@@ -374,8 +374,15 @@
   const bootAge = bootPrev && bootPrev.t ? Date.now() - bootPrev.t : Infinity;
   const bootShort = !!(bootPrev && (bootPrev.step === 'running' || bootPrev.step === 'ctxlost'));
   const bootAtGate = !!(bootPrev && bootPrev.step === 'gate' && bootAge < 30 * 60000);
-  const bootDied = !!(bootPrev && bootPrev.step && !bootAtGate && bootAge < (bootShort ? 3 * 60000 : 30 * 60000));
-  const bootFails = bootDied ? (bootPrev.fails || 0) + 1 : bootAtGate ? bootPrev.fails || 0 : 0;
+  // Round 277 (Step 0 of the Dec 2 phone plan): a crumb written while a cost trial ran (ABTRIAL: bootMark ends its context
+  // with ',ab1') is no death, whatever its step. A trial holds a phone's pace off for a minute or two, and only when it is
+  // asked for (a hidden long press, or the address); a phone killed in that minute must not cost the city a tier, let
+  // alone a fortnight (tests/test_abtrial.py). The review: no death, and no clean session either. The deaths counted
+  // before it carry, as a gate crumb's do, while the crumb is as fresh as a death's would be (a phone with one death
+  // behind it that is killed in a trial had its count wiped, and the next real death then read as the first again)
+  const bootTrial = !!(bootPrev && typeof bootPrev.ctx === 'string' && /,ab1$/.test(bootPrev.ctx));
+  const bootDied = !!(bootPrev && bootPrev.step && !bootAtGate && !bootTrial && bootAge < (bootShort ? 3 * 60000 : 30 * 60000));
+  const bootFails = bootDied ? (bootPrev.fails || 0) + 1 : bootAtGate || (bootTrial && bootAge < (bootShort ? 3 * 60000 : 30 * 60000)) ? bootPrev.fails || 0 : 0;
   const bootTierWas = bootPrev ? (bootPrev.tier != null ? Math.max(0, Math.min(2, bootPrev.tier | 0)) : bootPrev.lite ? 1 : 0) : 0;   // the tier the crumb's load ran (a crumb from before the tiers says only lite)
   // Round 168, a fairer crash rule (tiers.md's Q1: one death while running is weak evidence, and the fortnight it cost Mike's
   // phone came from the full build's clause above, now gone). A death DURING THE BUILD (any crumb step but 'running',
@@ -458,7 +465,11 @@
   const LITE_WHY = qLite ? 'f' : !isTouch ? '' : (tierDeath ? 'c' : '') + (bootAtGate && bootTierWas ? 'g' : '') + (tierSaved ? 't' : '') + (liteSticky ? 's' : '') + (sessLite ? 'x' : '') + (tierSoft ? 'r' : '') + (tierClimb ? 'u' : '') + (TIER !== tierAuto ? 'p' : '') + (GFX.fell ? 'a' : '');
   const BOOT_GATE = isTouch && bootDied && !/[?&]lite=/.test(location.search);   // a phone that died last time builds nothing until a tap (bootGate)
   let bootHeld = false;   // the context-loss reload's crumb must outlive the unload's own clears (webglcontextlost)
-  const bootMark = (step, ctx) => { if (bootHeld) return; try { localStorage.setItem(BOOT_KEY, JSON.stringify({ step, t: Date.now(), fails: bootFails, lite: LITE, tier: TIER, ctx: ctx || '' })); } catch (e) { /* private mode: no breadcrumb, no lite */ } };
+  // Round 277: the cost trial's state (the machine stands with the pace, below the resolution controller). It is declared
+  // here because every crumb asks it: while a trial runs each crumb's context ends ',ab1' (the running crumb's and a lost
+  // context's alike), which the next load reads as no death (bootTrial). A crumb outside a trial is to the byte what it was
+  const ABTRIAL = { run: false };
+  const bootMark = (step, ctx) => { if (bootHeld) return; if (ABTRIAL.run) ctx = (ctx || '') + ',ab1'; try { localStorage.setItem(BOOT_KEY, JSON.stringify({ step, t: Date.now(), fails: bootFails, lite: LITE, tier: TIER, ctx: ctx || '' })); } catch (e) { /* private mode: no breadcrumb, no lite */ } };
   const bootClear = () => { if (bootHeld) return; try { localStorage.removeItem(BOOT_KEY); } catch (e) { /* nothing to clear */ } };
   bootMark('start');
   window.addEventListener('pagehide', bootClear);
@@ -528,8 +539,22 @@
     // goes holds no GL object here either); G.att() sums them when a beacon asks, and deleteTexture lets a record go
     const atts = new Set();
     G.att = () => { let n = 0; for (const m of atts) for (const k in m) n += m[k]; return n; };
+    // Round 277 (Step 0 of Mike's Dec 2 plan, read before spending: the settled beacon's tt). The sums could not say WHICH
+    // textures hold the megabytes, because a WeakMap cannot be listed. Every live texture's size record is now kept in a
+    // set too (the record again, never the texture), with the width and height its largest level was given (tdm; a 3D
+    // texture's depth after them). G.texTop(n) hands back the n largest (all of them for 0) as { m: the record, b: its
+    // bytes, d: its size, att: whether a framebuffer has it attached }, and G.texRec(t) a GL texture's record, for whoever
+    // can name it (texNames, with the measure round's facts). Read only when a beacon or a probe asks: a frame pays nothing
+    const recs = new Set(), tdm = new WeakMap();
+    G.texRec = (t) => tsz.get(t);
+    G.texTop = (n) => {
+      const a = [];
+      for (const m of recs) { let b = 0; for (const k in m) b += m[k]; if (b > 0) a.push({ m, b, d: tdm.get(m) || null, att: atts.has(m) }); }
+      a.sort((x, y) => y.b - x.b);
+      return n > 0 ? a.slice(0, n) : a;
+    };
     const bump = () => { const t = G.buf + G.tex + G.rb; if (t > G.peak) { G.peak = t; G.peakAt = where(); } };
-    const texMap = (t) => { let m = tsz.get(t); if (!m) tsz.set(t, m = {}); return m; };
+    const texMap = (t) => { let m = tsz.get(t); if (!m) { tsz.set(t, m = {}); recs.add(m); } return m; };
     for (const C of classes) {
       if (!C || !C.prototype || !C.prototype.bufferData) continue;
       const P = C.prototype;
@@ -552,6 +577,7 @@
           else if (a.length === 6 && a[5]) n = (a[5].width || a[5].videoWidth || 0) * (a[5].height || a[5].videoHeight || 0) * pixel(a[3], a[4]);
           const m = texMap(t), k = target + ':' + level;
           G.tex += n - (m[k] || 0); m[k] = n; bump();
+          if (!level && n) tdm.set(m, a.length >= 8 ? [a[3], a[4]] : [a[5].width || a[5].videoWidth || 0, a[5].height || a[5].videoHeight || 0]);   // Round 277: the size of its level 0, for texTop
         }
         return ti.apply(this, a);
       };
@@ -559,7 +585,7 @@
         const ts = P.texStorage2D;
         P.texStorage2D = function (target, levels, ifmt, w, h) {
           const t = this.getParameter(texBind(target));
-          if (t) { const n = Math.round(w * h * (IFMT[ifmt] || 4) * (target === 0x8513 ? 6 : 1) * (levels > 1 ? 1.33 : 1)), m = texMap(t); G.tex += n - (m.s || 0); m.s = n; bump(); }
+          if (t) { const n = Math.round(w * h * (IFMT[ifmt] || 4) * (target === 0x8513 ? 6 : 1) * (levels > 1 ? 1.33 : 1)), m = texMap(t); G.tex += n - (m.s || 0); m.s = n; bump(); tdm.set(m, [w, h]); }
           return ts.apply(this, arguments);
         };
       }
@@ -567,7 +593,7 @@
         const ts3 = P.texStorage3D;
         P.texStorage3D = function (target, levels, ifmt, w, h, d) {
           const t = this.getParameter(texBind(target));
-          if (t) { const n = Math.round(w * h * d * (IFMT[ifmt] || 4) * (levels > 1 ? 1.33 : 1)), m = texMap(t); G.tex += n - (m.s || 0); m.s = n; bump(); }
+          if (t) { const n = Math.round(w * h * d * (IFMT[ifmt] || 4) * (levels > 1 ? 1.33 : 1)), m = texMap(t); G.tex += n - (m.s || 0); m.s = n; bump(); tdm.set(m, [w, h, d]); }
           return ts3.apply(this, arguments);
         };
       }
@@ -575,7 +601,7 @@
         const ti3 = P.texImage3D;
         P.texImage3D = function (target, level) {
           const a = arguments, t = this.getParameter(texBind(target));
-          if (t && a.length >= 10 && typeof a[3] === 'number') { const n = a[3] * a[4] * a[5] * pixel(a[7], a[8]), m = texMap(t), k = target + ':' + level; G.tex += n - (m[k] || 0); m[k] = n; bump(); }
+          if (t && a.length >= 10 && typeof a[3] === 'number') { const n = a[3] * a[4] * a[5] * pixel(a[7], a[8]), m = texMap(t), k = target + ':' + level; G.tex += n - (m[k] || 0); m[k] = n; bump(); if (!level) tdm.set(m, [a[3], a[4], a[5]]); }
           return ti3.apply(this, a);
         };
       }
@@ -586,7 +612,7 @@
         return gm.apply(this, arguments);
       };
       const dt = P.deleteTexture;
-      P.deleteTexture = function (t) { const m = t && tsz.get(t); if (m) { for (const k in m) G.tex -= m[k]; tsz.delete(t); atts.delete(m); } return dt.apply(this, arguments); };
+      P.deleteTexture = function (t) { const m = t && tsz.get(t); if (m) { for (const k in m) G.tex -= m[k]; recs.delete(m); tsz.delete(t); atts.delete(m); } return dt.apply(this, arguments); };
       if (P.framebufferTexture2D) {   // Round 229: a texture attached to a framebuffer is a render target's (r149 attaches at a target's setup, and a cube target's face as it is drawn)
         const ft = P.framebufferTexture2D;
         P.framebufferTexture2D = function (target, attachment, textarget, t) { if (t) atts.add(texMap(t)); return ft.apply(this, arguments); };
@@ -833,6 +859,14 @@
     veil.style.display = 'none';
     return;
   }
+  // Round 277 (Save a Picture's tiles, the review): the largest viewport this context takes, [width, height], asked once
+  // and here, where the context is new and nothing is queued behind the question (three made its own capability reads
+  // just above; asked at the tap it would wait while the GPU process caught up, so no picture asks). GL cuts a wider or
+  // taller viewport down to these with no error, and a tile's viewport is the whole picture's, SHOT_N times the drawing
+  // buffer each way (shotGrid): cut down, the tiles would come out squeezed and nothing would say so. It is not
+  // MAX_TEXTURE_SIZE: GL promises only that this limit is as large as the display and the largest renderbuffer, one
+  // drawing buffer and not SHOT_N of them. A context that will not say reads [0, 0], which keeps the single frame.
+  const SHOT_VP = (() => { try { const gl = renderer.getContext(), v = gl.getParameter(gl.MAX_VIEWPORT_DIMS); return v && v.length >= 2 ? [+v[0] || 0, +v[1] || 0] : [0, 0]; } catch (e) { return [0, 0]; } })();
   // ---- Round 255 (Stage 4's probe, the Nov 10 plan's 3.4; Mike, Nov 18: "Start Stage 4"): two questions a phone answers
   // before Stage 4 builds on them, each measured on the device itself and sent on a beacon. Touch only (a computer keeps
   // its webp art and has no cache question); ?probe4=0 refuses both. Nothing drawn changes.
@@ -975,9 +1009,15 @@
   // that shapes the city (dev, dpr, gfx, cold, coldms, probe, probe4); ?memo=0 refuses. The step beacon carries lm (0 off, 1 a
   // miss and a write, 2 a hit, 3 a hit that failed its check, 4 no answer in time, 5 a read error) and lq (the read's ms).
   // __dbg.lmemo(), __dbg.lmemo('clear')
+  // Round 277 (the review of the on-screen credit): credit joins that list. Its hatch only keeps a DOM chip off the screen and
+  // the city under it is the same city, but off the list a load with the hatch lost its kept fit (lm 0, the lettering fitted
+  // afresh at every launch): the same picture and a slower build, where a hatch has to give back the page as it was.
+  // The merge: the round's other flags join it by the same rule (abtrial, aniso, bshgrid, buslamps, cloudsh, dprnight, hud,
+  // lampnear, pinslop, sfslot, shot, shradius): sampler state, a map's span, a filter's radius, an atlas's size, lamps, the
+  // HUD, a tap, a saved picture, the ratio's rule and a measurement, none of which a street's lettering is fitted to.
   const LMEMO_SAMPLE = 50, LMEMO_WAIT = 500;
   const LMEMO_ON = typeof indexedDB !== 'undefined' && !!indexedDB && typeof BUILD_ID === 'string' && !/[?&]memo=0\b/.test(location.search)
-    && location.search.replace(/^\?/, '').split('&').every((kv) => !kv || /^(dev|dpr|gfx|cold|coldms|probe|probe4)(=|$)/.test(kv));
+    && location.search.replace(/^\?/, '').split('&').every((kv) => !kv || /^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius)(=|$)/.test(kv));
   const LMEMO = { on: LMEMO_ON, key: LMEMO_ON ? [BUILD_ID, isTouch ? 't' : 'd', TIER, GFX.pick || ''].join('|') : '', hit: null, lm: 0, lq: 0,
     checked: 0, bad: 0, wrote: '', db: null };
   function lmemoDb() {
@@ -1255,19 +1295,204 @@
   }
   PERF.families = () => { const a = famWalk(true); return { chunks: a[0], roads: a[1], flats: a[2], instanced: a[3], rest: a[4], unknown: a[5], walkMs: Math.round(MEAS.famMs) }; };   // bytes; __dbg.PERF.families()
   const famField = () => { const a = famWalk(true); return a.slice(0, 5).map((b) => Math.round(b / 1048576)).join('.') + '.' + a[5]; };
+  // TRIANGLES AND DRAW CALLS BY FAMILY (tfSample; tf on the perf, settled and late beacons). Round 277, Step 0 of Mike's
+  // Dec 2 plan (sharper and more real on a phone: read before spending). gbf says what the geometry WEIGHS by family and
+  // nothing said what a frame DRAWS by it, so nobody could tell from the phone whether its triangles are the pulled
+  // walls, the flats, the trees or the pins' own image, and every item of the plan that adds or saves triangles was
+  // priced by guess. No GL call and no wrapped call: every TF_EVERY-th frame drawn after Enter (a prime, so it keeps step
+  // with none of the frame's own cadences: the pins' complete image every 10th, the eye's bands every 8th) the main
+  // pass's render lists are walked as three left them, right after the draw and after the frame's own timers are read
+  // (measJs calls it), and each item is counted the way three's renderObject and renderBufferDirect (r149) drew it: the
+  // group and the draw range against the index's count or the positions', an instanced mesh by its count, a see-through
+  // two-sided material twice, a call three returns from before drawing left out, lines and points as calls with no
+  // triangles. MEASURED on the phone path at seven poses: the walk's sum is three's own renderer.info to the triangle
+  // (470 to 838 calls, 4.4 to 9.9 M triangles) and one walk takes 0.1 to 0.2 ms. The families, by what the page already
+  // keeps of a mesh: 0 the building chunks (outerMeshes without the pulled walls), 1 the pulled walls (Round 270; none
+  // where the walls are quads, which are then in the chunks), 2 the flats and their tiles (a road's lane material,
+  // whatever carries the weather's surface mark, a tile: gbf's roads and flats together), 3 the trees (the survey's
+  // meshes and every tree card), 4 the other instanced meshes, 5 the pins' depth image (three's own count of the capture,
+  // capNote, in a sampled frame that drew one and nothing in a frame that drew none: like the other six it is a mean over
+  // EVERY sampled frame, what the image costs a frame on average, never the size of one capture, which is pt's), 6 the
+  // rest. Beside them ride three's own calls and triangles for the main pass of the same frames, so a walk that ever
+  // stops agreeing with three shows in the field itself.
+  // WHAT IT MISSES: the shadow maps' passes (three resets its counts after them, and a pass redrawn now and again is
+  // rarely in the sampled frame), the mirror, the lamp, car and canopy maps, the city's probe and the post chain; a frame
+  // a tool draws through frameOnce is never sampled; and it is a sample, one frame in TF_EVERY, as the mean since Enter.
+  // __dbg.PERF.tf() reads the sums and the field; __dbg.PERF.tf(true) also walks the lists as they stand (after frameOnce)
+  const TF_EVERY = 31, TF_FAMS = ['chunks', 'walls', 'flats', 'trees', 'instanced', 'pins', 'rest'];
+  const TF = MEAS.tf = { n: 0, err: 0, ms: 0, sum: new Float64Array(14), w: new Float64Array(14), tc: 0, tt: 0, fam: new WeakMap(), mfam: new WeakMap(), outer: null, trees: null, oN: -1, tA: null, tN: -1, none: [], pf: -1, pc: 0, pt: 0 };
+  // A family by the mesh alone where the mesh settles it (kept: it never changes), and -1 where its material must say
+  // (tfMatFam, kept by the material). The review of Round 277: the family used to be decided once a mesh from the first
+  // item of it the walk met, so a mesh of several materials, some of them a flat's, would have gone whole to whichever
+  // group the sort put first that day. Now each group is counted by its own material. MEASURED on both paths: four
+  // meshes in the scene carry several materials and none of them straddles the flats' line, so no count moved
+  function tfFamily(o) {
+    const ud = o.userData || {};
+    if (ud.wallPull) return 1;
+    if (TF.outer.has(o)) return 0;
+    if (ud.treeCard || TF.trees.has(o)) return 3;
+    if (o.isInstancedMesh || (o.geometry && o.geometry.isInstancedBufferGeometry)) return 4;
+    return ud.tileSet ? 2 : -1;
+  }
+  const tfMatFam = (m) => (LANE_MATS.indexOf(m) >= 0 || (m.userData && m.userData.wxSurf) ? 2 : 6);
+  // the main pass's lists into w (family f's calls at 2f, its triangles at 2f + 1); returns the items walked. The two sets
+  // follow their lists: the chunks' is only ever pushed to (addChunkMesh), so its length says when it has grown, and the
+  // trees' is assigned whole once the trees stand, so the array itself says (tests/test_measure_two.py holds both to that)
+  function tfWalk(w) {
+    const T = TF, L = renderer.renderLists.get(scene, 0), trees = typeof TREE_MESHES !== 'undefined' ? TREE_MESHES : T.none;
+    if (!T.outer || T.oN !== outerMeshes.length || T.tA !== trees || T.tN !== trees.length) { T.outer = new Set(outerMeshes); T.trees = new Set(trees); T.oN = outerMeshes.length; T.tA = trees; T.tN = trees.length; }
+    w.fill(0);
+    let items = 0;
+    for (let q = 0; q < 3; q++) {
+      const list = q === 0 ? L.opaque : q === 1 ? L.transmissive : L.transparent;
+      const rep = q === 0 && L.transmissive.length > 0 ? 2 : 1;   // three draws the opaque list once more for anything that transmits (nothing here does)
+      for (let i = 0, n = list.length; i < n; i++) {
+        const it = list[i], o = it.object, g = it.geometry, m = it.material, grp = it.group, dr = g.drawRange, ix = g.index, ps = g.attributes.position;
+        items++;
+        let a = dr.start, b = dr.start + dr.count;
+        if (grp !== null && grp !== undefined) { a = Math.max(a, grp.start); b = Math.min(b, grp.start + grp.count); }
+        if (ix !== null) { a = Math.max(a, 0); b = Math.min(b, ix.count); } else if (ps !== undefined && ps !== null) { a = Math.max(a, 0); b = Math.min(b, ps.count); }
+        const c = b - a, wire = m.wireframe === true;
+        if (!wire && (c < 0 || c === Infinity)) continue;   // three returns before the draw
+        let k = 1;
+        if (o.isInstancedMesh) k = o.count; else if (g.isInstancedBufferGeometry) k = Math.min(g.instanceCount, g._maxInstanceCount !== undefined ? g._maxInstanceCount : Infinity);
+        if (k === 0) continue;   // no instance, no call
+        const two = (m.transparent === true && m.side === 2 && m.forceSinglePass === false ? 2 : 1) * rep;   // the back faces, then the front
+        let f = T.fam.get(o);
+        if (f === undefined) T.fam.set(o, f = tfFamily(o));
+        if (f < 0 && (f = T.mfam.get(m)) === undefined) T.mfam.set(m, f = tfMatFam(m));   // by this group's own material
+        w[f * 2] += two;
+        if (!wire && (o.isMesh || o.isSprite)) w[f * 2 + 1] += two * k * (c / 3);
+      }
+    }
+    if (T.pf === frameNo) { w[10] += T.pc; w[11] += T.pt; }   // the pins' image this frame drew (capNote: three's own count of it)
+    return items;
+  }
+  // three's own count of the main pass just drawn (it resets them a pass, and under the post pipeline the scene's are kept apart)
+  const tfThree = () => { const R = renderer.info.render; return typeof POST !== 'undefined' && POST.on ? [POST.calls, POST.tris] : [R.calls, R.triangles]; };
+  function tfSample() {
+    const T = TF, t0 = performance.now();
+    try {
+      tfWalk(T.w);
+      const t3 = tfThree();
+      for (let i = 0; i < 14; i++) T.sum[i] += T.w[i];
+      T.tc += t3[0]; T.tt += t3[1]; T.n++;
+    } catch (e) { T.err++; }   // a count, never the frame (measJs stops asking after the third)
+    T.ms += performance.now() - t0;
+  }
+  // the field: seven families as calls.thousands of triangles (the mean of the sampled frames), then three's own for the
+  // main pass, then the frames sampled, the walks that threw and the mean microseconds of a walk; '' before the first
+  const tfField = () => {
+    const T = TF, k = T.n || 1;
+    if (!T.n && !T.err) return '';
+    let s = '';
+    for (let f = 0; f < 7; f++) s += Math.round(T.sum[f * 2] / k) + '.' + Math.round(T.sum[f * 2 + 1] / k / 1000) + '_';
+    return s + Math.round(T.tc / k) + '.' + Math.round(T.tt / k / 1000) + '_' + T.n + '.' + T.err + '.' + Math.round(1000 * T.ms / (T.n + T.err));
+  };
+  PERF.tf = (now) => {
+    const T = TF, k = T.n || 1, o = { every: TF_EVERY, frames: T.n, err: T.err, walkMs: T.n + T.err ? Math.round(1000 * T.ms / (T.n + T.err)) / 1000 : 0, field: tfField(), mean: { three: [Math.round(T.tc / k), Math.round(T.tt / k)] } };
+    TF_FAMS.forEach((name, f) => { o.mean[name] = [Math.round(T.sum[f * 2] / k), Math.round(T.sum[f * 2 + 1] / k)]; });
+    if (now) {   // the lists as the last render of the scene left them: call it right after frameOnce
+      const w = new Float64Array(14), t0 = performance.now(), items = tfWalk(w), ms = performance.now() - t0, t3 = tfThree();
+      let c = 0, t = 0;
+      o.now = { items, ms: Math.round(ms * 1000) / 1000, three: [t3[0], Math.round(t3[1])] };
+      TF_FAMS.forEach((name, f) => { o.now[name] = [w[f * 2], Math.round(w[f * 2 + 1])]; if (f !== 5) { c += w[f * 2]; t += w[f * 2 + 1]; } });
+      o.now.same = c === t3[0] && Math.abs(t - t3[1]) < 0.5;   // the walk against three, the pins' image apart (it is another pass)
+    }
+    return o;
+  };
   // what the context offers, read once and never asked for (getSupportedExtensions: getExtension would ENABLE
   // KHR_parallel_shader_compile, and Chromium then adds a completion query to every link, which is the thing being
   // measured): a ASTC, b BPTC (BC7), s S3TC, r RGTC, e ETC2, 1 ETC1, p PVRTC, k the parallel compile, t the GPU timer; then
-  // the largest texture side and the most samples. Never the GPU's name (the owner's privacy decision, still open)
+  // the largest texture side and the most samples. Never the GPU's name (the owner's privacy decision, still open).
+  // Round 277 (Step 0 of Mike's Dec 2 plan: read before spending): three more letters, still from the list alone, f
+  // EXT_color_buffer_float (a float target can be drawn into: whether a glow or grade pass in float is open to a phone at
+  // all), h EXT_color_buffer_half_float and l OES_texture_float_linear (a float texture can be filtered); and a fourth
+  // number, the most anisotropy the context grants (0 with none), which prices the plan's sharper window masks and ground.
+  // It is three's own cached answer: every build path has asked for it for a texture long before Ready, so this reads no
+  // GL state (a context that never had would pay the one read three makes at its first anisotropic texture anyway)
   function capField() {
     if (MEAS.caps) return MEAS.caps;
     const x = renderer.getContext().getSupportedExtensions() || [], has = (n) => x.indexOf(n) >= 0 || x.indexOf('WEBKIT_' + n) >= 0;
     const L = [['a', 'WEBGL_compressed_texture_astc'], ['b', 'EXT_texture_compression_bptc'], ['s', 'WEBGL_compressed_texture_s3tc'], ['r', 'EXT_texture_compression_rgtc'], ['e', 'WEBGL_compressed_texture_etc'],
-      ['1', 'WEBGL_compressed_texture_etc1'], ['p', 'WEBGL_compressed_texture_pvrtc'], ['k', 'KHR_parallel_shader_compile'], ['t', 'EXT_disjoint_timer_query_webgl2']];
+      ['1', 'WEBGL_compressed_texture_etc1'], ['p', 'WEBGL_compressed_texture_pvrtc'], ['k', 'KHR_parallel_shader_compile'], ['t', 'EXT_disjoint_timer_query_webgl2'],
+      ['f', 'EXT_color_buffer_float'], ['h', 'EXT_color_buffer_half_float'], ['l', 'OES_texture_float_linear']];
     const C = renderer.capabilities;
-    return (MEAS.caps = (L.filter((e) => has(e[1])).map((e) => e[0]).join('') || '0') + '.' + (C.maxTextureSize || 0) + '.' + (C.maxSamples || 0));
+    return (MEAS.caps = (L.filter((e) => has(e[1])).map((e) => e[0]).join('') || '0') + '.' + (C.maxTextureSize || 0) + '.' + (C.maxSamples || 0) + '.' + (typeof C.getMaxAnisotropy === 'function' ? Math.round(C.getMaxAnisotropy()) || 0 : 0));
   }
   const dbField = () => { const gl = renderer.getContext(); return gl.drawingBufferWidth + 'x' + gl.drawingBufferHeight; };
+  // THE LARGEST TEXTURES, AND THE CANVASES STILL HELD (texFacts; tt and cv on the settled beacon). Round 277, Step 0 of
+  // Mike's Dec 2 plan. gbs gives the textures' megabytes as one sum, and which textures they are had to be guessed before
+  // any could be shed or sharpened. GPUMEM sizes every one (G.texTop lists its records, largest first) but knows no
+  // names, so texNames walks the scene once and names a record by the uniform a material reads its texture through (the
+  // compiled program's own uniforms: a hook's samplers and the lights' shadow maps are there), by the userData key a
+  // mesh keeps one under (a pulled wall's records: its mesh binds them itself, and the shared uniform holds only the
+  // last drawn), or by the light that owns it. One of three's own slots (map, alphaMap, envMap and the like) says
+  // nothing by itself, so it takes the mesh's name before it (the street names' and the neighborhood names' meshes are
+  // named for this), or where the mesh has none its program's tag (progTag, the one l5 names a program by:
+  // __dbg.PERF.programs() lists them), and gives way to a uniform of the page's own that reads the same texture; a
+  // texture that carries a name of its own keeps it over all of these. tt is the five largest as
+  // name-WIDTHxHEIGHT.tenths of a megabyte: 'rt' names a texture no scene material reads that a framebuffer has attached
+  // (a depth texture, a pass of another scene), 'tex' one neither names. Letters, digits and dashes only, the page's own
+  // source, no URL. The same walk meets every canvas a texture still holds as its image, pixels and all: a phone lets a
+  // static texture's canvas go at its upload (freeTexOnUpload) and a computer keeps them, and a canvas's store is the
+  // page's memory outside GPUMEM. cv is their count, their megabytes in tenths at four bytes a pixel, and the ms this
+  // walk took. WHAT cv MISSES: a 2D canvas held only by a closure or a variable (no page can list those without wrapping
+  // getContext, which this does not), so it is a floor. One scene walk as the settled beacon is composed, three minutes
+  // after Enter (MEASURED 2 to 4 ms headless on the phone path, 411 textures): nothing in a frame.
+  // __dbg.PERF.textures() lists every name with its count and megabytes
+  const TEX_SLOT = /^(map|alphaMap|emissiveMap|envMap|normalMap|lightMap|aoMap|bumpMap|roughnessMap|metalnessMap|specularMap|gradientMap|matcap|displacementMap|clearcoat\w*Map)$/;
+  const texClean = (s) => String(s).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const texLabel = (name, e) => texClean(name || (e.att ? 'rt' : 'tex')).slice(0, 48) || 'tex';
+  function texNames() {
+    const P = renderer.properties, rec = GPUMEM.on && GPUMEM.texRec ? GPUMEM.texRec : () => undefined, names = new Map(), cvs = new Set(), mats = new Set();
+    const fragLen = new Map();   // a program with no key is tagged by its fragment source's length, where the link timers saw it (the merge: not `fl`, the Front Street line's own name, which an older test cuts the file by)
+    for (const r of LINK.recs) fragLen.set(r.p, r.fl);
+    const who = (o, mt) => { if (o && o.name) return o.name; const p = mt && P.get(mt).currentProgram; return p ? progTag(p.name, progKey(p.cacheKey), fragLen.get(p.program) || 0) : (mt && mt.type) || ''; };
+    // rank: 3 the texture's own name, 2 a uniform of the page's own (or a userData key, or a light), 1 one of three's slots
+    const note = (name, t, o, mt) => {
+      if (!t || !t.isTexture) return;
+      const im = t.image;
+      if (im && typeof im.getContext === 'function' && im.width * im.height > 0) cvs.add(im);
+      const gt = P.get(t).__webglTexture, m = gt ? rec(gt) : undefined;
+      if (!m) return;
+      const rank = t.name ? 3 : TEX_SLOT.test(name) ? 1 : 2, had = names.get(m);
+      if (!had || had.rank < rank) names.set(m, { rank, name: rank === 3 ? t.name : rank === 1 ? texClean(who(o, mt)).slice(0, 24) + '-' + name : name });
+    };
+    note('background', scene.background); note('environment', scene.environment);
+    const use = [];   // each material once, with the first mesh that wears it; read after the walk, so a mesh's own key names its texture before a shared uniform can
+    scene.traverse((o) => {
+      const ud = o.userData;
+      if (ud) for (const k in ud) note(k, ud[k]);
+      if (o.isLight && o.shadow && o.shadow.map) note('shadowMap', o.shadow.map.texture);
+      const ms = o.material;
+      if (!ms) return;
+      for (const mt of Array.isArray(ms) ? ms : [ms]) if (mt && !mats.has(mt)) { mats.add(mt); use.push(o, mt); }
+    });
+    for (let q = 0; q < use.length; q += 2) {
+      const o = use[q], mt = use[q + 1], U = P.get(mt).uniforms || mt.uniforms;
+      if (!U) continue;
+      for (const k in U) {
+        const v = U[k] && U[k].value;
+        if (!v || typeof v !== 'object') continue;
+        if (v.isTexture) note(k, v, o, mt); else if (Array.isArray(v)) for (let i = 0; i < v.length; i++) note(k, v[i], o, mt);
+      }
+    }
+    return { names, cvs };
+  }
+  function texFacts() {
+    const t0 = performance.now(), N = texNames(), top = GPUMEM.on && GPUMEM.texTop ? GPUMEM.texTop(5) : [], nm = (e) => { const q = N.names.get(e.m); return texLabel(q && q.name, e); };
+    let cb = 0;
+    for (const c of N.cvs) cb += c.width * c.height * 4;
+    return { tt: top.map((e) => nm(e) + (e.d ? '-' + e.d.join('x') : '') + '.' + Math.round(e.b / 104857.6)).join('_'),
+      cv: N.cvs.size + '.' + Math.round(cb / 104857.6) + '.' + Math.round(performance.now() - t0) };
+  }
+  PERF.textures = () => {
+    const N = texNames(), all = GPUMEM.on && GPUMEM.texTop ? GPUMEM.texTop(0) : [], by = new Map(), MB = (b) => Math.round(b / 104857.6) / 10;
+    for (const e of all) { const q = N.names.get(e.m), k = texLabel(q && q.name, e), g = by.get(k) || { name: k, n: 0, b: 0, max: e.d ? e.d.join('x') : '' }; g.n++; g.b += e.b; by.set(k, g); }
+    return { ...texFacts(), textures: all.length, mb: MB(all.reduce((s, e) => s + e.b, 0)), named: [...by.values()].sort((a, b) => b.b - a.b).map((g) => [g.name, g.n, MB(g.b), g.max]),
+      canvases: [...N.cvs].map((c) => [c.width, c.height]).sort((a, b) => b[0] * b[1] - a[0] * a[1]).slice(0, 12) };
+  };
   // AT READY (build(), before the ready beacon is composed): the last fences, the timers' sums so far (the ready beacon's
   // are the build's alone; what a cold load's first frame links rides the enter beacon; a warm load's wraps come off here,
   // see WHERE THE WRAPS COME OFF), the geometry noted, the scene's size and what
@@ -1350,11 +1575,15 @@
   // live layers (transit, Indego, flights, ships, trains, traffic, and behind ?people=1 the walkers, who read the traffic's
   // runs and its view); every other step up to the labels and the address;
   // and the pins' own update with their capture's submission
-  function measJs(t0, t1, t2, t3, t4, t5) { const J = MEAS.js; J[0] += t1 - t0; J[1] += t2 - t1; J[2] += t3 - t2; J[3] += t4 - t3; J[4] += t5 - t4; MEAS.jsN++; }
+  // Round 277: frame calls this right after its draw, with its own timers already read (jp and jr are taken before it), so
+  // here is also where one drawn frame in TF_EVERY has its render lists walked for tf (tfSample; no GL call)
+  function measJs(t0, t1, t2, t3, t4, t5) { const J = MEAS.js; J[0] += t1 - t0; J[1] += t2 - t1; J[2] += t3 - t2; J[3] += t4 - t3; J[4] += t5 - t4; MEAS.jsN++; if (TF.err < 3 && MEAS.jsN % TF_EVERY === 1) tfSample(); }
   // the pins' capture on the CPU (occRender, for the pins alone): its ms from the first hide to the render's return, the
   // triangles and calls three counted for it, and how many were the near image. With the GPU timer's 'pins' label this
   // prices a million triangles on every Chrome desktop with no extra render (the capture is 384 px wide: all geometry)
-  function capNote(near, ms, info) { const C = MEAS.cap; C.n++; C.ms += ms; if (near) C.near++; if (info) { C.tris += info.triangles; C.calls += info.calls; } }
+  // Round 277: and the frame it was drawn in with that capture's own counts, so tf can put the pins' image beside the
+  // main pass of the same frame (TF.pf, pc, pt)
+  function capNote(near, ms, info) { const C = MEAS.cap; C.n++; C.ms += ms; if (near) C.near++; if (info) { C.tris += info.triangles; C.calls += info.calls; TF.pf = frameNo; TF.pc = info.calls; TF.pt = info.triangles; } }
   // THE FACTS, by checkpoint. Lists are whole numbers joined by dots, their entries by underscores (neither is escaped in
   // a query, where a colon or a comma costs three bytes: the ready beacon must stay far under nginx's 8 KB request line).
   //   ready: cold (1 or 0; '' with under ten programs in), lk (programs timed, then ms: compile, link, first status query,
@@ -1378,6 +1607,21 @@
   //     CPU tenths of a ms, the near ones); eh (the eye's height bands, per cent); js (measJs' five parts, mean tenths of
   //     a ms, and the frames); fgl (mean gap in tenths of a ms after a landing frame, their count, and after any other,
   //     their count); trm (trafficReconcile's worst ms); an
+  //   Round 277 (Step 0 of Mike's Dec 2 plan): cap gains f, h and l and the most anisotropy (capField); perf, settled and
+  //     late gain tf (tfField: calls.thousands of triangles for the chunks, the pulled walls, the flats, the trees, the
+  //     other instanced meshes, the pins' image (a mean over every sampled frame, as the others are: a frame that drew
+  //     none counts nothing) and the rest, then three's own for the main pass, then the frames sampled, the walks that
+  //     threw and a walk's mean microseconds), and pl four more numbers: the fences the pins' reads laid, the ms of
+  //     those fenceSync calls with their flush, the ms of the status polls while a read was in flight, and the ms of
+  //     the reads into the pack buffer the fences follow (WebKit's fenceSync was MEASURED to wait for the GPU process
+  //     during the build, the pins lay one every few frames on every device, and nobody had timed it on the iPhone).
+  //     All six of pl's numbers are SUMS SINCE THE LOAD, as its landings always were (the pins count from the first
+  //     frame, the orbit before Enter included), so a beacon that never arrives loses nothing. The plan asked for the
+  //     fence's ms per beacon window, and the review of Round 277 held it to that: a window is one run beacon's sums
+  //     less those of the run beacon before it, and the reader takes it (beacons.py --all prints 'pl in its own window'
+  //     under each run beacon), never this page, whose one beacon read alone is the load so far; settled
+  //     alone gains tt (the five largest textures, name-WxH.tenths of a MB) and cv (the canvases textures still hold,
+  //     their MB in tenths, the ms of the walk that found both): texFacts
   const measLk = (a, b) => [a.n - b.n, a.c - b.c, a.l - b.l, a.q - b.q, a.i - b.i, a.d - b.d].map(Math.round).join('.');
   const LINK0 = { n: 0, c: 0, l: 0, q: 0, i: 0, d: 0, tn: 0, tms: 0, recs: 0 };
   function measFacts(st) {
@@ -1404,10 +1648,12 @@
     if (st === 'perf' || st === 'settled' || st === 'late') {
       const M = MEAS, S = M.stall, C = M.cap, eh = M.eh.reduce((a, b) => a + b, 0), t = (v) => Math.round(v * 10);
       const o = { stl: [S.n, S.ms, S.pn, S.pms, S.max].map(Math.round).join('.'), prg: f(() => renderer.info.programs.length), db: f(dbField), gbf: f(famField),
-        pl: f(() => PIN_OCC.landN + '.' + Math.round(PIN_OCC.landMs)), pt: C.n ? [C.n, C.tris / C.n / 1000, C.calls / C.n, t(C.ms / C.n), C.near].map(Math.round).join('.') : '',
+        pl: f(() => [PIN_OCC.landN, PIN_OCC.landMs, PIN_OCC.fenceN || 0, PIN_OCC.fenceMs || 0, PIN_OCC.pollMs || 0, PIN_OCC.readMs || 0].map(Math.round).join('.')), pt: C.n ? [C.n, C.tris / C.n / 1000, C.calls / C.n, t(C.ms / C.n), C.near].map(Math.round).join('.') : '',
         eh: eh ? M.eh.map((v) => Math.round(100 * v / eh)).join('.') : '', js: M.jsN ? M.js.map((v) => t(v / M.jsN)).join('.') + '.' + M.jsN : '',
-        fgl: [M.fg[1] ? t(M.fg[0] / M.fg[1]) : 0, M.fg[1], M.fg[3] ? t(M.fg[2] / M.fg[3]) : 0, M.fg[3]].join('.'), trm: Math.round(M.traf * 10) / 10, an: M.artNull };
+        fgl: [M.fg[1] ? t(M.fg[0] / M.fg[1]) : 0, M.fg[1], M.fg[3] ? t(M.fg[2] / M.fg[3]) : 0, M.fg[3]].join('.'), trm: Math.round(M.traf * 10) / 10, an: M.artNull, tf: f(tfField) };
+      if (st === 'settled') { const T = f(texFacts); if (T) { if (T.tt) o.tt = T.tt; o.cv = T.cv; } }   // Round 277: the largest textures and the canvases still held, once, three minutes in
       { const ax = f(() => PROBE4.ax); if (ax) o.ax = ax; }   // Round 255: the ASTC probe's answer, on the run beacons once it has one
+      { const ab = f(() => abField()); if (ab) { o.ab = ab; const wk = f(() => abWk()); if (wk !== '') o.wk = wk; } }   // Round 277: the cost trials run so far, ABTRIAL's abField (a trial is switch.A.B.null.spread and then the JavaScript's two parts per arm, in tenths of a ms; a stopped one is switch.x, its reason's letter and its seconds; trials joined by underscores), on the run beacons once there is one, and with it wk, how the screen's wake lock answered the last queue (abWk: 0 none here, 1 no answer, 2 granted, 3 refused)
       { const as = f(() => (ASTC.loads || ASTC.fails ? ASTC.loads + '.' + ASTC.fails + '.' + Math.round(ASTC.bytes / 1048576) : '')); if (as) o.as = as; }   // Round 257: the ASTC twins loaded, failed, and their MB
       if (typeof WALLS !== 'undefined' && WALLS.on) o.wp = Math.round(WALLS.walls / 1000) + '.' + Math.round(WALLS.texB / 1048576);   // Round 270: the pulled walls, thousands and their records' MB (absent: today's quads)
       return o;
@@ -1972,7 +2218,8 @@
   // trial, judged A-B-A (the rung before, the trial rung, the rung before again, so a view that gets lighter or heavier
   // during the trial is not read as the ratio's doing) on the mean of each window without its slowest fifth (a median of
   // display-paced frames jumps a whole refresh at a time). A step down is kept only when it makes the frame DPR_GAIN faster
-  // than the lighter of the two looks at the rung before; a step up is tried when the frame has headroom against the
+  // than the lighter of the two looks at the rung before (and, since Round 277, on a paced phone only when the lower rung also
+  // reaches the pace: DPR_REACH); a step up is tried when the frame has headroom against the
   // display's own interval, or once the level has stood DPR_UP_AFTER, and kept inside DPR_KEEP_UP of the budget or at most
   // DPR_COST dearer. A rejected trial holds that step off for DPR_HOLD, doubling up to DPR_HOLD_MAX; a kept step holds the
   // reverse step off at least DPR_STAY, doubling when steps keep reversing, so the ratio never chases the view; a gap (the
@@ -2009,9 +2256,23 @@
   // (PACE, frame()): its frames come every 1000 / fps ms when it keeps up, so 'slow' is missing the pace by 30%, 'urgent' is two
   // paced frames, and holding the pace is the headroom that lets a trial climb (the snapped display interval does the rest)
   const DPR_BUDGET = { slow: DPR_SLOW, fast: DPR_FAST, urgent: DPR_URGENT };
+  // Round 277 (the phone plan Mike approved on Dec 2, 2026, Batch 1 item 1; his words in Round 204: "when flying around at night
+  // there is a sharp decline in image quality occasionally"): a paced phone keeps a step down only when the lower rung REACHES
+  // the pace as well as buying its DPR_GAIN. His night beacons read 74 ms at 1.6 and 60 at 1.25: the step bought 19% of the
+  // frame, cost 39% of the pixels, and neither rung held 30 frames a second (Nov 26 to 30: 32 to 73 ms at 1.6 against 33 to 89 at
+  // 1.25, the rungs overlap, and the session's mean ratio sat at 1.45 to 1.58). So a trial rung whose mean stays over
+  // DPR_BUDGET.slow (43.3 ms at a 30 pace) is refused whatever it bought: where both rungs miss the pace the sharper one stays,
+  // sharpness over smoothness. The urgent path (two paced frames, 66.7 ms) may still try the step and is refused the same way.
+  // The refusal is any refused step down's (holdDn doubling, rejBase: retried on a load 20% heavier, or after DPR_HOLD_MAX), so a
+  // steady night at 74 ms dips for one trial about every five minutes and not every DPR_GAP. Only where the frames are paced
+  // (dprPace with a rate, which is PACE.on: a phone), so a computer's ladder is judged as it was. ?dprnight=old keeps a step down
+  // on its DPR_GAIN alone, as before (read once, here; the controller runs under the tests, where a harness may hold no link).
+  // n counts the steps down that only this rule refused (__dbg.PERF.dprReach)
+  const DPR_REACH = { on: typeof location === 'undefined' || !/[?&]dprnight=old\b/.test(location.search), paced: false, n: 0 };
   function dprPace(fps) {
     if (fps > 0) { const b = 1000 / fps; DPR_BUDGET.slow = b * 1.3; DPR_BUDGET.urgent = b * 2; }
     else { DPR_BUDGET.slow = DPR_SLOW; DPR_BUDGET.urgent = DPR_URGENT; }
+    DPR_REACH.paced = fps > 0;   // Round 277: the pace a kept step down must reach exists only where frames are paced
   }
   const DPR_STEP = isTouch ? 0.8 : 0.85;       // the ladder's rung (Round 74's steps)
   const dprMean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -2068,7 +2329,11 @@
       // a step down is kept only when EVERY window at the trial rung beats the lightest look at the rung before, so a view
       // that swings during the trial cannot pass for the ratio's doing; a step up is judged against the heaviest look
       const loA = Math.min(...t.a), hiA = Math.max(...t.a);
-      const keep = t.dn ? Math.max(...t.b) <= loA * (1 - DPR_GAIN) : dprMean(t.b) <= Math.max(DPR_KEEP_UP * DPR_BUDGET.slow, hiA * (1 + DPR_COST));
+      // Round 277: on a paced phone a step down that bought its DPR_GAIN is still refused while the trial rung's mean misses the
+      // pace (DPR_REACH, above): neither rung holds the pace, so the sharper one stays, and the refusal below holds it there
+      const miss = t.dn && DPR_REACH.on && DPR_REACH.paced && Math.max(...t.b) <= loA * (1 - DPR_GAIN) && dprMean(t.b) > DPR_BUDGET.slow;
+      if (miss) DPR_REACH.n++;
+      const keep = t.dn ? !miss && Math.max(...t.b) <= loA * (1 - DPR_GAIN) : dprMean(t.b) <= Math.max(DPR_KEEP_UP * DPR_BUDGET.slow, hiA * (1 + DPR_COST));
       if (!keep) {
         if (t.dn) {
           D.tri[1]++;
@@ -2141,6 +2406,7 @@
       dpf: D.levels.map((r, k) => Math.round(r * 100) + ':' + Math.round(D.seen[k])).join('.') };
   }
   renderer.setSize(window.innerWidth, window.innerHeight);
+  PERF.dprReach = DPR_REACH;   // Round 277, __dbg.PERF.dprReach: the pace rule for a step down (on), whether frames are paced here, and the steps it refused (n)
   // ---- Round 168 (Mike, iPhone 18 Pro Max, Low Power Mode off: "blurry, pixelated, and had framerate drops"; 29 ms frames at noon,
   // 68 to 79 ms at night, paced at 30 Hz): the page drew the whole city at every display refresh, touched or not, and the phone
   // heated until iOS throttled it. On a phone the city is now drawn at most PACE.fps times a second while anything moves (a steady
@@ -2185,6 +2451,316 @@
     const q95 = (a) => { if (!n) return ''; const b = Array.from(a.subarray(0, n)).sort((x, y) => x - y); return b[Math.floor(n * 0.95)].toFixed(0); };
     return { gx: GFX_LETTER[gfxPick()], pf: P.on ? P.fps : 0, jp: m(P.pre), jr: m(P.sub), fg: m(P.gap), fg95: q95(P.gap),
       sk: P.refreshes ? Math.round(100 * (1 - P.drawn / P.refreshes)) : '', idl: P.liveMs ? Math.round(100 * P.idleMs / P.liveMs) : '' };
+  }
+  // ---- Round 277 (Step 0 of the Dec 2 phone plan, "read before spending"): ABTRIAL, an opt-in A-B-A cost trial. Every
+  // phone item in that plan carries a guessed cost and nothing on an iPhone could measure one: WebKit has no GPU timer, its
+  // fenceSync waits for the GPU process (single calls of 0.8 and 1.6 s, measured: THE FENCE'S OWN COST, above) and
+  // gl.finish is the same wait under another name. What a phone does have is its frame interval, and Mike's runs over its
+  // pace (his beacons: a median frame of 33 to 58 ms, 10 to 20 ms of it JavaScript), so with the pace lifted the interval
+  // follows the work, and the mean of many frames resolves a millisecond or two a trial (a queue may name a switch twice).
+  // A trial of one named switch draws AB_NULL windows that flip nothing (the null pair: the noise between two like windows,
+  // and the frames in which a phone climbs out of its idle pace) and then AB_ARMS windows that alternate today's state (A)
+  // with the switch's other state (B), A first and last, so a view that warms or drifts through the trial falls on both
+  // arms alike. A window is AB_SKIP frames left out (a frame's interval is the work of the frame BEFORE it, and a flip's
+  // own work lands in the first frames after it) and then AB_WIN drawn frames, of which the trial keeps the mean without
+  // the slowest fifth (dprJudge's own measure) of three things the page already times: the animation-frame interval, the
+  // JavaScript before the draw (the beacons' jp) and the draw call's own CPU (jr). It makes NO GL call of its own.
+  //   WHILE IT RUNS the pixel ratio is pinned where it stands (DPR.pinned, as ?dpr pins it: no ladder trial), the pace is
+  // lifted (frame() draws at every refresh) and nothing else of the page changes. A switch flagged `move` is measured with
+  // the eye rocked AB_ROCK metres along its own line of sight on every other frame, which the pins' cadence reads as motion
+  // while the picture stays where it is (a still eye draws no pin image, so their cadence would price nothing); the page's
+  // own controller sets the eye back whole on the next frame. And the screen is asked to stay awake, where the browser has
+  // a wake lock (abWake): a queue wants a phone left untouched for a minute or two, and iOS locks an untouched phone in as
+  // little as thirty seconds, which hides the page and ends the queue. How that ask went is on the wire (wk, below): the
+  // lock has only been seen granted in headless Chrome, and a queue the app's web view cannot keep awake must say so itself.
+  //   THE SWITCHES are AB_SWITCH, a name to { live(), off(), on(), hold(), move }, every part optional. live says whether
+  // the thing is drawn here and now (the walkers from the air and the shade at night are not: that trial is skipped and
+  // noted 'v'); off puts it in its other state and on back; hold is called on every B frame after the page's steps have
+  // written their uniforms and before the draw, for a value some step rewrites each frame. A switch compiles nothing and
+  // uploads nothing, and one line registers another.
+  //   HOW IT STARTS. ?abtrial=<name>[,<name>] arms those. The app has no address bar, so a 1.5 s press on the Graphics
+  // strip's label in the Layers panel arms ABTRIAL_QUEUE, lets the panel go (it would cover the line, and its blur is no
+  // part of the city's frame: a queue from the address closes an open panel as it starts) and says so in #notice. An armed
+  // queue waits for AB_AFTER since Enter and for a still eye (AB_QUIET with no input and no motion, no time-lapse playing),
+  // and until then it has changed nothing. The attract circle (and a search result's) would never give a still eye, so once
+  // the queue's time has come the eye takes flight where the circle is, as a first touch would, and the quiet is counted
+  // from there. Once it runs, any touch, key or wheel anywhere ends it before that input's own handler hears it (so no
+  // control ever meets a switch in its B state), as do a hidden page, a resize, an eye that moved, a change of the Graphics
+  // choice and a frame of DPR_AWAY; and whatever it held goes back as it was (abEnd). ?abtrial=0 takes the long press away
+  // with the rest.
+  //   WHAT ITS FRAMES NEVER REACH (frame() carries `ab` for each of them): the pace's gate and counters (skipped), the
+  // perf percentiles (paceJudge is false, so PERF.ring takes nothing), the resolution controller (pinned and unjudged: no
+  // window, nothing into dpm's sums or dpf's rungs, and time away declared as the queue ends so no window straddles it),
+  // the pace's medians and the JavaScript split (abFrame takes the frame in their place), the stalls and the landing gaps
+  // (MEAS.away, the page's own word for time it must not count) and the crash tiers (the crumb's mark: bootTrial, in the
+  // boot block). A computer's GPU pass timer and the pins' own counters (pt, poc, pl) do count them: the session's `ab`
+  // says a trial ran.
+  //   WHAT IT REPORTS. abField is the `ab` of the run beacons (measFacts) and of one more sent as a queue ends (abSend: a
+  // phone is often closed before the next timed beacon comes round): switch.A.B.null.spread.jpA.jpB.jrA.jrB in tenths of a
+  // millisecond, trials joined by underscores. A and B are the arms' means of the frame interval, null the null pair's
+  // second window less its first, spread the standard deviation of the B windows each less the mean of the two A windows
+  // either side of it (a steady drift cancels there, so what is left is how far the trial disagrees with itself), and the
+  // last four the two JavaScript parts per arm. A skipped switch is name.v. A trial that did not finish is
+  // name.x<letter>.<seconds> (abStop; the review: a phone has no console, and a plain name.x read alike for an Auto-Lock's
+  // hide, a stray touch and a 4 s frame). The letter is what stopped it (AB_WHY): t a touch, key or wheel, h a hidden
+  // page, m an eye that moved, g a frame of DPR_AWAY, r a resize, f the Graphics choice, e the switch's own code threw, d
+  // the probe, w a long press's queue that found no still eye in AB_ARMED_MAX and drew nothing, b the machine's own fault
+  // (abFail). The number is the whole seconds the queue had run (stood armed, for w): against the phone's Auto-Lock it
+  // says whether a hide was the lock's. A queue that ends with a stop to report sends its beacon whether or not it
+  // measured anything (past the ten-minute beacon nothing else would ever carry it). And `wk` rides wherever `ab` does:
+  // how the wake lock's last ask went, 0 no wake lock in this browser, 1 asked and not answered while the queue ran, 2
+  // granted, 3 refused. Two things to read the figures by.
+  // Where a browser holds a frame for the display's next refresh (Chrome does), the interval is the work
+  // rounded up to it: a cost reads true only as far as the work's own jitter spreads it across a refresh, and arms that
+  // both stand flat on one multiple of the refresh have hidden it (the null trial and the spread say which; the
+  // JavaScript's parts are off the clock and true either way). And a cost that falls on every other frame, as pinmove's
+  // does, reads up to a quarter over, the mean having dropped the dearest fifth.
+  // __dbg.PERF.abtrial() reads the state; ('bsh,null') arms those, ('bsh', true) without the waits, (false) stops.
+  // tests/test_abtrial.py runs the machine against frame()'s own lines
+  const AB_ASK = /[?&]abtrial=([\w,]*)/.exec(location.search);
+  const ABTRIAL_ON = !(AB_ASK && AB_ASK[1] === '0');
+  const ABTRIAL_QUEUE = ['null', 'aniso', 'pinmove', 'bsh', 'people', 'traffic'];   // the long press's queue in this build: the tool's own noise first, then the round's own sampler levels (the one look of Round 277 that went on with no device reading), then what the plan's next items wait on
+  const AB_WIN = 40, AB_SKIP = 4, AB_NULL = 2, AB_ARMS = 9;   // a window's drawn frames and the frames left out before them; the null pair; the alternating windows (odd, so A is first and last)
+  const AB_AFTER = 20000, AB_QUIET = 3000, AB_ARMED_MAX = 90000;   // ms: since Enter before a queue may run; without input or motion for a still eye; how long a long press's queue waits for one
+  const AB_ROCK = 0.03, AB_KEEP = 12, AB_SENDS = 8;   // metres a `move` switch rocks the eye; the trials abField remembers; the end-of-queue beacons a session may send
+  const AB_WHY = { touch: 't', hidden: 'h', moved: 'm', gap: 'g', resize: 'r', gfx: 'f', threw: 'e', dbg: 'd', waited: 'w', failed: 'b' };   // what stopped a trial, as its one letter on the wire (abStop; beacons.py's AB_WHY reads it back, and a test holds the two together)
+  const AB_SWITCH = {
+    null: {},   // flips nothing: a whole trial of the tool's own noise
+    bsh: { live: () => canU.uCanSun.value.w > 0.001, hold() { canU.uCanSun.value.w = 0; } },   // the swept building shadow's strength (Round 274), which vegUpdate writes again every frame
+    people: { live: () => PEOPLE_ON && PEOPLE.live && PPL.n > 0, off() { PEOPLE.live = false; }, on() { PEOPLE.live = true; } },   // the walkers' fill, as __dbg.people(false) and (true) switch it (the review: peopleDbg's own line is P.live = !!on && (P.ready || !!trafficRuns.length), and live() has already found walkers drawn, so the two are one; the probe's kerb survey has no place in a frame)
+    pinmove: { move: true, live: () => PIN_MESHES.some((m) => m.visible && m.count > 0), off() { ABTRIAL.was = PIN_OCC.moveEvery; PIN_OCC.moveEvery = ABTRIAL.was === 1 ? 2 : 1; }, on() { PIN_OCC.moveEvery = ABTRIAL.was; } },   // the pins' depth image every frame against every 2nd while the eye moves (PIN_OCC_MOVE_EVERY and ?pinmove keep the default: whatever the cadence stood at is put back)
+    traffic: { live: () => trafficReady && TRAFFIC.on && TRAFFIC.n > 0, off() { TRAFFIC.hold = true; }, on() { TRAFFIC.hold = false; trafficNextRecon = 0; } },   // the typical traffic with its parked cars, held as the layer's own switch takes them (trafficStep), the layer's flag left alone: the address, the share card and the saved layers never see a B window. The review, on reading its result: B is the cars' JavaScript as well as their drawing (the branch returns before the reconcile, trafficAdvance and the draw, so the cars stand where they stopped and go on from there: read jp beside the interval), and the car-lamp pools are left as the layer's own switch leaves them
+    aniso: { live: () => ANISO.cap > 1, off() { anisoLive(ANISO_BOOT === 'old' ? 'new' : 'old'); }, on() { anisoLive(ANISO_BOOT); } },   // the merge: Round 277's sampler levels against Round 276's (anisoLive: one texParameterf a texture through three's own binding, no upload, no compile, no call that waits). A is the page as it booted and B the other set, so on a plain load the round's cost is A less B
+    anisopools: { live: () => ANISO_BOOT === 'new' && ANISO.cap > 1 && lampMapU.uLampOn.value > 0.001 && lampMapU.uLampReal.value.x > 0, off() { anisoLive('pools'); }, on() { anisoLive('new'); } },   // the lamp pools read at 8, the level the round's review left off (?aniso=pools): a night's own question, by the address only, and B is the dearer arm here
+  };
+  // st: 0 idle, 1 armed, 2 running (run, the boot block's flag for the crumb, is st 2). w and f count the window and its
+  // frame, B says the switch is in its other state, g, p and r hold a window's frames (interval, jp, jr) and wg, wp and wr
+  // each window's mean; was is a switch's own note of what it found (off writes it, on puts it back); done is what abField
+  // joins, last the last trial whole (for the probe); armT and runT are when the queue was armed and when it began to run;
+  // wake is the wake lock held (or the ask still out) and wk how the last ask went (-1 never asked: see abWake); fresh
+  // counts what the queue has noted that no end-of-queue beacon has carried yet (a result, or a stop)
+  Object.assign(ABTRIAL, { st: 0, by: '', force: false, queue: [], qi: 0, armT: 0, runT: 0, stillT: 0, name: '', sw: null, w: 0, f: 0, B: false, was: null, eye: false, keep: null, wake: null, wk: -1,
+    g: null, p: null, r: null, tmp: null, wg: null, wp: null, wr: null, pos: null, quat: null, dir: null, done: [], fresh: 0, sent: 0, n: 0, aborts: 0, why: '', last: null });
+  function abArm(names, by, force) {   // a queue of switches, armed: nothing is changed until abStep finds its moment
+    const A = ABTRIAL, q = names.filter((n) => Object.prototype.hasOwnProperty.call(AB_SWITCH, n));
+    if (!ABTRIAL_ON || A.st === 2 || !q.length) return false;
+    A.queue = q; A.qi = 0; A.by = by; A.force = !!force; A.st = 1; A.armT = A.stillT = performance.now();
+    return true;
+  }
+  const abNote = (s) => { ABTRIAL.done.push(s); if (ABTRIAL.done.length > AB_KEEP) ABTRIAL.done.shift(); };
+  // a trial that did not finish, noted for the wire (the review: on a phone a plain name.x said nothing of why). Its name,
+  // x with the reason's letter (AB_WHY; a reason with no letter is a bare x) and the whole seconds the queue had run when
+  // it stopped, or had stood armed where it never ran. It is news for abSend, measured or not, and one more for the
+  // probe's count of stops. Call it before st changes
+  function abStop(name, why) {
+    const A = ABTRIAL;
+    abNote(name + '.x' + (AB_WHY[why] || '') + '.' + Math.round((performance.now() - (A.st === 2 ? A.runT : A.armT)) / 1000));
+    A.fresh++; A.aborts++;
+  }
+  // the screen kept awake from a long press's arming (or a queue's start) to the queue's end, where there is a wake lock
+  // to ask for; one that is granted after the queue has ended is let go at once, and a refusal leaves the phone's own
+  // Auto-Lock to decide (the queue then ends when the page is hidden, with what it had measured). The review: the lock
+  // was only ever seen granted in headless Chrome, and if the app's web view refuses it an Auto-Lock of 30 s hides the
+  // page inside the first trial, so A.wk keeps how the last ask went and the wire carries it (abWk, the beacons' wk): 0 no
+  // wake lock in this browser, 1 asked and not answered while the queue ran, 2 granted, 3 refused. An ask is its own
+  // object until its answer, so an answer that comes after its queue has ended (or after another has armed) holds
+  // nothing and writes nothing
+  function abWake(on) {
+    const A = ABTRIAL;
+    if (!on) { const w = A.wake; A.wake = null; try { if (w && w.release) w.release().catch(() => {}); } catch (e) { /* nothing held */ } return; }
+    if (A.wake) return;
+    const ask = {};
+    try {
+      if (typeof navigator === 'undefined' || !navigator.wakeLock) { A.wk = 0; return; }
+      A.wake = ask; A.wk = 1;
+      navigator.wakeLock.request('screen').then((w) => { if (A.wake === ask) { A.wake = w; A.wk = 2; } else w.release().catch(() => {}); }, () => { if (A.wake === ask) { A.wake = null; A.wk = 3; } });
+    } catch (e) { if (A.wake === ask) A.wake = null; A.wk = 3; }   // an ask that threw is an ask refused
+  }
+  const abField = () => ABTRIAL.done.join('_');
+  const abWk = () => (ABTRIAL.wk < 0 ? '' : ABTRIAL.wk);   // the beacons' wk, beside ab: nothing until a queue has asked
+  // the crumb as it stands, written again through bootMark, which marks it while a trial runs: marked from the queue's
+  // first frame (the running crumb's own 5 s tick would leave it plain that long) and plain again from its last
+  function abCrumb() {
+    try { const c = JSON.parse(localStorage.getItem(BOOT_KEY) || 'null'); if (c && c.step) bootMark(c.step, String(c.ctx || '').replace(/,ab1$/, '')); } catch (e) { /* private mode: no crumb to mark */ }
+  }
+  // frame() asks at every refresh while a queue is armed or running: true when this frame is a trial's. Armed, it watches
+  // the eye and waits for the queue's moment; a ladder trial a still phone left open (its idle frames judge nothing, so it
+  // would never close) is abandoned the controller's own way, back on the rung before, and the queue starts a frame later
+  function abStep(now) {
+    const A = ABTRIAL;
+    if (A.st === 2) { MEAS.away = true; return true; }
+    try {
+      const cp = camera.position, cq = camera.quaternion;
+      if (!A.g) {   // the first use: nothing is allocated on a page that never arms one
+        A.g = new Float32Array(AB_WIN); A.p = new Float32Array(AB_WIN); A.r = new Float32Array(AB_WIN); A.tmp = new Float32Array(AB_WIN);
+        A.wg = new Float32Array(AB_NULL + AB_ARMS); A.wp = new Float32Array(AB_NULL + AB_ARMS); A.wr = new Float32Array(AB_NULL + AB_ARMS);
+        A.pos = new THREE.Vector3().copy(cp); A.quat = new THREE.Quaternion().copy(cq); A.dir = new THREE.Vector3();
+      }
+      if (cp.distanceToSquared(A.pos) > 1e-8 || 1 - Math.abs(cq.dot(A.quat)) > 1e-12) { A.pos.copy(cp); A.quat.copy(cq); A.stillT = now; }
+      if (A.by === 'press' && now - A.armT > AB_ARMED_MAX) { abEnd('waited'); return false; }
+      if (!PERF.enterT || !DPR.live || glDead || document.visibilityState !== 'visible') return false;
+      if (!A.force && now - PERF.enterT < AB_AFTER) return false;
+      if (mode === MODE.ORBIT && ((introSpin && !interacted) || orbitSpin)) { interacted = true; introSpin = false; glideCancel(); setMode(MODE.FLY, true); return false; }   // the circle ends as a first touch ends it (no pointer lock: this is no gesture)
+      if (!A.force && (now - Math.max(A.stillT, PACE.lastInput) < AB_QUIET || lapse.on)) return false;
+      if (DPR.trial) { dprGap(now); return false; }
+      A.keep = { pinned: DPR.pinned, pick: gfxPick() };
+      DPR.pinned = true;
+      A.st = 2; A.run = true; A.fresh = 0; A.why = ''; A.runT = performance.now();
+      abCrumb();
+      abWake(true);
+      closePanels();   // an open panel's blur is no part of the city's frame
+      if (A.by !== 'press') notice('Measuring, hold still', 600000);   // (a long press said so as it armed)
+      if (!abNext()) { abEnd(''); return false; }   // nothing in the queue is drawn here and now
+      MEAS.away = true;
+      return true;
+    } catch (e) { abFail(); return false; }
+  }
+  // the machine's own fault must never cost the page a frame, let alone leave it pinned and unpaced: the switch and the
+  // pin go back, the queue is dropped, and PERF.failed says so (a capture tool prints it). The review: a phone prints
+  // nothing, so the fault is a stop like any other on the wire (the trial it broke in, or the one that was next, as
+  // name.xb), the line under the bar says the measurement stopped (it read 'Measuring, hold still' for ten minutes
+  // otherwise; guarded, the line itself may be what broke) and the queue's beacon goes
+  function abFail() {
+    const A = ABTRIAL;
+    try { if (A.B && A.sw && A.sw.on) A.sw.on(); } catch (e) { /* nothing more to put back */ }
+    if (A.st === 2 && A.keep) { DPR.pinned = A.keep.pinned; DPR.away = true; }
+    try { const name = A.name || A.queue[A.qi]; if (A.st && name) abStop(name, 'failed'); } catch (e) { /* a note is not worth a frame */ }   // (st 0: abEnd had already noted its stop when something after it threw)
+    A.B = false; A.sw = null; A.name = ''; A.w = 0; A.f = 0; A.st = 0; A.run = false; A.queue = []; A.qi = 0; A.why = 'failed';
+    abWake(false);
+    PERF.failed.push('abtrial');
+    try { notice('Measurement stopped', 5000); } catch (e) { /* the line was the fault */ }
+    abSend();
+  }
+  function abNext() {   // the queue's next switch that has something to switch; false when the queue is done
+    const A = ABTRIAL;
+    while (A.qi < A.queue.length) {
+      const name = A.queue[A.qi++], sw = AB_SWITCH[name];
+      let live = true;
+      try { live = !sw.live || !!sw.live(); } catch (e) { live = false; }
+      if (!live) { abNote(name + '.v'); continue; }
+      A.name = name; A.sw = sw; A.w = 0; A.f = 0; A.B = false; A.eye = false;
+      return true;
+    }
+    return false;
+  }
+  function abFlip(B) {   // at a window's end, after its last frame's draw: the next frame runs whole in the new state
+    const A = ABTRIAL, f = B ? A.sw.off : A.sw.on;
+    A.B = B;
+    if (f) { try { f(); } catch (e) { abEnd('threw'); } }
+  }
+  // every trial frame, after the page's steps and before the pins' image and the draw: the eye must stand where the trial
+  // found it (a centimetre, or the pins' own turn: a glide, a pointer-locked look), a B frame's hold, a `move` switch's rock
+  function abHold() {
+    const A = ABTRIAL, cp = camera.position;
+    if (A.st !== 2) return;
+    try {
+      if (!A.eye) { A.pos.copy(cp); A.quat.copy(camera.quaternion); A.eye = true; }
+      else if (cp.distanceToSquared(A.pos) > 1e-4 || 1 - Math.abs(camera.quaternion.dot(A.quat)) > 1e-9) { abEnd('moved'); return; }
+      if (A.B && A.sw.hold) { try { A.sw.hold(); } catch (e) { abEnd('threw'); return; } }
+      if (A.sw.move && (frameNo & 1)) cp.addScaledVector(camera.getWorldDirection(A.dir), AB_ROCK);
+    } catch (e) { abFail(); }
+  }
+  function abTrim(a) {   // a window's mean without its slowest fifth: a hitch is not the switch
+    const t = ABTRIAL.tmp, n = Math.round(AB_WIN * 0.8);
+    t.set(a); t.sort();
+    let s = 0; for (let k = 0; k < n; k++) s += t[k];
+    return s / n;
+  }
+  // at the end of a trial frame, in place of the pace's medians: its interval and its two JavaScript parts into the window,
+  // and at the window's end its means, then the flip, or the trial's result and the queue's next switch
+  function abFrame(rawMs, pre, sub) {
+    const A = ABTRIAL;
+    if (A.st !== 2) return;   // the queue ended inside this frame (abHold)
+    try {
+      if (rawMs >= DPR_AWAY) { abEnd('gap'); return; }   // time away from the page, as the resolution controller counts it
+      const k = A.f++ - AB_SKIP;
+      if (k >= 0) { A.g[k] = rawMs; A.p[k] = pre; A.r[k] = sub; }
+      if (A.f < AB_SKIP + AB_WIN) return;
+      A.wg[A.w] = abTrim(A.g); A.wp[A.w] = abTrim(A.p); A.wr[A.w] = abTrim(A.r);
+      A.f = 0; A.w++;
+      if (A.w === AB_NULL + AB_ARMS) { abResult(); if (!abNext()) abEnd(''); return; }
+      const B = A.w >= AB_NULL && ((A.w - AB_NULL) & 1) === 1;
+      if (B !== A.B) abFlip(B);
+    } catch (e) { abFail(); }
+  }
+  function abResult() {   // a finished trial: the arms' means, the null pair, the spread (see WHAT IT REPORTS)
+    const A = ABTRIAL, W = A.wg, n0 = AB_NULL, nB = (AB_ARMS - 1) / 2, t = (v) => Math.round(v * 10);
+    const arm = (w, b) => { let s = 0, n = 0; for (let k = b; k < AB_ARMS; k += 2) { s += w[n0 + k]; n++; } return s / n; };
+    let d = 0, d2 = 0;
+    for (let k = 1; k < AB_ARMS; k += 2) { const v = W[n0 + k] - (W[n0 + k - 1] + W[n0 + k + 1]) / 2; d += v; d2 += v * v; }
+    const o = { name: A.name, a: arm(W, 0), b: arm(W, 1), nul: W[1] - W[0], spread: nB > 1 ? Math.sqrt(Math.max(0, d2 - d * d / nB) / (nB - 1)) : 0,
+      jpA: arm(A.wp, 0), jpB: arm(A.wp, 1), jrA: arm(A.wr, 0), jrB: arm(A.wr, 1), win: Array.from(W, (v) => +v.toFixed(2)) };
+    A.last = o; A.n++; A.fresh++;
+    abNote([o.name, t(o.a), t(o.b), t(o.nul), t(o.spread), t(o.jpA), t(o.jpB), t(o.jrA), t(o.jrB)].join('.'));
+  }
+  // a queue done ('') or stopped (why): whatever it held goes back as it was. The switch first; then the ratio's pin, and
+  // the controller and the stall counters are told the page was away (DPR.away, MEAS.away: their own way to forget a
+  // stretch no window should straddle); the pace resumes from now; a Graphics choice made meanwhile is applied (dprMode
+  // returned at the pin); the crumb is written plain again. A stopped trial is noted with its reason (abStop), and so is
+  // a long press's queue that gave up its wait without a frame (the trial that was next, as name.xw): the phone's own
+  // account of a first run that went wrong
+  function abEnd(why) {
+    const A = ABTRIAL;
+    if (A.st === 1) {
+      if (why === 'waited' && A.queue.length) abStop(A.queue[0], why);   // (the probe's own stop of an armed queue is a dev's, a console at hand: nothing to note)
+      A.st = 0; A.queue = []; A.why = why; abWake(false);
+      if (A.by === 'press') notice('Measurement stopped', 5000);
+      abSend();
+      return;
+    }
+    if (A.st !== 2) return;
+    if (A.sw) {
+      if (A.B && A.sw.on) { try { A.sw.on(); } catch (e) { /* the switch's own fault: nothing more to put back */ } }
+      if (why) abStop(A.name, why);
+    }
+    A.B = false; A.sw = null; A.name = ''; A.w = 0; A.f = 0; A.st = 0; A.run = false; A.why = why; A.queue = []; A.qi = 0;
+    DPR.pinned = A.keep.pinned; DPR.away = true; MEAS.away = true; PACE.lastDraw = performance.now();
+    abWake(false);
+    if (A.keep.pick !== gfxPick()) { paceApply(); dprMode(); }
+    abCrumb();
+    notice(why ? 'Measurement stopped' : 'Measured, thank you', 5000);
+    abSend();
+  }
+  // one run beacon as a queue ends that measured something or was stopped (the review: a queue hidden inside its first
+  // trial had nothing to send, and after the ten-minute beacon its stop would never have left the phone), with the
+  // session's figures as the timed ones carry them (the perf, settled and late beacons come at 1, 3 and 10 minutes, and a
+  // phone is often put down before the next). It carries ab and wk through measFacts. This is the one sender: emptied,
+  // ab and wk ride the timed beacons alone
+  function abSend() {
+    const A = ABTRIAL;
+    if (!A.fresh || A.sent >= AB_SENDS) return;
+    A.fresh = 0; A.sent++;
+    try { const p = perfStats(); beacon('abtrial' + A.sent, { p50: p.p50, p95: p.p95, calls: p.calls, tris: p.tris, dpr: p.dpr.toFixed(2), mode, ...dprBeacon(), ...paceBeacon(), ...runFacts(), ...gputBeacon(), ...measFacts('late') }); } catch (e) { /* a fact that throws must not cost the restore */ }
+  }
+  function abProbe(names, force) {   // __dbg.PERF.abtrial()
+    const A = ABTRIAL;
+    if (names === false) abEnd('dbg');
+    else if (names) abArm(String(names).split(','), 'dbg', force);
+    return { on: ABTRIAL_ON, st: A.st, by: A.by, queue: A.queue.slice(), at: A.qi, name: A.name, window: A.w, frame: A.f, B: A.B, trials: A.n, aborts: A.aborts, why: A.why, sent: A.sent, ab: abField(), wk: A.wk, last: A.last, switches: Object.keys(AB_SWITCH) };
+  }
+  PERF.abtrial = abProbe;
+  if (ABTRIAL_ON) {
+    // in the capture phase, so a running queue has ended and put its switch back before the control the input was meant for hears it
+    for (const ev of ['pointerdown', 'touchstart', 'keydown', 'wheel']) window.addEventListener(ev, () => { if (ABTRIAL.run) abEnd('touch'); }, { passive: true, capture: true });
+    window.addEventListener('resize', () => { if (ABTRIAL.run) abEnd('resize'); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && ABTRIAL.run) abEnd('hidden'); });
+    if (typeof GFX !== 'undefined' && GFX && GFX.hooks) GFX.hooks.push(() => { if (ABTRIAL.run) abEnd('gfx'); });   // after the pace's own hook, above
+    // the hidden way in: 1.5 s on the word Graphics, the finger held within 10 px (a scroll of the panel is no press). The
+    // word must select nothing and raise no callout under a held finger (set here, so ?abtrial=0 leaves it as it was)
+    const lab = document.getElementById('gfxLabel');
+    if (lab) {
+      for (const k of ['-webkit-user-select', 'user-select', '-webkit-touch-callout']) lab.style.setProperty(k, 'none');
+      let pt = 0, px = 0, py = 0;
+      const drop = () => { if (pt) { clearTimeout(pt); pt = 0; } };
+      lab.addEventListener('pointerdown', (e) => {
+        drop(); px = e.clientX; py = e.clientY;
+        pt = setTimeout(() => { pt = 0; if (abArm(ABTRIAL_QUEUE.slice(), 'press')) { abWake(true); closePanels(); notice('Measuring, hold still', 600000); } }, 1500);   // the panel goes: it would cover the line
+      });
+      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) lab.addEventListener(ev, drop);
+      lab.addEventListener('pointermove', (e) => { if (pt && Math.hypot(e.clientX - px, e.clientY - py) > 10) drop(); });
+      lab.addEventListener('contextmenu', (e) => e.preventDefault());   // a long press's own menu, where a browser has one
+    }
+    if (AB_ASK && AB_ASK[1]) abArm(AB_ASK[1].split(','), 'url');
   }
   // the installed app (PWA) opens its window at one size and lays the page out at another, and
   // the resize can land while the build is still running: every frame checks the window
@@ -4117,6 +4693,94 @@
     LANE_MATS.push(m);
     return m;
   }
+  // ---- Round 277 (the phone plan of Dec 2, Batch 1 item 3; Mike, Nov 30: sharper and more realistic on a phone):
+  // anisotropic filtering, as sampler state alone: no shader text, no program, no megabyte. Three changes, every one made
+  // through anisoSet(texture, name, the level now, the level before), and ?aniso=old (read once, here) puts each back:
+  // - a phone's water (the wave slopes, the pier deck, the white water), the venues' walls, seats, turf and clay and the
+  //   shopfronts' picture and mask go to 8; they were held at 4 or 2, and a computer keeps its own (the lamps' pools are
+  //   apart: THE LAMP POOLS, below);
+  // - every facade mask takes its picture's level (the house fronts', the tower tiles', the street floors', the town
+  //   atlas's). They sat at 1 beside pictures at 8, so on a wall seen at a slant the picture stayed sharp while its mask
+  //   was read from a coarser mip, and the glass and the lit rooms bled into the brick round each pane;
+  // - the ground plane (the streets' wear, concrete and lots, the lawn, the yards, the pavings, the woods' canopy, the
+  //   flat and the pitched roofs' atlases) goes from 8 to 16, which the street lettering already had.
+  // Every level is clamped to the hardware's limit, so 16 costs nothing where it is not offered. The trees', the people's
+  // and the pins' atlases are left alone: they face the screen, where anisotropy does nothing.
+  // three hands a texture's anisotropy to the GPU when it uploads it (a render target's when it makes its framebuffers),
+  // and only under a minifying filter that blends its mips, so every call sits before the first upload. An ASTC twin keeps
+  // the level: artAstc fills the Texture in place and never touches it. __dbg.aniso() lists what came through here.
+  // ANISO.tex holds weak references only: a front set that is dropped, or last season's canopy, must still be let go.
+  //   THE LAMP POOLS (the review of Round 277). Their level had never reached the GPU: lampNearUpdate set it after the
+  // status check that first binds the half-float target, and three sets a target's parameters at that bind alone, so the
+  // near map has always been read with no anisotropy, a phone's (which asked for 4) and a computer's (8). The plan priced
+  // a phone's step as 4 to 8; from none to 8 is another step, the one read of the round that can cost a night frame
+  // something (on a wall this map's footprint is a line), and it buys nothing an eye finds. Measured headless with the
+  // scene held still, four night views along Spruce Street from 3 to 16 m up: on the phone path 54 to 211 of 1.08 million
+  // pixels move by over 8 levels (0.005 to 0.02%, the floor under 0.01%), nearly all at the street's far end, the map
+  // being magnified everywhere nearer (1.56 m a texel); on a computer's 1024 px map, 70 to 425 of 1.02 million. So it is
+  // not on, and both devices' pools are read exactly as Round 276 read them. ?aniso=pools sets the level before that
+  // bind, on a phone or a computer, to look again; anisoLive('pools') does the same while the page runs, for a device's
+  // own reading. The 8-bit map a device without a half-float target falls back to always took its level: a phone's is 8
+  // now, as the plan has it. anisoSet's fifth argument is for that one texture: the level the GPU holds of a half-float
+  // target the check has bound (none, in the round's state as in Round 276's), which is not the texture's own.
+  //   anisoLive(arm[, only]) sets what the GPU holds while the page runs (the review: the round's cost was unmeasured on
+  // a device, the app has no address bar for the hatch, and three loads are not one view). An arm is a boot: 'old' is the
+  // GPU as ?aniso=old boots it, 'new' as the page boots with neither flag, 'pools' as ?aniso=pools boots it, whichever of
+  // the three this page booted as (ANISO_BOOT). It is sampler state alone, one texParameterf a texture through three's own
+  // binding so its cache stays true: no upload, no compile, no call that waits, which is what a cost trial's switch must
+  // be: { off() { anisoLive('old'); }, on() { anisoLive('new'); } } prices the round against Round 276, and 'pools' in
+  // place of 'old' prices the pools' own level. `only` (a RegExp on the names) sets a part of them
+  const ANISO_OLD = /[?&]aniso=old\b/.test(location.search);
+  const ANISO_POOLS = !ANISO_OLD && /[?&]aniso=pools\b/.test(location.search);
+  const ANISO_BOOT = ANISO_OLD ? 'old' : ANISO_POOLS ? 'pools' : 'new';
+  const ANISO = { old: ANISO_OLD, pools: ANISO_POOLS, cap: 0, tex: new Map() };
+  function anisoSet(tex, name, now, was, held) {
+    if (!ANISO.cap) ANISO.cap = renderer.capabilities.getMaxAnisotropy() || 1;
+    tex.anisotropy = Math.min(ANISO_OLD ? was : now, ANISO.cap);
+    ANISO.tex.set(name, { ref: typeof WeakRef === 'function' ? new WeakRef(tex) : null, now, was, held: held || 0, off: false });
+    return tex;
+  }
+  function anisoLive(arm, only) {
+    const X = renderer.extensions, cap = ANISO.cap || 1;
+    if (!X.has('EXT_texture_filter_anisotropic')) return 0;
+    const gl = renderer.getContext(), ext = X.get('EXT_texture_filter_anisotropic');
+    let n = 0;
+    for (const [name, e] of ANISO.tex) {
+      const t = e.ref && e.ref.deref();
+      if (!t || (only && !only.test(name))) continue;
+      // three's own rule (setTextureParameters): a texture that does not blend its mips is handed no anisotropy
+      if (t.magFilter === THREE.NearestFilter || (t.minFilter !== THREE.LinearMipmapLinearFilter && t.minFilter !== THREE.NearestMipmapLinearFilter)) continue;
+      const lv = (k) => Math.min(k === 'pools' ? e.now : e.held || (k === 'old' ? e.was : e.now), cap);
+      const a = lv(arm), p = renderer.properties.get(t);
+      e.off = a !== lv(ANISO_BOOT);
+      if (!e.held) t.anisotropy = a;   // so a texture three uploads later, or again, comes up in the arm's state
+      if (!p.__webglTexture || (p.__currentAnisotropy || 1) === a) continue;
+      renderer.state.bindTexture(gl.TEXTURE_2D, p.__webglTexture);
+      gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, a);
+      p.__currentAnisotropy = a; n++;   // as three itself would have left it
+    }
+    if (n) renderer.state.unbindTexture();
+    return n;
+  }
+  // ?dev=1, __dbg.aniso(): each texture's level (a), its level before this round (was) and what three last gave the GPU
+  // (gpu: null until the texture is uploaded, 1 where no anisotropy was set on it; had, on the lamp pools alone: what the
+  // GPU held before the round, whatever `was` says), read without a GL call. ('old'), ('new') and ('pools') set the GPU's
+  // levels first (anisoLive) and a second argument names a part: __dbg.aniso('old', 'mask'); boot is the arm this page
+  // booted as, and live counts the textures a call has left off it
+  function anisoProbe(arm, only) {
+    const flipped = arm === 'old' || arm === 'new' || arm === 'pools' ? anisoLive(arm, typeof only === 'string' ? { test: (nm) => nm.indexOf(only) !== -1 } : only) : null;
+    const cap = ANISO.cap || renderer.capabilities.getMaxAnisotropy() || 1, list = [];
+    let live = 0;
+    for (const [name, e] of ANISO.tex) {
+      const t = e.ref && e.ref.deref();
+      if (!t) { if (e.ref) ANISO.tex.delete(name); continue; }
+      const p = renderer.properties.get(t), row = { name, a: t.anisotropy, was: Math.min(e.was, cap), gpu: p.__webglTexture ? Math.min(p.__currentAnisotropy || 1, cap) : null };
+      if (e.held) row.had = e.held;
+      if (e.off) live++;
+      list.push(row);
+    }
+    return { old: ANISO_OLD, pools: ANISO_POOLS, boot: ANISO_BOOT, live, flipped, cap, touch: isTouch, n: list.length, list };
+  }
   // ---- the realistic streets (Oct 12, the realism pass; Mike: "please do anything necessary to make this look more photo
   // realistic and less cartoony. This should apply to all surfaces"). Under REAL, and ?real=0 keeps every street as it was:
   // the asphalt ladder is re-keyed. The stored streets were set to show near 200 under the legacy lift (the Skylines grey
@@ -4134,20 +4798,20 @@
   const streetArtU = { uConcWall: { value: null }, uConcWallM: { value: 1 }, uConcWallOn: { value: 0 }, uElSteel: { value: null }, uElSteelM: { value: 1 }, uElSteelOn: { value: 0 },
     uBallast: { value: null }, uBallastM: { value: 1 }, uBallastOn: { value: 0 }, uBallastLen: { value: 7.2 }, uBallastRails: { value: new THREE.Vector2(0.33, 0.65) },
     uLotTex: { value: null }, uLotM: { value: 1 }, uLotOn: { value: 0 } };
-  const streetTex = (im, mirror) => {
+  const streetTex = (im, mirror, name) => {
     const t = picTex(im); t.wrapS = t.wrapT = mirror ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding;   // Round 260: or its ASTC twin
-    t.anisotropy = anisoOf(8); t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true;
+    anisoSet(t, 'street ' + name, 16, 8); t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true;   // Round 277: 16 on the ground plane (8 before)
     return freeTexOnUpload(t);
   };
   function loadStreetArt() {
     if (!REAL || typeof STREET_ART === 'undefined' || !STREET_ART || /[?&]streets=plain\b/.test(location.search)) return;
     const A = STREET_ART, U = streetArtU;
     const one = (k, fn) => { if (A[k]) artPic(artSrc(A[k], A[k + 'Half'])).then((im) => { if (im) fn(im); }); };
-    one('lanewear', (im) => { laneU.uLaneWear.value = streetTex(im, false); laneU.uLaneWearM.value = A.lanewearMean || 0.17; laneU.uLaneWearLen.value = A.lanewearM || 14; laneU.uLaneWearOn.value = 1; });
-    one('concrete', (im) => { U.uConcWall.value = streetTex(im, true); U.uConcWallM.value = A.concreteMean || 0.3; U.uConcWallOn.value = 1; });
-    if (!isTouch) one('steel', (im) => { U.uElSteel.value = streetTex(im, true); U.uElSteelM.value = A.steelMean || 0.09; U.uElSteelOn.value = 1; });
-    if (!isTouch) one('ballast', (im) => { U.uBallast.value = streetTex(im, false); U.uBallastM.value = A.ballastMean || 0.2; U.uBallastLen.value = A.ballastM || 7.2; if (A.ballastRails) U.uBallastRails.value.set(A.ballastRails[0], A.ballastRails[1]); U.uBallastOn.value = 1; });
-    one('lot', (im) => { U.uLotTex.value = streetTex(im, false); U.uLotM.value = A.lotMean || 0.16; U.uLotOn.value = 1; });
+    one('lanewear', (im) => { laneU.uLaneWear.value = streetTex(im, false, 'lane wear'); laneU.uLaneWearM.value = A.lanewearMean || 0.17; laneU.uLaneWearLen.value = A.lanewearM || 14; laneU.uLaneWearOn.value = 1; });
+    one('concrete', (im) => { U.uConcWall.value = streetTex(im, true, 'concrete'); U.uConcWallM.value = A.concreteMean || 0.3; U.uConcWallOn.value = 1; });
+    if (!isTouch) one('steel', (im) => { U.uElSteel.value = streetTex(im, true, 'steel'); U.uElSteelM.value = A.steelMean || 0.09; U.uElSteelOn.value = 1; });
+    if (!isTouch) one('ballast', (im) => { U.uBallast.value = streetTex(im, false, 'ballast'); U.uBallastM.value = A.ballastMean || 0.2; U.uBallastLen.value = A.ballastM || 7.2; if (A.ballastRails) U.uBallastRails.value.set(A.ballastRails[0], A.ballastRails[1]); U.uBallastOn.value = 1; });
+    one('lot', (im) => { U.uLotTex.value = streetTex(im, false, 'lot'); U.uLotM.value = A.lotMean || 0.16; U.uLotOn.value = 1; });
   }
   // the junction reach on aLane.w (the realism pass): a street's class alone (0 two-way, 1 divided, 2 unmarked, 3 milled,
   // 4 an airfield's pavement)
@@ -5732,6 +6396,16 @@
   sun.shadow.mapSize.set(SHADOW_RES, SHADOW_RES);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 1.4;
+  // Round 277 (the phone plan's Batch 1, item 9): a softer edge on a phone's near shadows. A phone filters with three's
+  // plain PCF (renderer.shadowMap.type, Round 72), whose seventeen taps stand the light's radius apart in texels of the
+  // map, so a wider radius is the same taps at the same cost, and it reaches the programs as a uniform: nothing compiles.
+  // 1.25 texels where three's default is 1: an edge is the same five steps a quarter further apart (at 1.5 they begin to
+  // read as bands under a low sun). It shows where a phone's surfaces take this map, the core under Auto (shadowRoles);
+  // the rest of the city's building shadows are the swept ones (BSH). A computer's soft filter never reads the radius and
+  // keeps the 1, and so does ?real=0 (the old look whole, as the biases below). ?shradius=1 is a phone's edge as it was
+  // (?shradius=<n> tries another)
+  const SH_RADIUS = (() => { const m = /[?&]shradius=([0-9.]+)/.exec(location.search), v = m ? +m[1] : NaN; return !isTouch ? 1 : v >= 0 ? Math.min(v, 4) : REAL ? 1.25 : 1; })();
+  sun.shadow.radius = SH_RADIUS;
   sun.shadow.camera.near = 100;
   sun.shadow.camera.far = 2600;
   scene.add(sun);
@@ -9960,7 +10634,7 @@
     const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
-    tex.anisotropy = isTouch ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : renderer.capabilities.getMaxAnisotropy();
+    anisoSet(tex, 'water waves', isTouch ? 8 : Infinity, isTouch ? 4 : Infinity);   // Round 277: a phone's 8 (4 before); a computer's is the hardware's limit, as it was
     tex.needsUpdate = true;
     return tex;
   }
@@ -10957,16 +11631,16 @@ vec2 wRing(vec2 rc, float tt) {
   function waterArtLoad() {
     if (!REAL || !WATER_ART_M || waterArtLoad.started) return;
     waterArtLoad.started = true;
-    const mk = (im) => { const t = picTex(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = isTouch ? 4 : 8; t.needsUpdate = true; return t; };   // Round 260: or its ASTC twin
+    const mk = (im, name) => { const t = picTex(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; anisoSet(t, 'water ' + name, 8, isTouch ? 4 : 8); t.needsUpdate = true; return t; };   // Round 260: or its ASTC twin; Round 277: a phone's 8 too (4 before)
     artPic(artSrc(WATER_ART_M.pierdeck, WATER_ART_M.pierdeckHalf)).then((im) => {
       if (!im) return;
-      waterArtU.tDeck.value = mk(im); waterArtU.uDeckOn.value = 1;
+      waterArtU.tDeck.value = mk(im, 'pier deck'); waterArtU.uDeckOn.value = 1;
       const mn = WATER_ART_M.mean && WATER_ART_M.mean.pierdeck; if (mn) waterArtU.uDeckMean.value.set(mn[0], mn[1], mn[2]);
       waterArtU.uDeckM.value = Math.max(4, (WATER_ART_M.m && WATER_ART_M.m.pierdeck || 4.3) * 1.4);   // slabs of 3 m, a pier's, not a sidewalk's
     });
     artPic(artSrc(WATER_ART_M.foam, WATER_ART_M.foamHalf)).then((im) => {
       if (!im) return;
-      waterArtU.tFoam.value = mk(im); waterArtU.uFoamOn.value = 1; waterArtU.uFoamM.value = (WATER_ART_M.m && WATER_ART_M.m.foam) || 6;
+      waterArtU.tFoam.value = mk(im, 'foam'); waterArtU.uFoamOn.value = 1; waterArtU.uFoamM.value = (WATER_ART_M.m && WATER_ART_M.m.foam) || 6;
     });
   }
   // the deck: the generated concrete on top (a ratio to its mean, so the stored albedo holds), plain below
@@ -16994,7 +17668,7 @@ vec2 wRing(vec2 rc, float tt) {
       artImage(artSrc(W.pitched, W.pitchedHalf)).then((im) => {
         if (!im) return;
         const g = W.pitchedGrid || 2, pad = W.pitchedPad || 0.03125;
-        U.uPitchArt.value = wallArtTex(im, 8); U.uPitchPad.value = pad; U.uPitchPx.value = im.width / g * (1 - 2 * pad);
+        U.uPitchArt.value = anisoSet(wallArtTex(im, 8), 'pitched roofs', 16, 8); U.uPitchPad.value = pad; U.uPitchPx.value = im.width / g * (1 - 2 * pad);   // Round 277: 16, as the ground plane (8 before)
         (W.pitchedMean || []).forEach((m, k) => { if (U.uPitchMean.value[k]) U.uPitchMean.value[k].set(m[0], m[1], m[2]); });
         (W.pitchedM || []).forEach((m, k) => { if (U.uPitchM.value[k]) U.uPitchM.value[k].set(m[0], m[1]); });
         U.uPitchOn.value = 1;
@@ -17068,6 +17742,7 @@ vec2 wRing(vec2 rc, float tt) {
   let snowArtAsked = false;
   // once a frame from applyLighting: the rooms' shares by the clock, and the roofs' snow the first time any lies
   function facadeFrame() {
+    if (window.__dbg && !window.__dbg.aniso) window.__dbg.aniso = anisoProbe;   // ?dev=1 (Round 277): the anisotropy each texture took (anisoSet)
     occUpdate();
     if (!snowArtAsked && WALL_ART_ON && WALL_ART.snow && wxSurfU.uSnowAcc.value > 0.02) {
       snowArtAsked = true;
@@ -27494,10 +28169,10 @@ if (uOlLamp > 0.001) {
     t.anisotropy = anisoOf(4);
     return freeTexOnUpload(t);
   }
-  function venArtTex(im, repeat) {
+  function venArtTex(im, repeat, name) {
     const t = picTex(im);   // Round 260: or its ASTC twin
     t.wrapS = THREE.RepeatWrapping; t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-    t.anisotropy = anisoOf(isTouch ? 2 : 8);
+    anisoSet(t, 'venue ' + name, 8, isTouch ? 2 : 8);   // Round 277: a phone's 8 too (2 before)
     t.needsUpdate = true;
     return freeTexOnUpload(t);
   }
@@ -27509,10 +28184,10 @@ if (uOlLamp > 0.001) {
     const A = VEN_ART;
     Promise.all([A.walls, A.seats, A.grass, A.clay].map((full, i) => artPic(artSrc(full, [A.wallsHalf, A.seatsHalf, A.grassHalf, A.clayHalf][i]))).concat([artImage(artSrc(A.board, A.boardHalf))])).then((ims) => {   // Round 260: the four as ASTC twins; the board is drawn into the screens' canvas
       if (ims.slice(0, 4).some((im) => !im)) { VEN.art = 'failed'; return; }
-      venU.uVenWall.value = venArtTex(ims[0], false);
-      venU.uVenSeat.value = venArtTex(ims[1], true);
-      venU.uVenGrass.value = venArtTex(ims[2], true);
-      venU.uVenClay.value = venArtTex(ims[3], true);
+      venU.uVenWall.value = venArtTex(ims[0], false, 'walls');
+      venU.uVenSeat.value = venArtTex(ims[1], true, 'seats');
+      venU.uVenGrass.value = venArtTex(ims[2], true, 'grass');
+      venU.uVenClay.value = venArtTex(ims[3], true, 'clay');
       if (ims[4]) { const old = venU.uVenScreen.value; venU.uVenScreen.value = venScreenTex(ims[4]); if (old) old.dispose(); }
       VEN.bytes = Math.round(ims.reduce((n, im) => n + (im ? (im.isTexture ? im.image : im).width * (im.isTexture ? im.image : im).height * 4 * 4 / 3 : 0), 0));
       venU.uVenArt.value = 1; VEN.art = 'ready';
@@ -33015,6 +33690,7 @@ if (uOlLamp > 0.001) {
     const S = FRONTS_DATA.sets[FR_SETS[s]], blank = document.createElement('canvas'); blank.width = blank.height = 1;
     const map = new THREE.Texture(blank), mask = new THREE.Texture(blank);
     map.encoding = THREE.sRGBEncoding; map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
+    anisoSet(mask, 'fronts ' + FR_SETS[s] + ' mask', map.anisotropy, 1);   // Round 277: the mask at its picture's level (1 before), set before either loads, so a twin has it too
     const R = { ready: false, failed: false, used: performance.now(), map, mask, mesh: null, cap: isTouch ? 1400 : 4000 };
     FRONTS.set[s] = R;
     // a phone takes the atlas at half size (the GPU memory iOS charges the page, Round 158): the bake's half file since
@@ -34899,8 +35575,8 @@ if (uOlLamp > 0.001) {
     return tex;
   }
   function sfTextures(im, mk) {
-    const map = picTex(im); map.encoding = THREE.sRGBEncoding; map.anisotropy = Math.min(isTouch ? 4 : 8, renderer.capabilities.getMaxAnisotropy() || 1); map.needsUpdate = true;   // Round 261: or its ASTC twin
-    const mask = picTex(mk); mask.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1); mask.needsUpdate = true;   // linear: its values are numbers, not colours
+    const map = picTex(im); map.encoding = THREE.sRGBEncoding; anisoSet(map, 'shopfront map', 8, isTouch ? 4 : 8); map.needsUpdate = true;   // Round 261: or its ASTC twin; Round 277: a phone's 8 too (4 before)
+    const mask = picTex(mk); anisoSet(mask, 'shopfront mask', isTouch ? 8 : 4, 4); mask.needsUpdate = true;   // linear: its values are numbers, not colours; Round 277: a phone's 8 beside its picture (4 before, and a computer's still)
     return [sfBitmapTex(map), sfBitmapTex(mask)];
   }
   // the panel: x 0 to 1 along the viewer's right, y 0 to 1 up, the front at z 0 and its ends and cap going back into the
@@ -35525,13 +36201,21 @@ if (uOlLamp > 0.001) {
   // WebKit's premultiplied decode cannot touch it), the shop's own OSM name drawn by the page in canvas type. The nearest
   // named panels in view hold the slots (a held slot stays while its panel does; the rest go to the nearest new ones, a
   // few drawn a tick); the atlas goes up once and each slot after it by copyTextureToTexture, so it is never freed on upload
+  // Round 277 (the phone plan's Batch 1, item 12): a phone's slots are the computer's size, 512 by 64, in its own four rows
+  // (a 2048 by 256 atlas in red alone, 0.5 MB more with its mips). At 256 by 32 a slot was about one texel a pixel from
+  // 12 m and stretched twice over from 6 m, so a board read soft from the kerb (on the headless phone path the lettering
+  // is the same at 12 m and its edges a quarter stronger at 6 m). The slot's canvas and every copy follow S.SW and S.SH,
+  // and the panels' shader reads only the slot grid (uSfSlots), so nothing compiles. ?sfslot=half keeps a phone's 256 by 32,
+  // and so does a phone on a lighter tier (the merge: LITE; the Dec 2 plan adds no megabytes to a tier a phone fell to for
+  // want of memory. It is the atlas's size and nothing a person is shown or not shown, so Round 218's rule stands)
+  const SF_SLOT_HALF = isTouch && (LITE || /[?&]sfslot=half\b/.test(location.search));
   function sfNamesInit() {
-    const cols = 4, rows = isTouch ? 4 : 8, SWp = isTouch ? 256 : 512, SHp = isTouch ? 32 : 64;
+    const cols = 4, rows = isTouch ? 4 : 8, SWp = SF_SLOT_HALF ? 256 : 512, SHp = SF_SLOT_HALF ? 32 : 64;
     const cv = document.createElement('canvas'); cv.width = cols * SWp; cv.height = rows * SHp;
     const cx = cv.getContext('2d'); cx.fillStyle = '#000'; cx.fillRect(0, 0, cv.width, cv.height);
     const tex = new THREE.CanvasTexture(cv);
     tex.format = THREE.RedFormat; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1);
-    const S = { cols, rows, SW: SWp, SH: SHp, n: cols * rows, tex, live: false, owner: new Int32Array(cols * rows).fill(-1), used: new Float64Array(cols * rows), fonts: false, cell: null, queue: [], subs: 0 };
+    const S = { cols, rows, SW: SWp, SH: SHp, n: cols * rows, tex, live: false, owner: new Int32Array(cols * rows).fill(-1), used: new Float64Array(cols * rows), fonts: false, cell: null, queue: [], subs: 0, ticks: 0, ms: 0, msMax: 0 };
     tex.onUpdate = () => { if (S.live) return; S.live = true; cv.width = cv.height = 1; };   // up once: its canvas goes (the tree atlas's 'live')
     SF.slot = S; SF.slotOf = new Int16Array(SF.n).fill(-1);
     SF_U.uSfNames.value = tex; SF_U.uSfSlots.value.set(cols, rows);
@@ -35643,6 +36327,7 @@ if (uOlLamp > 0.001) {
     const mips = S.tex.generateMipmaps, A = STOREFRONT_ART, L = SF.list;
     const todo = S.queue.splice(0, max).filter((s) => S.owner[s] >= 0);
     if (!todo.length) return;
+    const t0 = performance.now();   // Round 277: a tick's names timed on the page's own thread (a phone's slot is four times the texels it was); __dbg.PERF.consts().sfSlot
     todo.forEach((s, i) => {
       const k = S.owner[s];
       const o = k * 9, cell = A.cells[SF.cellOf ? SF.cellOf[k] : 0];
@@ -35658,6 +36343,7 @@ if (uOlLamp > 0.001) {
     S.tex.generateMipmaps = mips;
     SF.aSlot.needsUpdate = true;
     SF.drawn += todo.length;
+    const dt = performance.now() - t0; S.ticks++; S.ms += dt; if (dt > S.msMax) S.msMax = dt;
   }
   function sfProbe(near) {
     if (near === 'repeats') {   // the reviews' counts of panels wearing one cell: within 15 m facing the same way (the first rule's), and of those
@@ -38738,6 +39424,39 @@ if (uOlLamp > 0.001) {
     addLabel("Penn's Landing", pl[0], 10, pl[1], '');
   });
 
+  // ---- Round 277 (the phone plan's item 15, verdict E4; Mike's ask of Nov 30: sharper on a phone): the DOM's share of the
+  // sharpness. A label or a card is a layer of its own (will-change: transform), drawn once and then moved by the
+  // compositor, which may lay it where its transform says, between two of the screen's pixels, and resample its type
+  // (the verdict names WebKit's layers; that is not measured here, and headless Chrome at ratio 3 keeps a still
+  // label's edges as sharp half a device pixel off as on one: mean step 7.24 against 7.25). At a tenth of a CSS pixel
+  // (toFixed(1)) a label's place fell anywhere between pixels and moved with every frame of a flight. On a phone every
+  // label and the card now land on a whole device pixel: hudPx rounds to the screen's own grid by DEV_DPR (the
+  // display's ratio, read once at boot: in the app the window's own figure follows the render ratio once the page has
+  // set it, Round 204). A label stands on its point by its bottom centre (translate(-50%, -100%)), and half of a width
+  // that is no whole number of device pixels would put it back between two, so lblAt measures the label once (a
+  // label's text never changes; a new placard is a new element; the count below is raised when the embedded face
+  // lands, and a label measured before it is measured again) and rounds where its box starts, not where its anchor
+  // is; a stale measure costs only the alignment, never the place, since the centring stays the browser's own. A
+  // computer keeps the tenth of a pixel (HUD_SNAP): at a ratio of 1 a whole device pixel is ten times the step it has
+  // now, and the one browser measured showed no softness there to cure. ?hud=old keeps it on a phone too, and today's
+  // sheet: HUD_NEW is also the class on the body that the phone's type floor, 44 px targets and hairlines hang on
+  // (style.css; template.html's first script sets it before the first paint, this line keeps it true)
+  const HUD_NEW = !/[?&]hud=old\b/.test(location.search), HUD_SNAP = HUD_NEW && isTouch;
+  document.body.classList.toggle('hud2', HUD_NEW);
+  const hudPx = HUD_SNAP ? (v) => Math.round(v * DEV_DPR) / DEV_DPR : (v) => v.toFixed(1);
+  let lblGen = 0;
+  if (HUD_SNAP && document.fonts && document.fonts.ready) document.fonts.ready.then(() => { lblGen++; }).catch(() => {});
+  // (the round's review) a label with no box when it is asked, one the page has not laid out, keeps that answer and is asked
+  // again only every LBL_AGAIN-th time it is placed, by its anchor meanwhile: asked every time, a label placed while it is
+  // display: none would have cost a forced layout a frame. None is placed so today (the labels are hidden by opacity and
+  // visibility, and a dismissed placard, the one kind that is display: none, is passed over before it is placed)
+  const LBL_AGAIN = 30;
+  function lblAt(el, x, y) {   // the label's bottom centre at (x, y), CSS px
+    if (!HUD_SNAP) { el.style.transform = 'translate(-50%,-100%) translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)'; return; }
+    let b = el._box;
+    if (!b || b[2] !== lblGen || (b[3] > 0 && --b[3] === 0)) { const r = el.getBoundingClientRect(); b = el._box = r.width > 0 ? [r.width / 2, r.height, lblGen] : [0, 0, lblGen, LBL_AGAIN]; }
+    el.style.transform = 'translate(-50%,-100%) translate(' + (hudPx(x - b[0]) + b[0]) + 'px,' + (hudPx(y - b[1]) + b[1]) + 'px)';
+  }
   let labelsOn = false;   // landmark tags start hidden; Aa button / L key turn them on
   const tmpV = new V3();
   function updateLabels() {
@@ -38756,7 +39475,7 @@ if (uOlLamp > 0.001) {
         continue;
       }
       const x = (tmpV.x * 0.5 + 0.5) * w, y = (-tmpV.y * 0.5 + 0.5) * h;
-      l.el.style.transform = 'translate(-50%,-100%) translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+      lblAt(l.el, x, y);   // Round 277: on a phone, on a device pixel (a computer, and ?hud=old: to a tenth of a CSS pixel, as before)
       l.el.style.opacity = op.toFixed(2);
       l.visible = true;
     }
@@ -39453,6 +40172,7 @@ if (uOlLamp > 0.001) {
     try { keepSet(GUIDE_KEY, '1'); } catch (e) { }
     if (btnHelp) btnHelp.setAttribute('aria-expanded', 'false');
     if (document.activeElement && guideEl.contains(document.activeElement)) document.activeElement.blur();
+    creditResume();   // Round 277: the on-screen credit waited behind the cards; its five seconds over a clear map start here
   }
   function toggleGuide() { if (GUIDE.open) closeGuide(); else openGuide(0); }
   const guideSeen = () => { try { return localStorage.getItem(GUIDE_KEY) === '1'; } catch (e) { return true; } };
@@ -39620,7 +40340,7 @@ if (uOlLamp > 0.001) {
   // Amtrak (Round 80; the eleventh bit was reserved in Round 79): the flag and its toggle live
   // here with the layer bits, the layer itself in the live Amtrak trains section
   const AMTRAK = { on: true };
-  function syncAmtrakBtn() { syncLayerBtn(document.getElementById('btnAmtrak'), AMTRAK.on); }
+  function syncAmtrakBtn() { syncLayerBtn(document.getElementById('btnAmtrak'), AMTRAK.on); creditSync(); }   // Round 277: the on-screen credit names Amtraker only while this layer is on
   function toggleAmtrak() {
     if (!septaCanFetch) return;
     AMTRAK.on = !AMTRAK.on;
@@ -39778,7 +40498,7 @@ if (uOlLamp > 0.001) {
   let shareNoteT = 0;
   const SITE_URL = IN_APP ? 'https://philly3d.com/' : location.origin + location.pathname;   // Round 154: the app shares the site's links, never its own origin
   const shareQuery = () => {   // the app's query holds only what the page itself put there (the skyline theme, the crown bands)
-    if (!IN_APP) return location.search.replace(/[?&](?:cold|coldms|probe)=[^&#]*/g, '').replace(/[?&]gfx=[^&#]*/g, '').replace(/^&/, '?');   // Round 168: a ?gfx= test pin is this device's, never the link's; Round 229: nor do ?cold= and ?probe= (a copied link must never salt another device's shaders), nor ?coldms= (the review: it would have the other device read cold and probe, and beacon both as a visitor's)
+    if (!IN_APP) return location.search.replace(/[?&](?:abtrial|credit)=[^&#]*/g, '').replace(/[?&](?:cold|coldms|probe)=[^&#]*/g, '').replace(/[?&]gfx=[^&#]*/g, '').replace(/^&/, '?');   // Round 168: a ?gfx= test pin is this device's, never the link's; Round 229: nor do ?cold= and ?probe= (a copied link must never salt another device's shaders), nor ?coldms= (the review: it would have the other device read cold and probe, and beacon both as a visitor's); Round 277: nor ?abtrial= (a copied link must never run a cost trial on another device), nor ?credit=0 (nor hide the map's credit on another screen)
     const u = new URLSearchParams(location.search), o = new URLSearchParams();
     for (const k of ['lights', 'bands']) if (u.has(k)) o.set(k, u.get(k));
     const t = o.toString(); return t ? '?' + t : '';
@@ -39930,7 +40650,7 @@ if (uOlLamp > 0.001) {
     const w = vehinfoEl.offsetWidth, h = vehinfoEl.offsetHeight;
     const x = Math.max(vehInset[3], Math.min(px - w / 2, window.innerWidth - vehInset[1] - w));
     const y = Math.max(vehInset[0], Math.min(py - h, window.innerHeight - vehInset[2] - h));
-    vehinfoEl.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    vehinfoEl.style.transform = 'translate(' + hudPx(x) + 'px,' + hudPx(y) + 'px)';   // Round 277: on a phone, on a device pixel (hudPx)
   }
   let pickedVeh = null;
   let pickedTrain = null;   // an Amtrak train's card follows its head car (Round 80)
@@ -40263,6 +40983,19 @@ if (uOlLamp > 0.001) {
   }
 
   function isShortTap(e) { return Math.hypot(e.clientX - vpDownX, e.clientY - vpDownY) <= 8 && performance.now() - vpDownT <= 500; }
+  // Round 277, ?dev (__dbg.PERF.pinSlop): the drawn pins' badges as they stand on the screen (CSS px) with each one's fade,
+  // and with a point the pin a tap there takes by slop where its ray finds nothing (the slop's own answer, the fade and
+  // the gate, over every pin mesh whatever layers the tap would ask; h null when none)
+  PERF.pinSlop = (cx, cy) => {
+    const W = window.innerWidth, H = window.innerHeight, pins = [], name = (m) => Object.keys(m.userData).find((q) => /Pin$/.test(q)) || 'pin' + PIN_MESHES.indexOf(m);
+    for (const m of PIN_MESHES) {
+      if (!m.visible) continue;
+      for (let i = 0; i < m.count; i++) { const r = pinSlopRect(m, i, camera, W, H); if (r && r[2] > 0 && r[0] < W && r[3] > 0 && r[1] < H) pins.push({ k: name(m), i, vis: +m.geometry.attributes.aPinVis.getX(i).toFixed(2), rect: r.map((q) => +q.toFixed(1)) }); }
+    }
+    const out = { px: PIN_SLOP, on: isTouch && PIN_SLOP > 0, pins };
+    if (cx != null) { const h = pinSlopHit(PIN_MESHES, cx, cy, camera, W, H); out.h = h && { k: name(h.object), i: h.instanceId }; }
+    return out;
+  };
   let vpLockReq = false;   // this press asked for pointer lock: its click takes the controls and opens no building card (review, Sep 22)
   canvas.addEventListener('pointerdown', (e) => { vpDownX = e.clientX; vpDownY = e.clientY; vpDownT = performance.now(); vpWasLocked = walk.locked; vpLockReq = e.pointerType !== 'touch' && (mode === MODE.WALK || mode === MODE.FLY) && !walk.locked && !walk.dragLook && !panelTap; });
   canvas.addEventListener('pointerup', (e) => {
@@ -40335,7 +41068,10 @@ if (uOlLamp > 0.001) {
     if (STOPS.ready) { if (busStopPin.count) targets.push(busStopPin); if (railStationPin.count) targets.push(railStationPin); for (const m of subwayPins) if (m.count) targets.push(m); }   // Round 133; Round 267 the subway's
     if (CIVIC_S.ready) { if (libPin.count) targets.push(libPin); if (recPin.count) targets.push(recPin); }   // Round 134
     const hits = septaRay.intersectObjects(targets, false);
-    const h = pickSceneHit(hits, pickOccluded);
+    // Round 277 (finger slop, pinSlopHit): on a phone a tap the ray finds nothing under takes the nearest shown pin whose badge
+    // stands within PIN_SLOP CSS px of it, before the forgiving reach, the forest and the building are asked (?pinslop=0: never).
+    // Shown as a direct hit on a badge reads it, the pin's fade and the gate: pickOccluded is the ray's and is not handed on (review)
+    const h = pickSceneHit(hits, pickOccluded) || (isTouch && PIN_SLOP ? pinSlopHit(targets, cx, cy, camera, window.innerWidth, window.innerHeight) : null);
     if (h) {
       let v = null, hitSt = null;
       if (h.object.userData.libPin || h.object.userData.recPin) {
@@ -40971,6 +41707,61 @@ float pinOccGate() {
     const solid = hits.find(h => h.instanceId != null && !h.object.userData.pinSceneDepth);
     return solid && !occluded(solid.point.x, solid.point.y, solid.point.z) ? solid : null;
   }
+  // ---- Round 277 (the phone plan's item 15, verdict E5: finger slop for pins). A pin is 26 to 42 CSS px tall on a phone,
+  // under the 44 a finger wants, and a tap that missed one by a hair fell through to the building behind it, since nearly
+  // every pin stands over one: the property card opened where the bus stop's was meant. On a touch device a tap the ray
+  // finds nothing under now takes the nearest SHOWN pin whose badge, as it stands on the screen, lies within PIN_SLOP CSS
+  // px of the touch. The badge is the pin's own quad through its instance matrix (what the ray meets), so the distance
+  // is from its rectangle, never from its tip, and the nearest is by the rectangle's centre (the tip plus half the
+  // badge's height). Shown is what a direct hit on the badge asks (pickPinHit) and nothing more: the pin's fade at half
+  // or more (aPinVis) and the gate's own images clear at its tip (pinGateShows, read at the tap as a direct hit reads
+  // them). The first cut also put the tap's ray to the tip, and the round's review took it out: a pin carrying aPinVis
+  // is drawn whole over any nearer building (Round 127) on the gate's answer, which clears a tip while any of the nine
+  // image pixels round it lies behind it less 2.5 m and 2% of its distance, where the ray is exact and stops at every
+  // wall. So a pin standing drawn at a facade's edge took a tap on its badge and no slop, and the near miss still
+  // opened the house behind it, the fault this is here to cure (and the one Round 136 took out of the direct hit).
+  // The answer has the shape of a ray's hit, { object, instanceId }, so the one dispatch opens the card; it is asked
+  // before the forgiving reach, the forest and the building pick, and a tap farther off than PIN_SLOP falls through to
+  // them as it always did. ?pinslop=0: none (the tap handler also asks only on touch)
+  const PIN_SLOP = typeof location !== 'undefined' && /[?&]pinslop=0\b/.test(location.search) ? 0 : 14;
+  const _psm = new THREE.Matrix4(), _psa = new THREE.Vector3(), _psb = new THREE.Vector3();
+  function pinSlopRect(mesh, i, cam, W, H) {   // a pin's badge on the screen, CSS px [x0, y0, x1, y1]; null behind the eye or past the far plane
+    let b = mesh.userData.slopBox;
+    if (b === undefined) {   // the quad's own extent, once a mesh (never the geometry's boundingBox: setting one would change what the ray tests)
+      const p = mesh.geometry.attributes.position;
+      b = null;
+      if (p && p.array && p.count) { b = [Infinity, Infinity, -Infinity, -Infinity]; for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k); if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; } }
+      mesh.userData.slopBox = b;
+    }
+    if (!b) return null;
+    mesh.getMatrixAt(i, _psm); _psm.premultiply(mesh.matrixWorld);
+    _psa.set(b[0], b[1], 0).applyMatrix4(_psm).project(cam); _psb.set(b[2], b[3], 0).applyMatrix4(_psm).project(cam);
+    if (!(_psa.z > -1 && _psa.z < 1 && _psb.z > -1 && _psb.z < 1)) return null;
+    const ax = (_psa.x * 0.5 + 0.5) * W, ay = (-_psa.y * 0.5 + 0.5) * H, bx = (_psb.x * 0.5 + 0.5) * W, by = (-_psb.y * 0.5 + 0.5) * H;
+    return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+  }
+  function pinSlopHit(targets, cx, cy, cam, W, H) {   // (no ray test: see above; pickPinHit asks none of a pin carrying aPinVis either)
+    const lim = (PIN_SLOP + 0.01) * (PIN_SLOP + 0.01), cand = [];   // (a hundredth of a pixel: a tap placed at the limit by the same arithmetic is inside it)
+    for (const m of targets) {
+      const v = m.isInstancedMesh && m.userData.pinSceneDepth && m.visible ? m.geometry.attributes.aPinVis : null;
+      if (!v) continue;
+      for (let i = 0; i < m.count; i++) {
+        if (v.getX(i) < 0.5) continue;
+        const r = pinSlopRect(m, i, cam, W, H);
+        if (!r) continue;
+        const ex = Math.max(r[0] - cx, 0, cx - r[2]), ey = Math.max(r[1] - cy, 0, cy - r[3]);
+        if (ex * ex + ey * ey > lim) continue;
+        const mx = (r[0] + r[2]) / 2 - cx, my = (r[1] + r[3]) / 2 - cy;
+        cand.push({ object: m, instanceId: i, d2: mx * mx + my * my });
+      }
+    }
+    cand.sort((a, b) => a.d2 - b.d2);
+    for (const c of cand) {   // the nearest the gate shows: its images are read once a tap, whatever the count (pinGateTapImg)
+      const t = pinTipOf(c.object, c.instanceId);
+      if (pinGateShows(t[0], t[1], t[2])) return c;
+    }
+    return null;
+  }
   function pinMesh(tex, cap, key) {
     freeTexOnUpload(tex, true);   // Round 158: every caller hands a pinTexture badge, drawn once and never redrawn
     const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(4.6, 5.75).translate(0, 2.95, 0),
@@ -41050,15 +41841,18 @@ float pinOccGate() {
   const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sqB = new THREE.Quaternion(), _sp = new V3(), _ss = new V3(), _sc = new THREE.Color(), _sup = new V3(0, 1, 0), _ssv = new V3();
   const _kqB = new THREE.Quaternion();   // the ground pins' billboard pose
   function updateTransit(now, dt) {
+    if (window.__dbg && !window.__dbg.busLamps) window.__dbg.busLamps = busLampsProbe;   // Round 277
     if (!septaReady) return;
     if (window.__dbg && !window.__dbg.busLanes) busLaneProbes();   // Round 251
     if (!SEPTA.on) {
       if (septaSolid.count || septaBadge.count) { septaSolid.count = 0; septaBadge.count = 0; }
       busObstClear();
+      busLampsEnd();   // Round 277: no vehicle, no lamp
       return;
     }
     let si = 0, bi = 0;
     const cap = 2.6 * dt;
+    const lampK = BUS_LAMPS ? lampUniform.value : 0;   // Round 277: the lamps' photocell; by day no lamp is written and nothing is drawn
     busObstClear();
     _sqB.copy(camera.quaternion);                      // badges billboard the camera
     septaVeh.forEach((v) => {
@@ -41150,6 +41944,7 @@ float pinOccGate() {
         septaSolid.setMatrixAt(si, _sm);
         septaSolid.setColorAt(si, _sc.setHex(v.tint));
         if (septaVar) septaVar.array[si] = v.kind === 'trolley' ? 1 : 0;
+        if (lampK > 0.02) busLampPut(v.kind, v.dx, v.gy + 0.22, v.dz, v.yaw, lampK, si);   // Round 277: its head and tail lamps, on the body as this matrix draws it
         septaPickS[si++] = v;
       }
       // floating marker, scaled with distance so it stays findable: buses fly
@@ -41171,6 +41966,7 @@ float pinOccGate() {
     septaBadge.count = bi;
     flushInst(septaSolid);
     if (septaVar && si) { septaVar.updateRange.offset = 0; septaVar.updateRange.count = si; septaVar.needsUpdate = true; }
+    busLampsEnd();   // Round 277
     flushInst(septaBadge);
     if (pickedVeh) {
       const spec = SEPTA_KIND[pickedVeh.kind];
@@ -41490,6 +42286,7 @@ float pinOccGate() {
     stMesh = new THREE.Mesh(geo, stMat);
     stMesh.renderOrder = 5;
     stMesh.visible = stOn;
+    stMesh.name = 'street-names';   // Round 277: its atlas is among a phone's largest textures, and the beacons' tt names a texture on one of three's slots by its mesh (texNames)
     groupCity.add(stMesh);
     syncStreetsBtn();
   });
@@ -41596,6 +42393,7 @@ float pinOccGate() {
     postRaw(nbMat, { mask: true });   // a label, not a light: no bloom
     nbMesh = makeMesh(nbEntries, nbMat);
     nbMesh.renderOrder = 11;
+    nbMesh.name = 'neighborhood-names';   // Round 277: for the beacons' tt, as the street names' mesh
     nbMesh.visible = false;                   // fades in from altitude
   });
 
@@ -41690,9 +42488,7 @@ float pinOccGate() {
     _ssv.set(searchMark.x, searchMark.y + 5.2 * s + 2, searchMark.z).project(camera);
     if (_ssv.z > 1 || _ssv.z < -1 || !losClear(searchMark.x, searchMark.y + 5.2 * s + 2, searchMark.z)) { searchMark.el.style.opacity = '0'; return; }
     searchMark.el.style.opacity = '1';
-    searchMark.el.style.transform = 'translate(-50%,-100%) translate(' +
-      ((_ssv.x * 0.5 + 0.5) * window.innerWidth).toFixed(1) + 'px,' +
-      ((-_ssv.y * 0.5 + 0.5) * window.innerHeight).toFixed(1) + 'px)';
+    lblAt(searchMark.el, (_ssv.x * 0.5 + 0.5) * window.innerWidth, (-_ssv.y * 0.5 + 0.5) * window.innerHeight);   // Round 277 (lblAt)
   }
   // ---------------------------------------------------------------- live scores
   // A bubble over each team's venue on the day of its game, home or away (Mike): ESPN's public
@@ -41945,7 +42741,7 @@ float pinOccGate() {
       if (far || _scv.z > 1 || _scv.z < -1 || _scv.x < -1.1 || _scv.x > 1.1 || _scv.y < -1.2 || _scv.y > 1.2) { el.style.opacity = '0'; el.style.visibility = 'hidden'; continue; }   // hidden, not only clear: its X must not catch a tap
       el.style.opacity = '1'; el.style.visibility = '';
       const lift = PLACARDS_NEW ? placardLift(v.x, v.z, el) : 0;
-      el.style.transform = 'translate(-50%,-100%) translate(' + ((_scv.x * 0.5 + 0.5) * window.innerWidth).toFixed(1) + 'px,' + ((-_scv.y * 0.5 + 0.5) * window.innerHeight - lift).toFixed(1) + 'px)';
+      lblAt(el, (_scv.x * 0.5 + 0.5) * window.innerWidth, (-_scv.y * 0.5 + 0.5) * window.innerHeight - lift);   // Round 277 (lblAt)
     }
   }
   // Round 246: the new cards are taller than the 22 m a stacked bubble stands over the one below, so the cards on one spot
@@ -42144,7 +42940,7 @@ float pinOccGate() {
       if (far || _ccv.z > 1 || _ccv.z < -1 || _ccv.x < -1.1 || _ccv.x > 1.1 || _ccv.y < -1.2 || _ccv.y > 1.2) { s.el.style.opacity = '0'; s.el.style.visibility = 'hidden'; continue; }
       s.el.style.opacity = '1'; s.el.style.visibility = '';
       const lift = PLACARDS_NEW ? placardLift(s.x, s.z, s.el) : 0;
-      s.el.style.transform = 'translate(-50%,-100%) translate(' + ((_ccv.x * 0.5 + 0.5) * window.innerWidth).toFixed(1) + 'px,' + ((-_ccv.y * 0.5 + 0.5) * window.innerHeight - lift).toFixed(1) + 'px)';
+      lblAt(s.el, (_ccv.x * 0.5 + 0.5) * window.innerWidth, (-_ccv.y * 0.5 + 0.5) * window.innerHeight - lift);   // Round 277 (lblAt)
     }
   }
   function concertStatus() {
@@ -43435,6 +44231,10 @@ float pinOccGate() {
     pinSceneDepth(septaBadge);
     groupCity.add(septaSolid);
     groupCity.add(septaBadge);
+    // Round 277: the fleet's head and tail lamps (busLampPut), the lamp points in their small-lens mode, where the vehicles
+    // wear their liveries. Hidden here so no flush draws it: busLampsEnd shows it, empty, in the frames behind the veil,
+    // and its program links in the first of them, where it links today
+    if (BUS_LAMPS_ON && septaArt) { BUS_LAMPS = vLampPoints(BUS_LAMP_CAP * 4, true); BUS_LAMPS.pts.visible = false; }
     septaReady = true;
     syncTransitBtn();
     setInterval(() => septaPoll(false), SEPTA_POLL);
@@ -43864,6 +44664,106 @@ float pinOccGate() {
   // every device, with the i key beside it (Escape and the close button close it, see the keydown handler)
   const guideCredits = document.getElementById('guideCredits');
   if (guideCredits) guideCredits.addEventListener('click', (e) => { e.preventDefault(); const gc = document.getElementById('btnGuideClose'); if (gc) gc.click(); openAbout(); });
+  // ---- the on-screen credit (Round 277, the Dec 2 plan's F2, which Mike approved with the plan). OpenStreetMap's
+  // attribution guideline wants the credit on the map itself, readable without a tap; it may fold away after about five
+  // seconds or at the first interaction. Since Round 87 the credit had lived only in the About panel, which the plan's
+  // licence check found short of that, and of Amtraker's ODC-By "not hidden". So #creditchip (never the old #osmcredit,
+  // which stays gone), a small chip in the bottom left corner clear of the thumb pads (style.css), shows from Enter: "Map
+  // data (c) OpenStreetMap" with the name linked the way the About panel links it (a new tab on the web, the device's
+  // browser from the app), "Trains: Amtraker" only while the Trains layer is on (creditSync, which syncAmtrakBtn calls at
+  // every change), and a Credits word that opens the About panel.
+  // It folds CREDIT_MS after the veil's fade (CREDIT_VEIL_MS, so the five seconds are five in clear view) or at the first
+  // touch or click, scroll or key (the hint's own three invitations: drag, scroll, press), then fades and leaves the tab
+  // order (inert at once, hidden when the fade ends). What does not fold it: Tab and the bare modifier keys (they are how a
+  // keyboard reaches its links); a tap or a key on the chip itself (its links fold it once they have acted); a key held down
+  // since before (a repeat); anything in the CREDIT_VEIL_MS while the view is still opening (the second tap of a double tap
+  // on Enter, or on the guide's last button, lands on the city: it must not fold a credit nobody has seen); and the clock
+  // while the pointer rests on one of its links or the focus is in it.
+  // While the first-run guide is up the chip waits behind it: the guide's own taps are not the city's, and closeGuide starts
+  // the five seconds again (creditResume), or a first visit would never see the credit over a clear map. The listeners are
+  // on the window in the capture phase and come off at the fold, so nothing is left running, and nothing here is per frame.
+  // Save a Picture never carries the chip: it is DOM, and the canvas alone is saved. ?credit=0 never shows it (read once,
+  // here), and Copy Link never carries that flag (shareQuery). ?dev=1: __dbg.credit() is its state, __dbg.credit('show', ms)
+  // shows it again (for ms, and then an input folds it at once: a capture's way), 'fold' folds it; the probe is hung on
+  // __dbg at Enter, the first time this block runs with __dbg there. The hatch changes nothing else: the flag is on the
+  // street lettering memo's allow-list (LMEMO_ON, near the top), so a load with it reads and writes the kept fit like any other.
+  const CREDIT_ON = !/[?&]credit=0\b/.test(location.search);
+  const CREDIT_MS = 5000, CREDIT_VEIL_MS = 700, CREDIT_FADE_MS = 400;   // the fold's clock; the veil's fade (style.css: #veil's 0.7s), which is also how long an opening view takes no fold; the chip's own fade (0.4s)
+  const CREDIT_EVENTS = ['pointerdown', 'wheel', 'keydown'], CREDIT_OPT = { capture: true, passive: true };
+  const CREDIT = { state: 'off', why: '', t: 0, hideT: 0, until: 0, from: 0, shows: 0 };   // state: off, shown or folded; why: what folded it (time, touch, scroll, key, link, probe); from: when an input may first fold it
+  const creditEl = document.getElementById('creditchip');
+  function creditSync() {   // the trains' credit stands only while their layer draws them
+    const el = document.getElementById('creditTrains');
+    if (el) el.hidden = !(AMTRAK.on && septaCanFetch);
+  }
+  function creditArm(ms) {   // the fold's clock, from now
+    clearTimeout(CREDIT.t);
+    CREDIT.until = performance.now() + ms;
+    CREDIT.t = setTimeout(creditTime, ms);
+  }
+  function creditTime() {
+    if (CREDIT.state !== 'shown' || GUIDE.open) return;   // behind the guide it waits: closeGuide arms the clock again
+    if (creditEl.matches(':hover') || creditEl.contains(document.activeElement)) { creditArm(1000); return; }   // a pointer on one of its links, or the keyboard's focus in it: asked again in a second
+    creditFold('time');
+  }
+  function creditInput(e) {
+    if (CREDIT.state !== 'shown' || GUIDE.open || performance.now() < CREDIT.from) return;   // not behind the guide, not while the view is still opening
+    if (e.target && e.target.nodeType === 1 && creditEl.contains(e.target)) return;   // its own links keep their tap and their Enter key
+    if (e.type === 'keydown' && (e.repeat || ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key))) return;
+    creditFold(e.type === 'keydown' ? 'key' : e.type === 'wheel' ? 'scroll' : 'touch');
+  }
+  function creditShow(ms) {
+    if (!creditEl || !CREDIT_ON) return false;
+    clearTimeout(CREDIT.hideT);
+    creditSync();
+    creditEl.classList.toggle('touch', isTouch);   // beside the Move pad wherever the page shows the pads
+    creditEl.hidden = false;
+    try { creditEl.inert = false; } catch (e) { }
+    creditEl.removeAttribute('aria-hidden');
+    void creditEl.offsetWidth;   // the style is flushed with the chip clear, so the fade in runs
+    creditEl.classList.add('on');
+    if (CREDIT.state !== 'shown') for (const k of CREDIT_EVENTS) window.addEventListener(k, creditInput, CREDIT_OPT);
+    CREDIT.state = 'shown'; CREDIT.why = ''; CREDIT.shows++;
+    CREDIT.from = performance.now() + (ms > 0 ? 0 : CREDIT_VEIL_MS);   // a probe's own time (a capture) folds at once
+    creditArm(ms > 0 ? ms : CREDIT_MS + CREDIT_VEIL_MS);
+    return true;
+  }
+  function creditFold(why) {
+    if (!creditEl || CREDIT.state !== 'shown') return;
+    CREDIT.state = 'folded'; CREDIT.why = why || '';
+    clearTimeout(CREDIT.t);
+    for (const k of CREDIT_EVENTS) window.removeEventListener(k, creditInput, CREDIT_OPT);
+    creditEl.classList.remove('on');   // the fade, and its links take no more taps (style.css)
+    try { creditEl.inert = true; } catch (e) { }   // out of the tab order at once
+    creditEl.setAttribute('aria-hidden', 'true');
+    if (document.activeElement && creditEl.contains(document.activeElement)) document.activeElement.blur();
+    CREDIT.hideT = setTimeout(() => { if (CREDIT.state === 'folded') creditEl.hidden = true; }, CREDIT_FADE_MS + 50);   // gone when the fade has ended (and where inert is not known)
+  }
+  function creditResume() { if (CREDIT.state === 'shown') { CREDIT.from = performance.now() + CREDIT_VEIL_MS; creditArm(CREDIT_MS); } }   // the guide has closed over a chip still waiting: its five seconds start now
+  function creditProbe(op, ms) {
+    if (op === 'show') creditShow(+ms || 0); else if (op === 'fold') creditFold('probe');
+    const r = creditEl ? creditEl.getBoundingClientRect() : null, tr = document.getElementById('creditTrains');
+    return { on: CREDIT_ON, state: CREDIT.state, why: CREDIT.why, shows: CREDIT.shows, left: CREDIT.state === 'shown' ? Math.max(0, Math.round(CREDIT.until - performance.now())) : 0,
+      trains: !!(tr && !tr.hidden), touch: !!(creditEl && creditEl.classList.contains('touch')), hidden: creditEl ? creditEl.hidden : null, inert: creditEl ? !!creditEl.inert : null,
+      opacity: creditEl ? +getComputedStyle(creditEl).opacity : null, text: creditEl ? [...creditEl.children].filter((c) => !c.hidden).map((c) => c.textContent).join(', ') : '',
+      box: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null };
+  }
+  // Enter shows it, from a listener of its own (the Enter handler itself is not edited). This one is registered first and
+  // so runs first, with the veil still up: it looks again a task later, when the handler has hidden the veil. The
+  // recovery gate's tap on the same button (bootGate) leaves the veil up, and shows nothing
+  function creditEnter() {
+    setTimeout(() => {
+      if (window.__dbg && !window.__dbg.credit) window.__dbg.credit = creditProbe;   // ?dev=1
+      if (veil.classList.contains('hidden') && CREDIT.state === 'off') creditShow();
+    }, 0);
+  }
+  btnEnter.addEventListener('click', creditEnter);
+  if (creditEl) creditEl.addEventListener('click', (e) => {
+    const a = e.target && e.target.closest ? e.target.closest('a') : null;
+    if (!a) return;
+    if (a.id === 'creditMore') { e.preventDefault(); openAbout(); }   // the Credits word: the About panel names every source
+    setTimeout(() => creditFold('link'), 0);   // a task later, so the OpenStreetMap link's own opening is never cut short
+  });
 
 
   // ---------------------------------------------------------------- live flights
@@ -46294,6 +47194,86 @@ float pinOccGate() {
         L.n = 0;
       } };
     return L;
+  }
+  // ---- the SEPTA buses' and trolleys' lamps (Round 277, the first batch of the plan Mike approved on Dec 2 after asking,
+  // on Nov 30, for the app to look sharper and more realistic on a phone; the Nov 10 research's STREET-6 named them and
+  // Round 252 left them unbuilt: at night a live bus was the one dark vehicle in a lit street, every car round it
+  // carrying four lamp points). Two head lamps and two tail lamps a drawn vehicle, on its front and rear faces where its
+  // livery paints them (BUS_LAMP_AT, measured on the transit atlas: the share of the body's height over its base and of its
+  // width off its middle; the trolley's rear wears its front view), BUS_LAMP_OUT proud of the face so the face never cuts
+  // them, each seen only from the side it faces (putFacing), in the cars' lamp colours and sizes, lit by the lamps' photocell
+  // (lampUniform), so they come on with the streetlamps and no lamp is written by day. The set is vLampPoints' own material
+  // in its small-lens mode (uSmall is a uniform): under the point size's floor a lamp keeps only its own light, so a bus is
+  // no bright dot from the air. One more draw of the program the signals', the ships' and the aircraft's lamps share, never
+  // a new one. It is its own set, not the cars' CARLAMP, which is the traffic's and absent at tier 2: the buses carry their
+  // lamps on every tier, inside the half mile they are drawn in. Made in 'Rolling out the SEPTA fleet', hidden through the
+  // build's flushes and then drawn empty in every frame until the Enter button lights (busLampsEnd), so its program links
+  // in the first frame, where the ships' set already links it, and the mirror's twin at the second (mirzWarm): the first
+  // bus after dark compiles nothing. Only where the vehicles wear their liveries (?real=0 and ?vart=0 keep their boxes'
+  // glass glow alone, whose faces lie elsewhere). ?buslamps=0 turns them off; __dbg.busLamps() counts them and measures
+  // each against its own vehicle's matrix, which is what no floating orb means
+  const BUS_LAMPS_ON = !/[?&]buslamps=0\b/.test(location.search);
+  const BUS_LAMP_CAP = 256, BUS_LAMP_OUT = 0.05;   // the vehicles lit at once, four points each (the half mile round Broad and Walnut held 10 to 25 on a weekday noon: ten times that), and the metres a lamp stands proud of its face
+  const BUS_LAMP_AT = { bus: { hy: 0.27, hz: 0.38, ty: 0.54, tz: 0.435 }, trolley: { hy: 0.315, hz: 0.3, ty: 0.315, tz: 0.3 } };
+  const BUS_LAMP_SI = new Int16Array(BUS_LAMP_CAP), _blQ = new Float64Array(20);   // each lit vehicle's instance, for the probe
+  let BUS_LAMPS = null, busLampN = 0;   // the set (null: none), and the lamps the last frame lit
+  // the four lamps of a vehicle of kind (SEPTA_KIND) whose body stands with its base's middle at (x, y, z), heading yaw:
+  // five numbers a lamp into out (its place, and the way it faces on the ground), the two heads and then the two tails,
+  // each pair right then left. The body is the unit box updateTransit scales to the kind and turns about y, so a lamp
+  // BUS_LAMP_OUT off an end is on that end at every yaw
+  function busLampSpots(kind, x, y, z, yaw, out) {
+    const S = SEPTA_KIND[kind], A = BUS_LAMP_AT[kind], c = Math.cos(yaw), s = Math.sin(yaw);
+    for (let k = 0; k < 4; k++) {
+      const tail = k > 1, lx = (tail ? -1 : 1) * (S.l * 0.5 + BUS_LAMP_OUT), lz = (k & 1 ? -1 : 1) * S.w * (tail ? A.tz : A.hz), o = k * 5;
+      out[o] = x + c * lx + s * lz; out[o + 1] = y + S.h * (tail ? A.ty : A.hy); out[o + 2] = z - s * lx + c * lz;
+      out[o + 3] = tail ? -c : c; out[o + 4] = tail ? s : -s;
+    }
+    return out;
+  }
+  // a drawn vehicle's four lamps at the photocell's k, or none where the set is full (never a vehicle with half its lamps):
+  // the cars' head lamp, (1, 0.9, 0.74) at 6 on 0.75 m, and their tail lamp, (1, 0.035, 0.012) at 3.4 by its 0.8 on 0.6 m
+  function busLampPut(kind, x, y, z, yaw, k, si) {
+    const L = BUS_LAMPS;
+    if (L.n + 4 > L.cap) return;
+    const q = busLampSpots(kind, x, y, z, yaw, _blQ);
+    BUS_LAMP_SI[L.n >> 2] = si;
+    for (let o = 0; o < 20; o += 5) {
+      if (o < 10) L.putFacing(q[o], q[o + 1], q[o + 2], 6 * k, 5.4 * k, 4.44 * k, 0.75, q[o + 3], q[o + 4]);
+      else L.putFacing(q[o], q[o + 1], q[o + 2], 2.72 * k, 0.0952 * k, 0.0326 * k, 0.6, q[o + 3], q[o + 4]);
+    }
+  }
+  // the frame's lamps to the GPU (none: no draw), from updateTransit whether the layer is on or off. Until the Enter button
+  // lights the set is drawn even when it is empty: no vertex, but r149 sets a drawn object's program before it counts its
+  // vertices, so the program is linked behind the veil and not by the first bus of the night
+  function busLampsEnd() {
+    const L = BUS_LAMPS;
+    if (!L) return;
+    busLampN = L.n;
+    L.end();
+    if (!ENTER.lit) L.pts.visible = true;
+  }
+  // __dbg.busLamps(): count, the lamps the last frame lit, and cap; the vehicles they stand on, the photocell, and for the
+  // lit vehicles together off, the farthest a lamp sits from its place on its own vehicle's face as the instance's matrix
+  // draws it (metres: BUS_LAMP_OUT off the end and BUS_LAMP_AT on it), aim, the least cosine between a lamp's facing and
+  // its face's outward normal (1), and each kind's count. programs is renderer.info's count, for the before and after
+  function busLampsProbe() {
+    const L = BUS_LAMPS, base = { on: BUS_LAMPS_ON, made: !!L, count: L ? busLampN : 0, cap: L ? L.cap : 0, lit: +lampUniform.value.toFixed(3), programs: renderer.info.programs ? renderer.info.programs.length : -1 };
+    if (!L) return base;
+    const P = L.pts.geometry.attributes.position.array, D = L.pts.geometry.attributes.aDir.array, M = new THREE.Matrix4(), Mi = new THREE.Matrix4(), p = new V3(), kinds = {};
+    let off = 0, aim = 1;
+    for (let b = 0; b < busLampN >> 2; b++) {
+      const si = BUS_LAMP_SI[b], v = septaPickS[si], S = SEPTA_KIND[v.kind], A = BUS_LAMP_AT[v.kind];
+      kinds[v.kind] = (kinds[v.kind] || 0) + 1;
+      M.fromArray(septaSolid.instanceMatrix.array, si * 16); Mi.copy(M).invert();
+      for (let k = 0; k < 4; k++) {
+        const i = b * 4 + k, tail = k > 1, sd = k & 1 ? -1 : 1, e = M.elements;
+        p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(Mi);   // in the unit box: x along, y up from the base, z across
+        off = Math.max(off, Math.hypot((p.x - (tail ? -1 : 1) * (0.5 + BUS_LAMP_OUT / S.l)) * S.l, (p.y - (tail ? A.ty : A.hy)) * S.h, (p.z - sd * (tail ? A.tz : A.hz)) * S.w));
+        aim = Math.min(aim, (tail ? -1 : 1) * (D[i * 2] * e[0] + D[i * 2 + 1] * e[2]) / (Math.hypot(e[0], e[2]) || 1));
+      }
+    }
+    return Object.assign(base, { vehicles: busLampN >> 2, drawn: septaSolid.count, visible: L.pts.visible, small: L.pts.material.uniforms.uSmall.value, off: +off.toFixed(4), aim: +aim.toFixed(5), kinds,
+      first: busLampN ? Array.from(P.slice(0, 12)).map((n) => +n.toFixed(2)) : [] });
   }
   // ---- the airliner (the realism pass; the finding: "box airliners, one rendering as a pure black cut-out, and no lights"):
   // a lathed fuselage with an ogive nose and a tail cone swept up, swept and tapered wings with dihedral, the tailplane and
@@ -49561,10 +50541,11 @@ float pinOccGate() {
   // metres each way it runs, its fix at the lane's centre (scattered up to jit metres), placed by Round 207's rule (old)
   // and this round's (new) and measured against every kerb slot there whatever the hour's fill, South Broad's median
   // row included; busAt(x, z, heading, route, id) a test bus standing at (x, z) on a compass heading until it is moved
+  // (Round 277: of its route's own kind, as the feed deals it, so 'G1' parks a test trolley for the lamps' check)
   function busLaneProbes() {
     const D = window.__dbg;
     D.busAt = (x, z, hdg = 0, route = '57', id = 'TEST') => {
-      septaUpsert('v' + id, 'bus', route, SEPTA_GEO.lat0 - z / SEPTA_GEO.mz, x / SEPTA_GEO.mx + SEPTA_GEO.lon0, hdg, { dest: 'Test', late: 0, next: '' });
+      septaUpsert('v' + id, septaKindOf(route) || 'bus', route, SEPTA_GEO.lat0 - z / SEPTA_GEO.mz, x / SEPTA_GEO.mx + SEPTA_GEO.lon0, hdg, { dest: 'Test', late: 0, next: '' });
       const v = septaVeh.get('v' + id); v.lastSeen = Infinity; v.snT = undefined;
       return v.id;
     };
@@ -49765,7 +50746,8 @@ float pinOccGate() {
     if(!trafficReady)return;
     updateFurniture(now);
     // the parked cars are cars: the Traffic layer takes them with it, and they are laid afresh when it comes back
-    if(!TRAFFIC.on){for(const f of trafficFleet){f.body.count=f.lights.count=0;if(REAL)f.body.visible=false;if(f.far){f.far.body.count=0;f.far.body.visible=false;}}TRAFFIC.n=0;if(CARLAMP.pts){CARLAMP.pts.geometry.setDrawRange(0,0);CARLAMP.pts.visible=false;}for(const p of PARKED.meshes){p.m.count=0;p.m.visible=false;}PARKED.key='';return;}
+    // (Round 277: TRAFFIC.hold is a cost trial's B window, ABTRIAL's traffic switch: the same branch, the layer still on)
+    if(!TRAFFIC.on||TRAFFIC.hold){for(const f of trafficFleet){f.body.count=f.lights.count=0;if(REAL)f.body.visible=false;if(f.far){f.far.body.count=0;f.far.body.visible=false;}}TRAFFIC.n=0;if(CARLAMP.pts){CARLAMP.pts.geometry.setDrawRange(0,0);CARLAMP.pts.visible=false;}for(const p of PARKED.meshes){p.m.count=0;p.m.visible=false;}PARKED.key='';return;}
     updateParked(now);
     carRefreshView();
     const dkey=clock.y+'-'+clock.m+'-'+clock.d,dmin=Math.abs(clock.minutes-trafficLastMin);
@@ -50172,7 +51154,17 @@ float pinOccGate() {
   // 7.5 m head is still ten texels across and the gap between two of them twenty), and it is redrawn at most every
   // LAMP_NEAR_EVERY ms while the eye turns (the centre sits up to 112 m ahead, so a turn alone moves it). Every tier since
   // Round 218: the lite tiers had drawn no near map, so their pools were the far map's 7.8 m wash under every pole
-  const LAMPNEAR = { on: REAL, size: isTouch ? 256 : 1024, span: isTouch ? 400 : 640, rt: null, cam: null, cx: 1e9, cz: 1e9, renders: 0, half: false, store: 1, at: 0 };
+  // Round 277 (the phone plan's Batch 1, item 11) tried a phone's at 512 px, 0.78 m a texel, and it stays at 256. The plan
+  // had read a phone's sidewalk as one smear for want of texels, but a lantern's pool (6 m across at half its light) is
+  // four texels at 256 px, a door lamp's (4 m) two and a half, and the map is read through a linear filter, so the pools
+  // were pools already. One build drawn both ways on the headless phone path (16 m over Spruce Street, at a rowhouse, at
+  // the kerb, straight down from 70 m and over South Philly, 21:30): at 512 px a pool's core comes up a few levels of 255
+  // and a one-level lattice leaves the lit ground, the 99.9th percentile of the change 1 to 5 levels, and 0.01 to 0.06% of
+  // the pixels move by over 8, which is two runs' noise (0.01 to 0.08%). That is nothing an eye finds, for 2.0 MB more on
+  // every phone, the ones that have run out of memory among them: it did not earn them (the round's review), so it is not
+  // on. ?lampnear=512 draws it, to look again on a device: nothing reads the map by its texel (the surfaces read it by its
+  // box, uLampNearBox, the splats by uPxPerM, the door lamps by its span), so the size is this line's alone
+  const LAMPNEAR = { on: REAL, size: isTouch ? (/[?&]lampnear=512\b/.test(location.search) ? 512 : 256) : 1024, span: isTouch ? 400 : 640, rt: null, cam: null, cx: 1e9, cz: 1e9, renders: 0, half: false, store: 1, at: 0 };
   const LAMP_NEAR_EVERY = isTouch ? 250 : 0;
   const GLOW_FALL = (() => { const m = /[?&]glowfall=([0-9.]+)/.exec(location.search); return m ? +m[1] : 1.2; })();   // Round 253: a phone's far lamp glow, the fade's power (0 the old law)
   // Stage 2 (Round 252, the plan's STREET-6, behind ?doorlamps=1): the night street's small lights, as pools in the near map
@@ -50904,7 +51896,7 @@ float pinOccGate() {
         CMS.wait += performance.now() - tWait;
         if (!im || !mk) { TSKIN.error = 'tile ' + kind + ' did not load'; continue; }   // its towers keep the procedural facade
         const map = tex(im, !!T.imgHalf); map.encoding = THREE.sRGBEncoding; map.anisotropy = aniso;
-        const mask = tex(mk, true);
+        const mask = anisoSet(tex(mk, true), 'tile ' + kind + ' mask', aniso, 1);   // Round 277: the mask at its picture's level (1 before)
         const pos = [], nor = [], uv = [], col = [], seed = [], idx = [];
         for (const c of list) {
           const P = c.poly, n = P.length, sg = signedArea(P) > 0 ? 1 : -1;
@@ -51189,7 +52181,7 @@ float pinOccGate() {
       const [im, mk] = await got.get(b);
       if (!im || !mk) { TSKIN.error = 'base ' + b + ' did not load'; continue; }
       const map = tex(im, !!T.imgHalf); map.encoding = THREE.sRGBEncoding; map.anisotropy = aniso; map.wrapT = THREE.ClampToEdgeWrapping;
-      const mask = tex(mk, !isTouch); mask.wrapT = THREE.ClampToEdgeWrapping;   // a phone halves the mask too
+      const mask = anisoSet(tex(mk, !isTouch), 'street floor ' + b + ' mask', aniso, 1); mask.wrapT = THREE.ClampToEdgeWrapping;   // a phone halves the mask too; Round 277: the mask at its picture's level (1 before)
       const pos = [], nor = [], uv = [], idx = [];
       for (const c of list) {
         const P = c.poly, n = P.length, sg = signedArea(P) > 0 ? 1 : -1, H = c.y0 - c.g0, vb = -0.3 / H, W = skinWalls(P);
@@ -51302,7 +52294,8 @@ float pinOccGate() {
       const mkTex = (src, srgb) => {
         const t = picTex(src);   // Round 259: an ASTC twin brings its own mips
         t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = !t.isCompressedTexture;
-        if (srgb) { t.encoding = THREE.sRGBEncoding; t.anisotropy = aniso; }
+        if (srgb) t.encoding = THREE.sRGBEncoding;
+        anisoSet(t, srgb ? 'town map' : 'town mask', aniso, srgb ? aniso : 1);   // Round 277: the mask at its picture's level too (the picture's alone before, the mask at 1)
         t.needsUpdate = true;
         if (isTouch) freeTexOnUpload(t);
         return t;
@@ -54265,11 +55258,11 @@ float pinOccGate() {
     // Round 184: files, and a phone's half (512) from the bake
     Promise.all([artPic(artSrc(GROUND_ART.lawn, GROUND_ART.lawnHalf)), artPic(artSrc(GROUND_ART.meadow, GROUND_ART.meadowHalf))]).then(([a, b]) => {
       if (!a || !b) return;
-      const tex = (im) => {
+      const tex = (im, name) => {
         let pic = im;
         if (isTouch && !im.isTexture && im.width > 512) { const cv = document.createElement('canvas'); cv.width = cv.height = 512; cv.getContext('2d').drawImage(im, 0, 0, 512, 512); pic = cv; }
         const t = picTex(pic); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding;   // Round 260: or its twin (512 already)
-        t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.generateMipmaps = !t.isCompressedTexture; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true;
+        anisoSet(t, 'ground ' + name, 16, 8); t.generateMipmaps = !t.isCompressedTexture; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true;   // Round 277: 16 on the ground plane (8 before)
         return t;
       };
       const tone = (im, out) => {
@@ -54279,7 +55272,7 @@ float pinOccGate() {
       };
       const LA = tone(a, texU.uGrassTone.value); tone(b, texU.uGrassTone2.value);
       { const M = linMean(a), T = texU.uGrassTone.value; vegU.lawnLin = [M[0] * T.x, M[1] * T.y, M[2] * T.z]; grassTintAt = 0; }   // the tufts take the lawn's colour (the realism pass)
-      texU.uGrass.value = tex(a); texU.uGrass2.value = tex(b);
+      texU.uGrass.value = tex(a, 'lawn'); texU.uGrass2.value = tex(b, 'meadow');
       texU.uGrassK.value = 1 / Math.max(1e-4, LA);   // the macro copy reads the raw lawn
       texU.uGrassArt.value = 1;
     });
@@ -54288,7 +55281,7 @@ float pinOccGate() {
       artPic(artSrc(GROUND_ART.roofs, GROUND_ART.roofsHalf)).then((im) => {
         if (!im) return;
         const t = picTex(im); t.encoding = THREE.sRGBEncoding; t.minFilter = THREE.LinearMipmapLinearFilter;   // Round 259: or its ASTC twin
-        t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; freeTexOnUpload(t);
+        anisoSet(t, 'ground flat roofs', 16, 8); t.needsUpdate = true; freeTexOnUpload(t);   // Round 277: 16, as the ground plane (8 before)
         roofArtU.uRoofArt.value = t; if (Array.isArray(GROUND_ART.roofPad)) roofArtU.uRoofPad.value.set(GROUND_ART.roofPad[0], GROUND_ART.roofPad[1]);
         // the realism round two: __dbg.PERF.roofs() (uRoofDbg 2 paints the variants, 1 the kinds)
         const imW = (im.isTexture ? im.image : im).width; PERF.roofs = (dbg) => { if (dbg != null) roofArtU.uRoofDbg.value = +dbg; return { on: ROOFS16, art: roofArtU.uRoofOn.value, size: imW, pad: roofArtU.uRoofPad.value.toArray(), means: roofArtU.uRoofMean.value.map((m) => m.toArray().map((v) => +v.toFixed(5))), dbg: roofArtU.uRoofDbg.value }; };
@@ -54302,7 +55295,7 @@ float pinOccGate() {
         if (!im) return;
         const M = linMean(im), LM = 0.30 * M[0] + 0.59 * M[1] + 0.11 * M[2];
         const t = picTex(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.minFilter = THREE.LinearMipmapLinearFilter;
-        t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; freeTexOnUpload(t);
+        anisoSet(t, 'ground yard', 16, 8); t.needsUpdate = true; freeTexOnUpload(t);   // Round 277: 16 on the ground plane (8 before)
         // the realism pass: a concrete yard reads lighter than the grass beside it, not toned down to it
         texU.uYard.value = t; texU.uYardTone.value = Math.min(2.5, (VEG_ART ? 1.4 : 1) * LP / Math.max(1e-4, LM)); texU.uYardOn.value = 1;
       });
@@ -54313,12 +55306,12 @@ float pinOccGate() {
       if (ims.some((im) => !im)) return;
       const lumOf = (M) => 0.2126 * M[0] + 0.7152 * M[1] + 0.0722 * M[2];
       const M = ims.map(linMean);
-      const tex = (im) => {
+      const tex = (im, name) => {
         const t = picTex(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding;
-        t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true;
+        anisoSet(t, 'ground ' + name, 16, 8); t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true;   // Round 277: 16 on the ground plane (8 before)
         return freeTexOnUpload(t);
       };
-      texU.uAsph.value = tex(ims[0]); texU.uConc.value = tex(ims[1]); texU.uBrick.value = tex(ims[2]);
+      texU.uAsph.value = tex(ims[0], 'asphalt'); texU.uConc.value = tex(ims[1], 'concrete'); texU.uBrick.value = tex(ims[2], 'bricks');
       texU.uStM.value.set(lumOf(M[0]), lumOf(M[1]), lumOf(M[2]));
       texU.uStBrick.value.set(M[2][0], M[2][1], M[2][2]);
       const m = GROUND_ART.m || {};   // a tile's size in metres (the bake: the patterned ones cropped to whole repeats)
@@ -54416,7 +55409,7 @@ float pinOccGate() {
     let lum = 0;
     for (let i = 0; i < W * W; i += 7) lum += 0.30 * lin(px[i * 4]) + 0.59 * lin(px[i * 4 + 1]) + 0.11 * lin(px[i * 4 + 2]);
     texU.uGrassK.value = 1 / Math.max(1e-4, lum / Math.ceil(W * W / 7));
-    return texOf(c, true);
+    return anisoSet(texOf(c, true), 'ground painted lawn', 16, 8);   // Round 277: 16 on the ground plane (texOf's 8 before; the leaf sprite, a card's, keeps its 8)
   }
   // a grass tuft: a fan of tapered blades from one root, dark at the foot, lit at the tips
   function paintTuftTex(W) {
@@ -54534,8 +55527,9 @@ float pinOccGate() {
   // the near map (the realism round, night#0): the same splats drawn with the pool's own shape into LAMPNEAR.span metres
   // round the point where the eye meets the ground (0.12 to 0.28 of a span ahead), re-centred in sixteenths of the span;
   // half float wherever it can be drawn into (straight sums, no clamp), else 8 bits (a store of 0.12 and a dither, so a dark
-  // stretch does not band); mipmapped and anisotropic, so a pool seen edge on from far down the street stays a pool and
-  // never crawls. It fades out from 160 to 420 m up, where the far map alone carries the city, and the surfaces blend to
+  // stretch does not band); mipmapped, so a pool seen edge on from far down the street never crawls (it was meant to be
+  // anisotropic too, but the half-float target has never been handed its level: Round 277's note in lampNearUpdate, and
+  // ?aniso=pools). It fades out from 160 to 420 m up, where the far map alone carries the city, and the surfaces blend to
   // the far map on a circle that glides with the eye
   function lampDynUpdate() {
     const D = LAMPDYN, N = LAMPNEAR;
@@ -54620,6 +55614,13 @@ float pinOccGate() {
         generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
       N.half = caps.isWebGL2 && (ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float'));
       N.rt = mk(N.half);
+      // Round 277: under ?aniso=pools the pools take their anisotropy BEFORE the check below binds the target. three makes a
+      // target's framebuffers the first time it is bound and sets its texture's parameters only then (the river mirror's
+      // note, Round 192): set after the check, as it always was, the half-float map never took its filter, a phone's or a
+      // computer's (read on both before this round: three had handed it none; only the 8-bit fallback's map ever had one).
+      // It is left so unless asked for (the review, and THE LAMP POOLS at anisoSet: from none to 8 is a dearer step than
+      // the 4 to 8 the plan priced, and it changes nothing an eye finds)
+      if (ANISO_POOLS) anisoSet(N.rt.texture, 'lamp pools', 8, isTouch ? 4 : 8);
       if (N.half) {
         const r0 = renderer.getRenderTarget(), gl = renderer.getContext();
         renderer.setRenderTarget(N.rt);
@@ -54628,7 +55629,11 @@ float pinOccGate() {
         if (!done) { N.rt.dispose(); N.half = false; N.rt = mk(false); }
       }
       N.store = N.half ? 1 : 0.12;
-      N.rt.texture.anisotropy = Math.min(isTouch ? 4 : 8, renderer.capabilities.getMaxAnisotropy());   // a pool seen down the street stays a pool
+      // a pool seen down the street stays a pool. Here for the 8-bit map the fallback just made, which takes the level at
+      // its first bind (Round 277: a phone's 8 too, 4 before), and the place it always was: too late for a half-float
+      // target the check has bound, so the last argument says what the GPU holds of that one in the round's state as in
+      // Round 276's: none (1), whatever the texture asks for
+      anisoSet(N.rt.texture, 'lamp pools', 8, isTouch ? 4 : 8, N.half ? 1 : 0);
       N.cam = new THREE.OrthographicCamera(-S / 2, S / 2, S / 2, -S / 2, 1, 4000);
       N.cam.up.set(0, 0, -1);
       U.uLampNear.value = N.rt.texture;
@@ -54678,26 +55683,26 @@ float pinOccGate() {
   }
   // ---- the realism pass: the ground's own textures and maps (see vegU). A texture comes up once and its source goes on a
   // phone (freeTexOnUpload); the woods' canopy is the model date's season's, swapped as the date crosses a change
-  function vegTex(im, srgb, mips) {
+  function vegTex(im, srgb, mips, name) {
     const t = picTex(im);   // Round 260: or its ASTC twin, which brings its own mips
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (srgb) t.encoding = THREE.sRGBEncoding;
     t.generateMipmaps = mips !== false && !t.isCompressedTexture; t.minFilter = mips !== false ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true;
+    anisoSet(t, 'ground ' + name, 16, 8); t.needsUpdate = true;   // Round 277: 16 on the ground plane (8 before)
     return freeTexOnUpload(t);
   }
   const vegMean = (m) => new THREE.Vector3(m[0], m[1], m[2]);
   function loadVegArt() {
     if (VEG_ART && VEG_ART.parkmacro && !TIER2) artPic(artSrc(VEG_ART.parkmacro.img, VEG_ART.parkmacro.imgHalf)).then((im) => {
       if (!im) return;
-      vegU.uMacro.value = vegTex(im, true); vegU.uMacroMean.value = vegMean(VEG_ART.parkmacro.mean); vegU.uMacroOn.value = 1;
+      vegU.uMacro.value = vegTex(im, true, true, 'park macro'); vegU.uMacroMean.value = vegMean(VEG_ART.parkmacro.mean); vegU.uMacroOn.value = 1;
     });
     if (VEG_ART && VEG_ART.alley && !TIER2) artPic(artSrc(VEG_ART.alley.img, VEG_ART.alley.imgHalf)).then((im) => {
       if (!im) return;
       // toned as the yards are: to the painted lawn's brightness, then lighter by as much (concrete is paler than grass)
       const M = VEG_ART.alley.mean;
       vegU.uAlleyTone.value = Math.min(2.5, 1.4 * (vegU.LP || 0.03) / Math.max(1e-4, 0.30 * M[0] + 0.59 * M[1] + 0.11 * M[2]));
-      const t = vegTex(im, true);
+      const t = vegTex(im, true, true, 'alley');
       if (SNOW2.live) SNOW2.alley = t; else vegU.uAlley.value = t;   // the realism round two: while snow lies the slot is the snow's (snow2Step)
       vegU.uAlleyOn.value = 1;
     });
@@ -54723,7 +55728,7 @@ float pinOccGate() {
     });
     if (VEG_ART && VEG_ART.riprap && !isTouch) artImage(artSrc(VEG_ART.riprap.img, VEG_ART.riprap.imgHalf)).then((im) => {   // a computer's: a phone's bank is the silt and the stain
       if (!im) return;
-      vegU.uRiprap.value = vegTex(im, true); vegU.uRiprapOn.value = 1;
+      vegU.uRiprap.value = vegTex(im, true, true, 'riprap'); vegU.uRiprapOn.value = 1;
     });
   }
   // ---- snow that lies (the realism round two, D8). The ground's snow picture (bake_ground_art.py's 'snow', 6.5 m a tile, made in
@@ -54752,7 +55757,7 @@ float pinOccGate() {
     }
     const want = S.live ? F.snowGround > 0.15 : F.snowGround > 0.3;
     if (want && !S.live && S.im) {
-      if (!S.tex) S.tex = vegTex(S.im, true);
+      if (!S.tex) S.tex = vegTex(S.im, true, true, 'lying snow');
       const M = VEG_ART.snow.mean;
       snow2U.uAlleySnowM.value.set(M[0], M[1], M[2]);
       S.alley = vegU.uAlley.value; vegU.uAlley.value = S.tex; snow2U.uAlleySnow.value = 1;
@@ -54777,7 +55782,7 @@ float pinOccGate() {
       if (!im) { if (vegU.season === want) vegU.season = ''; return; }   // not to be had now: the next pass asks again
       if (vegU.season !== want) return;
       const old = vegU.uCanopy.value;
-      vegU.uCanopy.value = vegTex(im, true);
+      vegU.uCanopy.value = vegTex(im, true, true, 'canopy ' + want);
       // a forest from the air is darker than a lawn: the canopy at about three quarters of the lawn's brightness in the
       // scene's own stored-dark albedo (its photograph's own albedo stood a third over the lawn and read as a crop field)
       const M = rec.mean, Y = 0.30 * M[0] + 0.59 * M[1] + 0.11 * M[2], lawnY = vegU.lawnLin ? (0.30 * vegU.lawnLin[0] + 0.59 * vegU.lawnLin[1] + 0.11 * vegU.lawnLin[2]) * MEADOW_REAL : 0.06;
@@ -54981,7 +55986,13 @@ float pinOccGate() {
   // darkening under the crowns and for the crowns' cast shadow, marched toward the sun at three heights: from every tree
   // past the live shadow box (or on a surface that takes no real shadow), and inside it from the trees that cast none.
   // Under the crowns, in the late autumn, the leaf fall lies on the grass
-  const CANOPYMAP = { size: isTouch ? 1024 : 2048, span: isTouch ? 4000 : 6000, rt: null, scene: null, cam: null, cx: 1e9, cz: 1e9, renders: 0, data: null, n: 0 };
+  // Round 277 (the phone plan's Batch 1, item 9): a phone's map is 4096 m across, 4 m a texel, the collision grid's own cell
+  // (HIT_CELL). At 4000 m its texels were 3.906 m, and the swept building shadows drawn into its blue channel (Round 274,
+  // BSH: 4 m cells) beat against them with a period of about 166 m, an edge sharp here and smeared a block on. The map
+  // re-centres in sixteenths of its span, 256 m, so its box stands on the cells' own lines and every texel is one cell's
+  // own value. Everything that reads the map reads it in metres (the box, the march toward the sun, the crowns' radii),
+  // so nothing else moves but the look-ahead's cap and the edge fade, 2.4% longer each. ?bshgrid=old keeps a phone's 4000 m
+  const CANOPYMAP = { size: isTouch ? 1024 : 2048, span: isTouch ? (/[?&]bshgrid=old\b/.test(location.search) ? 4000 : 4096) : 6000, rt: null, scene: null, cam: null, cx: 1e9, cz: 1e9, renders: 0, data: null, n: 0 };
   const canU = { uCanMap: { value: null }, uCanBox: { value: new THREE.Vector4(0, 0, 1, 0) }, uCanSun: { value: new THREE.Vector4() },
     uCanFar: { value: new THREE.Vector4(0, 0, 640, isTouch ? 1 : 0) }, uCanShow: { value: /[?&]canopy=show\b/.test(location.search) ? 1 : 0 } };
   function canopyPatch(shader, worldExpr, green) {
@@ -55216,6 +56227,23 @@ float pinOccGate() {
     }
     return o;
   }
+  // Round 277, __dbg.PERF.bshGrid(): the swept shadows as the canopy map holds them. The map's middle 128 texels square are
+  // read back (a probe's read, never a frame's) against the sweep's own cells: on the 4 m grid every texel is its cell's
+  // value (exact = n, worst 0); under ?bshgrid=old the texels straddle the cells and it is not
+  PERF.bshGrid = () => {
+    if (!CANOPYMAP.rt || !BSH.out || !BSH.box.w || BSH.job || BSH.dirty) return { ready: false, busy: !!BSH.job };
+    const N = 128, b = new Uint8Array(N * N * 4), Z = CANOPYMAP.size, h = Z / 2 - N / 2, t = CANOPYMAP.span / Z, B = canU.uCanBox.value;
+    renderer.readRenderTargetPixels(CANOPYMAP.rt, h, h, N, N, b);
+    let n = 0, lit = 0, exact = 0, worst = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {   // the target's row 0 is the map's south edge (the box's v runs north)
+      const x = B.x + (h + i + 0.5) * t, z = B.y + (Z - 1 - (h + j) + 0.5) * t;
+      const ci = Math.floor((x - BSH.box.x) / HIT_CELL), cj = Math.floor((z - BSH.box.y) / HIT_CELL);
+      if (ci < 0 || cj < 0 || ci >= BSH_N || cj >= BSH_N) continue;
+      const want = BSH.out[cj * BSH_N + ci], got = b[(j * N + i) * 4 + 2], d = Math.abs(want - got);
+      n++; if (want) lit++; if (d === 0) exact++; if (d > worst) worst = d;
+    }
+    return { ready: true, texel: t, cell: HIT_CELL, onGrid: B.x % HIT_CELL === 0 && B.y % HIT_CELL === 0 && t === HIT_CELL, n, lit, exact, worst };
+  };
   // ?dev=1's __dbg.veg(): what the ground and the trees have loaded and drawn
   function vegProbe(full) {
     const on = (u) => +u.value;
@@ -55383,6 +56411,22 @@ float pinOccGate() {
   // cloud shadows: a world-space fbm with the sky's cover threshold, drifting with the same
   // wind offset as the sky's clouds; the surfaces and the trees darken under it by day
   const cloudShU = { uCloudOff: skyMat.uniforms.uCloudOff, uCloudCov: skyMat.uniforms.uCloud, uCloudSh: { value: 0 }, uCloudSlant: { value: new THREE.Vector2() } };
+  // Round 277 (the phone plan's Batch 1, item 8; every device): no cloud's shadow under a cloudless sky. The shade's noise
+  // keeps a threshold of 0.60 at no cover, so patches of shade drifted over the ground from clouds that are not in the sky
+  // (the dome and the deck draw nothing under a cover of 0.003): 3.7% of the ground in view from 1,100 m over South Philly
+  // at noon. Under REAL the strength now eases in with the live cover from 0.003 to 0.03 (applyLighting), so a clear sky's
+  // is 0 and cloudShade returns before its sixteen hashes, on every lit fragment of a clear day; from 3% cover up nothing
+  // changes, the clear preset's 8% included. The shader's text is untouched. ?cloudsh=old keeps the strength blind to the cover
+  const CLOUD_SH_OLD = /[?&]cloudsh=old\b/.test(location.search);
+  let cloudShPin = null;   // __dbg.PERF.cloudSh(k) holds the ramp at k (1 the old strength, 0 none: the noise's cost as an A/B in one page); null lets it go
+  const cloudShRamp = () => (cloudShPin != null ? cloudShPin : REAL && !CLOUD_SH_OLD ? smooth(0.003, 0.03, WX.cover) : 1);
+  PERF.cloudSh = (k) => { if (k !== undefined) cloudShPin = k == null ? null : clamp(+k || 0, 0, 1); return { old: CLOUD_SH_OLD, pin: cloudShPin, cover: WX.cover, ramp: +cloudShRamp().toFixed(4), sh: +cloudShU.uCloudSh.value.toFixed(4) }; };
+  // __dbg.PERF.consts(): Round 277's five constants as this load holds them (the cloud shade's cover ramp and strength, the
+  // canopy map's span and texel, the key light's shadow radius, the near lamp map and the shop names' slot)
+  PERF.consts = () => ({ cloudSh: PERF.cloudSh(),
+    canopy: { span: CANOPYMAP.span, size: CANOPYMAP.size, texel: CANOPYMAP.span / CANOPYMAP.size, box: canU.uCanBox.value.toArray(), bsh: BSH.box.toArray() },
+    shRadius: sun.shadow.radius, lampNear: { size: LAMPNEAR.size, span: LAMPNEAR.span, half: LAMPNEAR.half },
+    sfSlot: SF.slot ? { w: SF.slot.SW, h: SF.slot.SH, cols: SF.slot.cols, rows: SF.slot.rows, names: SF.slot.subs, ticks: SF.slot.ticks, ms: +SF.slot.ms.toFixed(2), msMax: +SF.slot.msMax.toFixed(2) } : null });
   function cloudShadowPatch(shader, worldExpr) {
     // Stage 2 (Round 252, RENDER-4 part 2): cloudShade returns 0 at once where the strength is 0 (every night, uCloudSh being
     // dayF times the rest): the result was already multiplied by it, so no pixel changes; sixteen hashes leave every lit fragment after dark
@@ -56722,7 +57766,7 @@ float pinOccGate() {
       hemi.groundColor.lerp(_c2.copy(sun.color).multiply(_c3.set(0x9c8e74)), 0.25 * dayF * (1 - smooth(4, 30, el)));
       if (night > 0.003) hemi.color.lerp(_c2.set(0x4c3e32), 0.5 * night * WX.cover);
     } else if (REAL && night > 0.003) hemi.color.lerp(_c2.set(0x4c3e32), 0.5 * night * WX.cover);
-    cloudShU.uCloudSh.value = (REAL ? 1 : 0.85) * dayF * (1 - 0.5 * WXFX.gloom);
+    cloudShU.uCloudSh.value = (REAL ? 1 : 0.85) * dayF * (1 - 0.5 * WXFX.gloom) * cloudShRamp();   // Round 277: times the live cover's ramp, 0 under a cloudless sky (CLOUD_SH_OLD)
     cloudShU.uCloudSlant.value.set(sunDir.x, sunDir.z).multiplyScalar((CLOUD3D.on ? CLOUD3D_ALT : CLOUD_ALT) / Math.max(sunDir.y, 0.25));   // a cloud's shadow lies where its sun ray lands
     hemi.intensity = (0.12 + 0.42 * dayF + (REAL ? (0.06 + 0.1 * WX.cover) * night : 0)) * (1 - 0.18 * WX.cover) * (1 - 0.4 * WXFX.gloom) + flashG * 1.6;
     renderer.toneMappingExposure = (0.94 + 0.11 * dayF) * keyWeather(dayF, sunDeckK);   // the realism pass: the key under the weather, and the camera's exposure with it
@@ -56895,30 +57939,197 @@ float pinOccGate() {
     try { canImg = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File([new Uint8Array(1)], 'philly3d.png', { type: 'image/png' })] })); } catch (e) { canImg = false; }
     if (!canImg) btnShot.style.display = 'none';
   }
-  btnShot.addEventListener('click', () => {
-    if (!veil.classList.contains('hidden')) return;
-    frame(performance.now(), true);          // a fresh render, read back in this same tick (no preserveDrawingBuffer)
+  // Round 277 (the Dec 2 plan's first phone batch, item 4; Mike's ask: sharper on a phone, and this is the picture people
+  // share): Save a Picture saved the frame at the size it is drawn, 1529 by 704 on his iPhone at ratio 1.6, a quarter of
+  // that screen's own pixels. Where nothing composites the frame after it is drawn (every phone, and a computer without
+  // the post pipeline) the picture is now SHOT_N by SHOT_N tiles of that frame, 3058 by 1408 there, at no cost a frame
+  // and no GPU memory. The frame is drawn once as before (frame(): the steps, the clock, the pins' image, every map), and
+  // then only DRAWN again, once a tile (shotDraw), with the whole picture's viewport laid over the drawing buffer at
+  // SHOT_N times its size and slid so that the tile lies on it (shotTiles). Nothing is stepped between tiles, so nothing
+  // moves and no shadow map, lamp map, canopy map, probe or pins' image is drawn again (SHOT.last.draws counts every
+  // render the tiles made: SHOT_N squared and one), and a last draw puts the frame itself back on the canvas before the
+  // browser shows it. Against one real frame of twice the size at the same moment (three's ratio doubled, headless, 19
+  // views by day, by night and in rain, snow and fog) at most 0.03% of the pixels differ by over 24 levels at ratio 1, the
+  // screen-door fades' own patterns (0.14% at 1.25, whose odd buffer width sets the right-hand tiles' 2 by 2 quads a pixel
+  // off the frame's and moves a mip along the lit windows' edges), and the centre cross steps no more than that frame's
+  // own columns and rows do.
+  // The plan sketched the tiles with camera.setViewOffset and a frame() a tile. The viewport does the same job with the
+  // camera left alone, and that is what keeps the picture whole:
+  // - the pins are shown in a tile exactly as the frame shows them. The gate in a pin's vertex shader reads the tip's
+  //   place in the world against the images' own matrices (PIN_GATE_GLSL), never the frame's projection, and between
+  //   tiles no image is drawn and no pin's state stepped: the image the frame drew is held for every tile (a tile is part
+  //   of that same eye's view, which the image covers 1.5 times over), and one drawn a tile could only disagree with
+  //   it. Tried the other way, a frame() under each tile's view offset, the pins' own state read each part view as a
+  //   turn of the eye: all fifteen pins of the skyline view went, and on the bridge a train's pin was cut in half at a
+  //   tile's edge. For a saved picture the frame that starts the tiles draws a complete image at its own eye whatever
+  //   the cadence was (PIN_OCC.lastFrame), and the tiles read it without the soft gate's blend with the image before,
+  //   which a flight drew a step back (PIN_GATE.prev): no pin through a building. pinScaleAt sizes a pin in the world,
+  //   so it keeps its size against the city with nothing done;
+  // - one rule for what is sized in pixels. Under a tile's own projection every program that reads projectionMatrix[1][1]
+  //   doubles by itself and the rest do not; under the whole view's, the drawing buffer's size is simply SHOT_N times what
+  //   it was;
+  // - the labels, the cloud deck (cloudMain refuses a camera with a view offset, and the aircraft over the base would
+  //   lose their rectangles) and every other reader of the camera never see a part view;
+  // - a driver may drop a point sprite whose centre has left the clip volume (GL's rule; this Mac's Metal does not, an
+  //   Android's GL may), which under a tile's own frustum is half a lamp glow along the centre cross. Under the whole
+  //   view's frustum only the picture's own edges can do that, as in any frame.
+  // What the frame holds in PIXELS is made SHOT_N times as large while the tiles draw, by value alone (no shader's text
+  // or key changes and no program compiles): every PointsMaterial's size (the lamps' glow, the towers', the floods', the
+  // bridges' nodes and beacons, the Moshulu's bulbs) and the drawing buffer's size as the programs hold it (shotScale);
+  // the aircraft's rectangles in the cloud deck, which are the buffer's pixels, move with each tile (shotCloud). Left at
+  // their pixels the far lamps held 0.59 to 0.66 of the single frame's lit area over the city at night; scaled, 1.2 (a
+  // finer picture resolves a lamp's core). A size a shader clamps in pixels of its own (a far car's or aircraft's lamp
+  // at its two-pixel floor, a halo's 128, the ships' deck lamps under a 900 px buffer) keeps that clamp, as it does on
+  // any sharper screen, and a one-pixel line stays one pixel.
+  // A computer's post pipeline composites a frame from its own pixels: the bloom is blurred a tile at a time, so a glow
+  // stops at the tile's edge and its halo is sized in the tile's pixels, and the occlusion reads each tile's depth
+  // against the whole view's projection (uProj), so its shade is another frame's. Forced into tiles the picture stepped
+  // up to 7 levels across the centre cross over a 64 px run, where a phone's tiles step 0.3: it keeps the single frame,
+  // which at its ratio of 1.75 to 2 is its display's own sharpness already. So does a picture that would pass
+  // SHOT_MAX_PX (a tablet at a high ratio) or the largest viewport the context takes (SHOT_VP, asked beside the
+  // renderer), and ?shot=1x, the picture as it was.
+  const SHOT_N = /[?&]shot=1x\b/.test(location.search) ? 1 : 2;   // tiles a side, read once here (?shot=1x: the single frame)
+  const SHOT_MAX_PX = 3840 * 2160;   // the most a tiled picture holds: 33 MB as a 2D canvas, let go once its file is made
+  const SHOT = { last: null, draws: 0 };   // last: the last picture's size, tiles a side, ms and the tiles' renders (__dbg.PERF.shot)
+  // the tiles a side a w by h drawing buffer takes: SHOT_N where the frame goes straight to the canvas, the picture holds
+  // no more than SHOT_MAX_PX and its viewport is one this context takes whole, each way (SHOT_VP, the review: the texture
+  // limit this line tested alone is not the viewport's, and a viewport GL cut down would squeeze the tiles in silence;
+  // it stays as a second bound, so where a driver's two limits differ the smaller keeps the single frame); else 1
+  const shotGrid = (w, h) => (SHOT_N > 1 && !POST.on && w * SHOT_N * h * SHOT_N <= SHOT_MAX_PX && w * SHOT_N <= SHOT_VP[0] && h * SHOT_N <= SHOT_VP[1]
+    && Math.max(w, h) * SHOT_N <= (renderer.capabilities.maxTextureSize || 4096) ? SHOT_N : 1);
+  // the tiles of an n by n picture of a w by h drawing buffer, in reading order: each one's viewport on the buffer (GL's
+  // pixels, the origin at the lower left: the whole picture, slid so the tile lies on the buffer) and its place in the
+  // picture (a canvas's pixels, the origin at the upper left)
+  function shotTiles(w, h, n) {
+    const out = [];
+    for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) out.push({ vx: -tx * w, vy: -(n - 1 - ty) * h, vw: n * w, vh: n * h, dx: tx * w, dy: ty * h });
+    return out;
+  }
+  // every size the frame holds in pixels, k times as large; returns the undo. The sprites' materials are found on the
+  // scene itself: a PointsMaterial's size (three's own uniform), and the lamp points of the cars, the aircraft, the ships
+  // and the signals, whose programs take the focal length in pixels. The rest is the drawing buffer's size as a program
+  // was handed it: the battleship's and the cruiser's deck lamps, the Moshulu's rigging and bulbs, the tree cards' and
+  // the walkers' pixels, the near lamps' glare, the rain's streak, the snow's flake and the wet air's halo
+  function shotScale(k) {
+    const was = [], seen = new Set(), mul = (o, key) => { if (o && typeof o[key] === 'number') { was.push([o, key, o[key]]); o[key] *= k; } };
+    scene.traverse((o) => {
+      const m = o.isPoints ? o.material : null;
+      if (!m || seen.has(m)) return;
+      seen.add(m);
+      if (m.isPointsMaterial) mul(m, 'size'); else if (m.uniforms && m.uniforms.uFocal) mul(m.uniforms.uFocal, 'value');
+    });
+    mul(njLampU.uNjBuf, 'value'); mul(olLampU.uOlBuf, 'value');
+    mul(moU.uMoRes, 'value'); mul(moU.uMoView.value, 'x'); mul(moU.uMoView.value, 'y');
+    mul(TREEART.uResH, 'value'); mul(PPL.uPK.value, 'y'); mul(POLE_REAL.glareU.value, 'x');
+    mul(rainU.uRes.value, 'x'); mul(rainU.uRes.value, 'y'); mul(rainU.uWide, 'value'); mul(snowU.uSize, 'value');
+    return () => { for (const [o, key, v] of was) o[key] = v; };
+  }
+  // the aircraft's rectangles in the cloud deck (cloudRects: the drawing buffer's pixels, read against gl_FragCoord, and
+  // the scissor round them) as a tile sees them: the picture's pixels less the tile's corner, the scissor cut to the
+  // buffer. Called bare it returns the frame's own to keep; with them and no tile it puts them back
+  function shotCloud(keep, t, n, w, h) {
+    if (!keep) return { box: CLOUDZ.box.clone(), rects: CLOUDZ.rects.slice(0, CLOUDZ.n).map((q) => q.clone()) };
+    for (let i = 0; i < keep.rects.length; i++) {
+      const q = keep.rects[i];
+      if (t) CLOUDZ.rects[i].set(q.x * n + t.vx, q.y * n + t.vy, q.z * n + t.vx, q.w * n + t.vy); else CLOUDZ.rects[i].copy(q);
+    }
+    const b = keep.box;
+    if (!t) { CLOUDZ.box.copy(b); return keep; }
+    const x0 = Math.max(0, b.x * n + t.vx), y0 = Math.max(0, b.y * n + t.vy), x1 = Math.min(w, (b.x + b.z) * n + t.vx), y1 = Math.min(h, (b.y + b.w) * n + t.vy);
+    CLOUDZ.box.set(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
+    return keep;
+  }
+  // one more draw of the frame as it stands, frame()'s own last lines where no post pipeline composites: no step, no
+  // clock, nothing else drawn
+  function shotDraw() { renderer.render(scene, camera); if (ZREV.sub) zrevPresent(); }
+  // the n by n tiles of the frame just drawn, into g. Whatever happens, the viewport, the sizes, the rectangles, the
+  // gate's blend and the river lights' clock go back as they were and the frame itself is drawn on the canvas again
+  const _shV = new THREE.Vector4();
+  function shotTiled(g, w, h, n) {
+    const r = renderer.getPixelRatio(), vp = renderer.getViewport(_shV).clone(), f0 = renderer.info.render.frame;
+    const undo = shotScale(n), rects = shotCloud(), blend = PIN_GATE.prev.value.x, mir = MIRL.mat ? MIRL.mat.uniforms : null, mirT = mir && mir.uTime;
+    PIN_GATE.prev.value.x = 0;
+    try {
+      for (const t of shotTiles(w, h, n)) {
+        // three keeps a viewport in CSS pixels and floors it times the ratio: half a pixel over lands on the whole number meant
+        renderer.setViewport((t.vx + 0.5) / r, (t.vy + 0.5) / r, (t.vw + 0.5) / r, (t.vh + 0.5) / r);
+        shotCloud(rects, t, n, w, h);
+        // the river lights' dashes run by the buffer's rows (mirMat: gl_FragCoord.y * 0.9 - uTime * 4.0): a tile whose rows
+        // start -t.vy up the picture takes that many rows' phase in a clock of its own, the water's clock left alone
+        if (mir) mir.uTime = { value: mirT.value + 0.225 * t.vy };
+        shotDraw();
+        g.drawImage(canvas, t.dx, t.dy);   // read back in this same tick, as the single frame is
+      }
+    } finally {
+      renderer.setViewport(vp); undo(); shotCloud(rects, null); PIN_GATE.prev.value.x = blend;
+      if (mir) mir.uTime = mirT;
+      shotDraw();
+      SHOT.draws = renderer.info.render.frame - f0;
+    }
+  }
+  // the picture as a 2D canvas with its stamp, or null: tiled where shotGrid says, else the single frame as it always was.
+  // o is the probe's alone: n 1 asks for the single frame and now pins the frame's clock (two calls with one now draw one
+  // moment twice, for a side by side)
+  function shotPicture(o) {
+    if (glDead) return null;
+    // tiles are asked for BEFORE the frame is drawn, by nothing that frame can change, and only a frame asked for them is
+    // tiled (the review). The size decided it twice at first: before the frame for the pins' image and again after it
+    // for the tiles, and a resize landing in that very frame (fitView, frame()'s first line) could turn a no into a yes,
+    // the tiles then drawn from whatever image the cadence had left, the gate's blend with the image before switched
+    // off (headless, a 2240 by 1440 canvas shrunk to 1280 by 960 inside the frame: tiles from an image 51 frames old,
+    // drawn for the other shape). A picture that turns out too large for tiles has had its complete image all the same,
+    // one more of the pins' own images by the capture's own rules, and its single frame is judged at its own eye
+    const t0 = performance.now(), tile = !(o && o.n === 1) && SHOT_N > 1 && !POST.on;
+    if (tile) PIN_OCC.lastFrame = -1e9;   // over the cadence's 120 frames: this frame draws the pins a complete image at its own eye (see above)
+    frame(o && o.now != null ? +o.now : t0, true);   // a fresh render, read back in this same tick (no preserveDrawingBuffer)
     const w = canvas.width, h = canvas.height;
-    if (!w || !h) return;
+    if (!w || !h) return null;
+    let n = tile ? shotGrid(w, h) : 1;   // by the drawing buffer as the frame left it: the tiles are laid on that one
     const cv = document.createElement('canvas');
-    cv.width = w; cv.height = h;
-    const g = cv.getContext('2d');
-    g.drawImage(canvas, 0, 0);
-    const s = Math.max(1, h / 900), pad = 16 * s;
+    cv.width = w * n; cv.height = h * n;
+    let g = cv.getContext('2d');
+    if (!g && n > 1) { n = 1; cv.width = w; cv.height = h; g = cv.getContext('2d'); }   // no canvas of that size here: the single frame
+    if (!g) return null;
+    SHOT.draws = 0;
+    if (n > 1) {
+      try { shotTiled(g, w, h, n); }
+      catch (e) { console.warn('shot: ' + (e && e.message ? e.message : e)); n = 1; cv.width = w; cv.height = h; }   // a tile that failed leaves the single frame (shotTiled has drawn it on the canvas again)
+    }
+    if (n === 1) g.drawImage(canvas, 0, 0);
+    const W = cv.width, H = cv.height, s = Math.max(1, H / 900), pad = 16 * s;   // the stamp by the picture's own height
     const site = 'philly3d.com', when = clockDateStr() + ', ' + timeClockEl.textContent.replace(' (Live)', '');
     const fSite = '600 ' + Math.round(21 * s) + 'px "Montserrat", "Avenir Next", "Segoe UI", sans-serif';
     const fWhen = '500 ' + Math.round(12 * s) + 'px "Montserrat", "Avenir Next", "Segoe UI", sans-serif';
     g.font = fSite; const w1 = g.measureText(site).width;
     g.font = fWhen; const w2 = g.measureText(when).width;
-    const bw = Math.max(w1, w2) + pad * 2, bh = 56 * s, bx = pad, by = h - pad - bh;
+    const bw = Math.max(w1, w2) + pad * 2, bh = 56 * s, bx = pad, by = H - pad - bh;
     g.fillStyle = 'rgba(23,21,18,0.62)';
     g.fillRect(bx, by, bw, bh);
     g.textBaseline = 'alphabetic';
     g.fillStyle = '#c89b5e'; g.font = fSite; g.fillText(site, bx + pad, by + 26 * s);
     g.fillStyle = 'rgba(239,233,220,0.9)'; g.font = fWhen; g.fillText(when, bx + pad, by + 45 * s);
+    SHOT.last = { w: W, h: H, n, ms: Math.round(performance.now() - t0), draws: SHOT.draws };
+    return cv;
+  }
+  // __dbg.PERF.shot(o): a picture made as the button makes it and what it was (its size, tiles a side, ms, the tiles'
+  // renders, the grid this canvas would take, the largest viewport the context said it takes); { url: true } adds the PNG
+  // as a data URL, { n: 1 } and { now } as shotPicture
+  PERF.shot = (o) => {
+    const cv = shotPicture(o);
+    if (!cv) return null;
+    const out = Object.assign({ grid: shotGrid(canvas.width, canvas.height), post: POST.on, hatch: SHOT_N === 1, vp: SHOT_VP.slice() }, SHOT.last);
+    if (o && o.url) out.url = cv.toDataURL('image/png');
+    cv.width = cv.height = 0;
+    return out;
+  };
+  btnShot.addEventListener('click', () => {
+    if (!veil.classList.contains('hidden')) return;
+    const cv = shotPicture();
+    if (!cv) return;
     const hh = Math.floor(clock.minutes / 60), mm = Math.round(clock.minutes % 60);
     const name = 'philly3d-' + clockDateStr() + '-' + (hh < 10 ? '0' : '') + hh + (mm < 10 ? '0' : '') + mm + '.png';
     cv.toBlob((blob) => {
+      cv.width = cv.height = 0;   // Round 277: the picture's canvas (17 MB at 3058 by 1408) is let go the moment its file is made
       if (!blob) return;
       let file = null;
       try { file = new File([blob], name, { type: 'image/png' }); } catch (e) { }
@@ -57504,6 +58715,7 @@ float pinOccGate() {
     near: { slots: [], gate: -1, cpu: pinOccImg(), last: -1e9 }, full: { slots: [], gate: -1, cpu: pinOccImg(), last: -1e9 },
     n: 0, renders: 0, rendersNear: 0, cause: { first: 0, old: 0, jump: 0, cadence: 0, cover: 0, wait: 0, reach: 0, full: 0, near: 0 }, hid: 0, want: -99, wait: -1e9, waitFar: false, waitTip: -1e9, waitTipFar: false, lastRead: -1e9, fresh: false, reach: 0, reachTip: 0,
     syncN: 0, syncMs: 0, landN: 0, landMs: 0,   // Round 220: every synchronous read the pins make (count, summed ms: the readPixels of a first image, a jump or the forced mode, and a fence's landing), and the landings (getBufferSubData) among them
+    fenceN: 0, fenceMs: 0, pollMs: 0, readMs: 0,   // Round 277: the fences the reads lay (pinOccIssue: count, and the ms of fenceSync with its flush), the ms of the status polls while one is in flight (pinOccPoll) and the ms of the reads into the pack buffer, for pl on the run beacons (sums since the load, like landN and landMs above: the reader takes a beacon's own window, beacons.py). Timers only: the pins do what they did
     lastPos: new THREE.Vector3(1e9, 0, 0), lastQuat: new THREE.Quaternion(), lastFrame: -1e9, pvPos: new THREE.Vector3(1e9, 0, 0), pvQuat: new THREE.Quaternion() };
   const pinDepthClear = new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01),
     new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, colorWrite: false }));
@@ -57612,12 +58824,23 @@ float pinOccGate() {
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, A.pbo);
         gl.bufferData(gl.PIXEL_PACK_BUFFER, n, gl.STREAM_READ);
       } else gl.bindBuffer(gl.PIXEL_PACK_BUFFER, A.pbo);
+      const tr0 = performance.now();   // Round 277: the read's own ms too (pl's sixth number), so whichever call an engine waits in after the capture, the read or the fence under it, is seen
       try { r.readRenderTargetPixels(s.rt, 0, 0, PIN_OCC.w, PIN_OCC.h, 0); }   // three's own binding of the target; with a pack buffer bound the last argument is its byte offset
       finally { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); }   // at once: a readPixels into an array must never find it bound
+      PIN_OCC.readMs += performance.now() - tr0;
       if (!A.checked) { A.checked = true; if (gl.getError() !== gl.NO_ERROR) throw new Error('pack read refused'); }   // once, the first time: a read the driver refused would land as zeros and hide every pin
+      // Round 277 (Step 0 of Mike's Dec 2 plan; the verifiers' question): this fence is laid on EVERY device with WebGL 2, a
+      // phone too, as often as every PIN_OCC_READ_EVERY-th frame while an unread image stands and no read is in flight (no
+      // FENCE_OK gates it, unlike the build's fences, which a touch device and WebKit never lay because WebKit's fenceSync
+      // was MEASURED to wait until the GPU process had worked through what was queued: here that is the capture just
+      // drawn). Nobody has timed it on the iPhone, where it would sit inside jp and the fifth part of js. So the call and
+      // its flush are timed and summed (PIN_OCC.fenceN, fenceMs: pl's third and fourth numbers; the read above it apart,
+      // readMs). Timers round the calls as they were: nothing the pins do changes
+      const tf0 = performance.now();
       const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       if (!f) throw new Error('no fence');
       gl.flush();   // the capture's commands go now, so the fence can pass by the next frame
+      PIN_OCC.fenceN++; PIN_OCC.fenceMs += performance.now() - tf0;
       A.sync = f; A.age = 0; A.issued++;
       A.tick = false; pinOccTick.port2.postMessage(0);
       return true;
@@ -57643,7 +58866,9 @@ float pinOccGate() {
     const gl = renderer.getContext(), ch = A.chan;
     try {
       if (gl.isContextLost()) { A.sync = null; A.chan = null; A.slot = -1; A.pbo = null; A.off = true; return; }   // the handles died with the context
-      if (gl.getSyncParameter(A.sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
+      const tq0 = performance.now(), waiting = gl.getSyncParameter(A.sync, gl.SYNC_STATUS) !== gl.SIGNALED;
+      PIN_OCC.pollMs += performance.now() - tq0;   // Round 277: the status poll can wait on the GPU process too (an engine asks it at most once a task), and it is made at the top of every frame while a read is in flight: its ms, pl's fifth number
+      if (waiting) {
         if (A.tick && ++A.age > 120) { pinOccDrop(); A.off = true; }   // a fence that never passes: the synchronous read from now on
         return;
       }
@@ -58148,7 +59373,10 @@ float pinOccGate() {
     // Round 168: a paced phone draws at most PACE.fps times a second while anything moves (input, or the camera moved in the last
     // PACE_IDLE_AFTER: a glide, the intro's circle, a fling's coast) and PACE_IDLE_FPS once still; a skipped refresh does nothing
     let paceActive = true;
-    if (!once && PACE.on && DPR.live) {
+    // Round 277: a cost trial's frame (ABTRIAL, with the pace; nothing unless one was armed) is drawn at every refresh, the
+    // pace lifted, and stays out of every count below: `ab` is this frame's word for it
+    const ab = !once && ABTRIAL.st > 0 && abStep(now);
+    if (!once && PACE.on && DPR.live && !ab) {
       PACE.refreshes++;
       paceActive = lapse.on || now - PACE.lastInput < PACE_IDLE_AFTER || now - PACE.moved < PACE_IDLE_AFTER;   // a playing time-lapse is motion (review)
       if (now - PACE.lastDraw < 1000 / (paceActive ? PACE.fps : PACE_IDLE_FPS) - 4) return;
@@ -58175,7 +59403,7 @@ float pinOccGate() {
     // background, another tab; DPR.away), or a frame over DPR_AWAY (a suspended page shows no visibility change on every
     // platform; nothing the GPU does takes that long)
     // a paced phone judges only frames drawn while active after an active one (the idle cadence says nothing of the load)
-    const paceJudge = !PACE.on || (paceActive && PACE.prevActive);
+    const paceJudge = !ab && (!PACE.on || (paceActive && PACE.prevActive));   // Round 277: nor a cost trial's frames (the perf ring and the resolution windows both ask here)
     PACE.prevActive = paceActive;
     // review: the perf beacons' p50 and p95 read frames drawn in motion only, never the idle cadence (a paced phone's p50 is then
     // its pace when it keeps up, and more when it does not)
@@ -58323,6 +59551,7 @@ float pinOccGate() {
       lotStripes.material.opacity = lotStripes.userData.op * (1 - smooth(500, 1500, dLot)) * (0.07 + 0.93 * WXFX.dayF);
     }
     updateLabels();
+    if (ab) abHold();   // Round 277: a cost trial's frame, once every step above has written its uniforms and before the pins' image and the draw: the switch held in its B state, the eye where the trial found it
     updateHash(now);
     const tj4 = performance.now();
     pinOccUpdate(dt);
@@ -58330,7 +59559,8 @@ float pinOccGate() {
     cloudDeckStep();   // Round 192: the depth-free deck under the base, the aircraft's rectangles (both depth modes)
     if (POST.on) renderPost(scene, camera); else renderer.render(scene, camera);
     if (ZREV.sub) zrevPresent();
-    if (!once && DPR.live) {   // Round 168: where the frame's time goes on this device (the JS before the draw, the draw call's own CPU, the gap between drawn frames)
+    if (ab) abFrame(rawMs, tPre - tFrame, performance.now() - tPre);   // Round 277: a cost trial's frame goes to its own window (the same three figures), never into the medians and the split below
+    else if (!once && DPR.live) {   // Round 168: where the frame's time goes on this device (the JS before the draw, the draw call's own CPU, the gap between drawn frames)
       const P = PACE, i = P.pi; P.pre[i] = tPre - tFrame; P.sub[i] = performance.now() - tPre; P.gap[i] = Math.min(rawMs, 999); P.pi = (i + 1) % 120; P.pn++;
       measJs(tFrame, tj1, tj2, tj3, tj4, tPre);   // Round 229: where that JavaScript goes, in five parts
     }

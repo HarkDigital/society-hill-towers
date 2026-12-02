@@ -35,7 +35,7 @@ const LOAD = new Function('IN_APP', 'isTouch', 'location', 'localStorage', 'sess
   let glDead = false;
 ` + CTX + `
   return { TIER, LITE, TIER2, LITE_R, LITE_WHY, BOOT_GATE, bootDied, bootStick, bootFails, bootMark, bootClear, dead: () => glDead,
-    GFX, gfxSet, gfxTierFor, tierAuto, tierSoft, tierClimb, KEPT, keepSet, keepRemove };`);
+    GFX, gfxSet, gfxTierFor, tierAuto, tierSoft, tierClimb, KEPT, keepSet, keepRemove, ABTRIAL, bootTrial };`);
 function load(o) {
   o = o || {};
   const listeners = {}, win = { Capacitor: o.cap, addEventListener: (t, f) => { (listeners[t] = listeners[t] || []).push(f); }, removeEventListener: (t, f) => { listeners[t] = (listeners[t] || []).filter((g) => g !== f); } };

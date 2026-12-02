@@ -1294,6 +1294,23 @@ button { -webkit-tap-highlight-color: transparent; }
 #viewcontext.custom .contextdot { background: var(--bronze); }
 #viewPlace { display: block; font-size: 11px; font-weight: 550; }
 #viewClock { display: block; color: var(--paper-faint); font-size: 9px; margin-top: 4px; }
+/* ---------- the on-screen credit (Round 277, the Dec 2 plan's F2). OpenStreetMap's attribution guideline wants the credit on
+   the map itself, readable without a tap; it may fold away after five seconds or at the first interaction (app.js:
+   creditShow, creditFold). A small chip in the bottom left corner: above the hint on a computer, clear of the view card
+   where a small window drops the hint, and on a touch device (.touch, set with the page's own isTouch) beside the Move pad
+   and level with its foot, so no thumb's home lies under a link. It is inside the safe areas and nowhere near the bar. The
+   chip takes no tap: only its links do, and only while it shows. It is DOM, so Save a Picture, which saves the canvas alone,
+   never has it ---------- */
+#creditchip { position: fixed; z-index: 9; left: 24px; bottom: 64px; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 11px; max-width: calc(100vw - 48px); padding: 7px 12px; border: 1px solid var(--line); border-radius: 9px; background: rgba(23, 30, 35, 0.9); color: var(--paper-dim); font-size: 11px; font-weight: 500; line-height: 1.5; letter-spacing: 0; white-space: nowrap; pointer-events: none; user-select: none; -webkit-user-select: none; opacity: 0; transition: opacity 0.4s ease; }
+#creditchip.on { opacity: 1; }
+#creditchip > span + span { padding-left: 11px; border-left: 1px solid var(--line-strong); }   /* a hairline between the parts: never a middot */
+#creditchip a { pointer-events: none; padding: 8px 3px; margin: -8px -3px; color: var(--bronze); text-decoration: underline; text-decoration-color: var(--bronze-dim); text-underline-offset: 3px; }   /* the padding is the finger's target, taken back by the margin */
+#creditchip.on a { pointer-events: auto; }
+#creditchip a:hover, #creditchip a:focus-visible { color: var(--paper); text-decoration-color: var(--paper); }
+#creditchip a:focus-visible { outline-offset: -3px; }   /* the keyboard's ring drawn inside the finger's target, so it stays inside the chip */
+@media (max-width: 680px) { #creditchip { left: 12px; bottom: 70px; max-width: calc(100vw - 24px); } }   /* a narrow window shows no hint, but the view card runs along the bottom: over it */
+@media (max-height: 540px) { #creditchip { left: 12px; bottom: 14px; max-width: calc(100vw - 24px); } }   /* a short one shows neither: the corner itself */
+#creditchip.touch { left: 144px; bottom: max(22px, env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 288px); }   /* the Move pad is 22 px in and 108 wide: 14 px beside it, as far from the Look pad at its widest, level with the pads' foot and never under the home indicator */
 
 #guide { background: rgba(7,12,16,0.5); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
 #guide .card { width: min(630px, calc(100vw - 32px)); height: min(460px, calc(100dvh - 32px)); padding: 26px; }
@@ -1435,3 +1452,53 @@ button { -webkit-tap-highlight-color: transparent; }
 #layerspanel .gfxnote .mini { flex: none; min-height: 36px; padding: 6px 12px; }
 #layerspanel .gfxnote .mini[hidden] { display: none; }
 @media (pointer: coarse) { #layerspanel .gfxnote .mini { min-height: 44px; } }
+
+/* ---------- the phone's HUD (Round 277, the phone plan's item 15; verdict E4): a floor under the type, 44 px finger targets
+   in landscape, hairline rules. A phone held sideways is about 956 px wide and never matched the max-width 640 blocks that
+   carried the 44 px targets, and the placards' numerals ran down to 7.5 px. Every rule hangs on body.hud2, which the page
+   sets unless ?hud=old (template.html's first script, before the first paint; app.js keeps it true), so that link is the
+   sheet above and nothing else. Nothing above this line was changed for it: the max-width 640 rules stand for a narrow
+   window with a mouse, and for the hatch. ---------- */
+@media (pointer: coarse) {
+  /* the type. What a placard says stands at 10 px at least: its kicker (the team, Home or Away) and status pill, 8 and
+     7.5 px on a phone, come up with their tracking eased (0.15em to 0.1, 0.14em to 0.08), which sets a score's card at
+     176 px for 158 where the old tracking set it at 185; the source line, 7.5 px of tracked capitals, is set as a
+     sentence, because as 10 px of capitals it stood larger than the venue's name over it and set a show's card at 184
+     px for 160 by itself (166 now); the row under a score and a show's time (9.5). So do the layers' counts and
+     letters, the Sun & sky facts' names, the Explore cards' second lines and the load line (9). The body rows were 11
+     px and stay there. Tracked capitals elsewhere get 9, not 10 (a blanket 10 would break their rows): the panels'
+     kickers and a venue's name are there already, the Tickets pill and the brand's tag come up to it. */
+  body.hud2 .lbl.score.pn .pk { font-size: 10px; letter-spacing: 0.1em; }
+  body.hud2 .lbl.score.pn .ps { font-size: 10px; letter-spacing: 0.08em; }
+  body.hud2 .lbl.score.pn .src { font-size: 10px; letter-spacing: 0.04em; text-transform: none; }
+  body.hud2 .lbl.concert .src, body.hud2 .lbl.score.pn.tch .pd, body.hud2 .lbl.score.pn.tch .cm { font-size: 10px; }
+  body.hud2 .lbl.score.pn .cm a, body.hud2 .brandtag { font-size: 9px; }
+  body.hud2 #layerspanel .lrow .lcount, body.hud2 #layerspanel .lrow kbd, body.hud2 #timeSun .timefact > span,
+  body.hud2 .destcopy small, body.hud2 .sectionhead span:last-child, body.hud2 #veil .loading { font-size: 10px; }
+  /* the targets. The bar's buttons and the Layers panel's two foot buttons at 44 px, as under max-width 640 (the compass
+     is 50 px at every width now and Sun & sky's buttons already stand at 44 on a coarse pointer, so their rules there
+     need no twin here). The card's X and a placard's X keep their glyph and their place: an unseen 44 by 44 box takes
+     the tap, the card's across its upper right corner (a box past the card's edge would be cut off by its scroll), a
+     placard's centred on its X. */
+  body.hud2 #bar .iconbtn { min-width: 44px; }
+  body.hud2 #layerspanel .mini { min-height: 44px; }
+  body.hud2 #vehinfoX::before, body.hud2 .lbl .lx::before { content: ''; position: absolute; width: 44px; height: 44px; }
+  body.hud2 #vehinfoX::before { top: -1px; right: -1px; }
+  body.hud2 .lbl .lx::before { left: 50%; top: 50%; margin: -22px 0 0 -22px; }
+  /* (the round's review) the card's box lies over the end of its first line or two, 20 px into the text's column, and
+     what is pressed there keeps its own tap: a near me row and a card's link stand over the box (the first near me row
+     gave it the upper 2 px of its last 21), so only bare text gives way to the X. The X itself is never raised: its box
+     would rise with it. A placard's X already took a tap 23 px from its centre on a phone's cards (measured, before and
+     after), so its box here serves the old placards alone (?placards=old: 20 px each way before, 22 with it). */
+  body.hud2 #vehinfoBody a, body.hud2 #vehinfoBody button { position: relative; z-index: 1; }
+  /* the hairlines: the panels' edges and the rules between rows, drawn in --line at half a pixel, which a phone's screen
+     lays as one device pixel where 1px was two or three. What is pressed keeps its weight: a button's, a chip's or a
+     card's outline is its shape (and a picked chip's bronze outline its state), so the buttons, the picker's chips, the
+     Explore cards, the close rings, the fields and switches stay at 1px, and so do the labels and placards over the
+     city and the flight's own controls. */
+  body.hud2 .panel { border-width: 0.5px; }
+  body.hud2 #layerspanel .lrow, body.hud2 #layerspanel .lfoot, body.hud2 .sectionhead, body.hud2 #timepanel .presets,
+  body.hud2 .lightcontrols, body.hud2 #guide .gnav, body.hud2 #about .credits { border-top-width: 0.5px; }
+  body.hud2 #layerspanel .gfx, body.hud2 #about .spec td { border-bottom-width: 0.5px; }
+  body.hud2 .seg button + button, body.hud2 #about { border-left-width: 0.5px; }
+}

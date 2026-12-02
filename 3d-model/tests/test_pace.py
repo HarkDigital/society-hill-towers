@@ -42,11 +42,11 @@ class Pace(unittest.TestCase):
         self.assertLess(f.index('if (!once) requestAnimationFrame(frame);'), i_skip)     # the loop keeps running
         self.assertLess(i_skip, f.index('last = now;'))                                  # a drawn frame's rawMs spans the skipped refreshes
         self.assertLess(i_skip, f.index('frameNo++;'))
-        self.assertIn('if (!once && PACE.on && DPR.live) {', f)
+        self.assertIn('if (!once && PACE.on && DPR.live && !ab) {', f)                  # Round 277: a cost trial's frames are never paced (tests/test_abtrial.py)
         self.assertIn('paceActive = lapse.on || ', f)                                   # review: a playing time-lapse is motion
         self.assertIn('if (!once && rawMs < 500 && paceJudge) { PERF.ring', f)         # review: the p50 reads motion frames only                          # paced only in the city, never behind the veil
         self.assertIn('const dt = Math.min(rawMs / 1000, PACE.on ? 0.1 : 0.05);', f)
-        self.assertIn('const paceJudge = !PACE.on || (paceActive && PACE.prevActive);', f)
+        self.assertIn('const paceJudge = !ab && (!PACE.on || (paceActive && PACE.prevActive));', f)   # Round 277: nor judged
         self.assertIn('else if (!once && !DPR.pinned && DPR.live && paceJudge) {', f)
         self.assertIn('PACE.moved = now;', f)
         i_render = f.index('if (POST.on) renderPost(scene, camera); else renderer.render(scene, camera);')

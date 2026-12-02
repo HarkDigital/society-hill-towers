@@ -29,15 +29,21 @@ Philadelphia data (below). The raw Overpass dumps and `city_tiles/` are OSM data
 
 What ODbL asks: attribution wherever the data or works made from it are published, and
 share-alike (the same license) for any derivative *database* that is publicly used. The
-rendered page is a Produced Work under the license and carries the notice: the About panel
-(reached from the guide's Credits link and the `i` key; the bottom credit line was removed in
-Round 87) links to https://www.openstreetmap.org/copyright. That link must stay in any copy of the page, and
-the files above must keep this notice if they are redistributed.
+rendered page is a Produced Work under the license and carries the notice in two places. A
+credit on the screen as the city opens reads "Map data © OpenStreetMap" (Round 277; it folds
+away five seconds on, or at the first touch, click, scroll or key), and the About panel
+(reached from that credit's Credits word, the guide's Credits link and the `i` key) names
+every source. Both link to https://www.openstreetmap.org/copyright, and the About panel says
+the OpenStreetMap-derived databases are available under the license on request. That link
+must stay in any copy of the page, and the files above must keep this notice if they are
+redistributed. (From Round 87 to Round 276 the notice stood in the About panel alone.
+OpenStreetMap's attribution guideline asks for the credit on the map itself, readable
+without a tap, so that was short of it.)
 
 | `rail_amtrak.json` | `bake_rail.py` | Overpass: the `railway=rail` ways Amtrak operates over the far-ring box and the Northeast Corridor and Keystone Corridor ways by name (Round 80), the track the live trains ride and the drawn corridor |
 | `patco.json` | `fetch_patco.py`, `bake_patco.py` | Overpass: the `railway=subway` ways PATCO operates between 8th and Market and Broadway (Round 141), the track its scheduled trains ride over the Ben Franklin Bridge |
 
-## City of Philadelphia open data (CC-BY 4.0 unless the dataset says otherwise)
+## City of Philadelphia open data (each dataset under its own terms)
 
 `septa_stops.json` (`fetch_septa_stops.py` → `bake_septa_stops.py`) is SEPTA's public GTFS release
 (github.com/septadev/GTFS) and its Arrivals station list: stop ids, names, positions and the routes
@@ -45,7 +51,7 @@ serving them. SEPTA marks belong to SEPTA; the page is unaffiliated.
 
 | File | Made by | Source |
 |---|---|---|
-| `places.json` | `fetch_places.py` → `bake_places.py` | Philadelphia Register historic districts and neighborhood boundaries, City of Philadelphia via OpenDataPhilly / phl.carto.com. CC-BY 4.0: attribution to the City of Philadelphia is required. |
+| `places.json` | `fetch_places.py` → `bake_places.py` | Philadelphia Register historic districts (City of Philadelphia, phl.carto.com) and the Philadelphia Neighborhoods boundaries (OpenDataPhilly's own data storage). The neighborhoods' dataset page gives the license as Creative Commons 4.0 (CC BY 4.0) and asks that the data be attributed to Robert Cheetham, not to the City; the About panel does so since Round 277. |
 | `civic.json` | `fetch_civic.py` → `bake_civic.py` | The Free Library's branch locations (`library_locations`) and Parks & Recreation's program sites (`PPR_Program_Sites`, the recreation and older adult centers), City of Philadelphia via the City ArcGIS: names, addresses, phone numbers and branch-page links on the Round 134 cards |
 | `markets.json` | `fetch_markets.py` → `bake_markets.py` | Farmers' Market Locations (`Farmers_Markets`, City of Philadelphia via OpenDataPhilly / City ArcGIS): names, hours, season, payments and websites shown on the tents' cards |
 | `landmarks.json` | `fetch_landmarks.py` → `bake_landmarks.py` | City Landmarks (`Landmark_Poly`, `Landmark_Points`, Office of Innovation and Technology via OpenDataPhilly / City ArcGIS): the names and positions of the city's schools, places of worship, parks, hospitals and other named places, for the search index |
@@ -57,10 +63,20 @@ serving them. SEPTA marks belong to SEPTA; the page is unaffiliated.
 | facade attributes: the `fa` values in the scene files and the packed `attr` word in `wide.b64` / `city.b64` | `fetch_opa.py` → `opa_join.py` → `patch_scenes_facade.py` | Office of Property Assessment property records (phl.carto.com) |
 | roof colours: `facade_palette.json` and the `rp` / roof indices | `roof_colors.py` → `patch_scenes_facade.py` | `CityImagery_2024_3in` orthophoto tiles (City of Philadelphia ArcGIS Online) |
 
-City datasets on OpenDataPhilly are generally released under CC-BY 4.0
-(https://creativecommons.org/licenses/by/4.0/); attribution ("City of Philadelphia" and the
-department named above) is required; the page's credit line carries it on screens wider than 900 px, and the Credits link (the About panel) carries it on every screen. Check the
-individual dataset page on OpenDataPhilly for any exception before reusing a file.
+Corrected Dec 2, 2026 (Round 277). This section used to say the City's datasets are generally
+CC-BY 4.0. They are not. Read on OpenDataPhilly that day, the Building Footprints page gives
+its license as the "City of Philadelphia License", and the research for the Dec 2 plan found
+the same label on most of the City's own datasets. That license is the City's Terms of Use
+and Disclaimer (https://github.com/CityOfPhiladelphia/terms-of-use/blob/master/LICENSE.md).
+It grants no explicit right to copy or republish and says nothing about commercial use either
+way; the City keeps all its proprietary rights in the data, gives no warranty, may change the
+terms without notice, has the user indemnify it, and names Pennsylvania law with the Eastern
+District of Pennsylvania or the Philadelphia Court of Common Pleas as the forum. It asks for
+no attribution; the About panel credits the City and the department for each dataset all the
+same. Only some datasets on the portal are Creative Commons (the Neighborhoods boundaries
+above). Not every dataset in the table was checked one by one: read a dataset's own page on
+OpenDataPhilly before reusing a file, and before any paid use of the page ask the City's open
+data office in writing (the Dec 2 plan's F8).
 
 ## Pennsylvania Historical and Museum Commission (public domain)
 
@@ -93,7 +109,7 @@ United States government and in the public domain.
 The traffic volumes in `traffic.b64` (`fetch_traffic.py` → `bake_traffic.py`) are annual
 average daily traffic counts from PennDOT's Roadway Management System (RMSTRAFFIC), published
 as open data on the Pennsylvania open-data portal. Attribution to PennDOT is carried in the
-credit line.
+About panel.
 
 ## Live feeds (fetched by the page, not embedded)
 
@@ -114,7 +130,8 @@ minutes, the permits in force with their purpose, dates and the city's permit li
 the page once it is three hours old), Amtrak train positions through the Amtraker API
 (https://amtraker.com, a community mirror of Amtrak's own tracker by piemadd, its data under
 the Open Data Commons Attribution License, ODC-By 1.0, which asks for prominent attribution:
-the credit line and the About panel name Amtraker; philly3d.com keeps a copy of the trains
+the credit shown as the city opens names Amtraker while the Trains layer is on (Round 277)
+and the About panel names it always; philly3d.com keeps a copy of the trains
 near the city refreshed every thirty seconds, the page pulls Amtraker itself when that copy
 is stale; Amtrak is a registered service mark of the National Railroad Passenger Corporation
 and the page is unaffiliated), PATCO's timetable from its public GTFS feed (the permalink its developer
@@ -153,7 +170,7 @@ Scores over the venues come from ESPN's public scoreboards at request time and a
 stored; the page credits ESPN and is unaffiliated. The wall-colour pass (`fetch_mapillary.py`,
 `bake_wall_colors.py`) uses Mapillary street-level imagery, licensed CC BY-SA 4.0
 (https://www.mapillary.com/terms): only derived block-face colours ship, never the images,
-and the credit line names Mapillary. Overture Maps
+and the About panel names Mapillary. Overture Maps
 buildings (`fetch_overture.py`, ODbL for its OSM-derived rows) were checked as a cross-check
 only; nothing from them ships.
 

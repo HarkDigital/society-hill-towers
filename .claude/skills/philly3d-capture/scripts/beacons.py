@@ -30,6 +30,31 @@ joined by dots and its entries by underscores, which a query never escapes):
   perf, settled, late: stl (stalls of 250 ms or more after Enter), prg, db, gbf, pl (pin landings), pt (the pins'
     captures), eh (eye-height bands), js (the JavaScript before the draw in five parts), fgl (frame gap after a landing
     frame against the rest), trm (the traffic reconcile's worst ms), an.
+  Round 277, the cost trials (ABTRIAL in app.js: ?abtrial=<switch>, or a 1.5 s press on the Graphics strip's label):
+    ab, on the perf, settled and late beacons once a trial has run and on one more sent as a queue ends (st abtrial1,
+    abtrial2, ...: the same run fields at that moment). Trials are joined by underscores; a trial is the switch's name
+    and eight numbers in tenths of a ms: the frame interval's mean in the A windows (today's state) and in the B windows
+    (the switch's other state), the null pair's second window less its first (nothing flipped: the noise), the spread
+    (the standard deviation of each B window less the mean of the A windows either side of it), then the JavaScript
+    before the draw in A and in B and the draw call's own CPU in A and in B. decode gives them in ms and adds
+    a_minus_b_ms, what today's state costs over the other one; read it against null_ms and spread_ms (a difference
+    inside them is no difference), and flat where every window read alike to a tenth: the display paced both arms (a
+    browser that holds each frame for the next refresh, headless Chrome on a fast machine), so a cost under one refresh
+    would not show there and only the JavaScript's parts say anything. name.v is a switch that had nothing to switch
+    where the trial stood (walkers from the air, the buildings' shade at night). A trial that did not finish is
+    name.x<letter>.<seconds>, decoded as state 'stopped' with why and after_s. The letter is what stopped it (AB_WHY,
+    the page's own words): t touch (a touch, a key or the wheel), h hidden (the page was hidden: the phone locked, the
+    app left), m moved (the eye moved), g gap (a frame of 4 s or more), r resize, f gfx (the Graphics choice changed),
+    e threw (the switch's own code threw), d dbg (the probe stopped it), w waited (a long press's queue found no still
+    eye in 90 s and drew nothing: the trial named is the one that was next), b failed (the tool's own fault: the page
+    drew on). after_s is the whole seconds the queue had run when it stopped (for w, had stood armed): a long press's
+    queue starts 3 quiet seconds after the press (and 20 s after Enter at the soonest), so a hide about 27 or 57 s in
+    is an Auto-Lock of 30 s or a minute. A bare x is a reason the page gave no letter (none today). A queue that was
+    stopped sends its abtrial beacon too, measured or not.
+    wk, beside ab wherever it rides: how the screen wake lock answered the last queue's ask, 0 no wake lock in that
+    browser, 1 asked and not answered while the queue ran, 2 granted, 3 refused. Read a hidden stop against it: refused
+    or none and the phone's own Auto-Lock ended the queue; granted and a hide all the same is a lock that does not hold
+    the screen there, or a hand on the side button.
   part two, the cold run on demand and the link probe:
     every beacon of a load salted by ?cold=<n>: cs (the n). Such a load is a dev's cold run, never a visitor's: it is
       printed 'salted' and reduced apart, so the cold medians are the public's own.
@@ -58,6 +83,43 @@ one can be reduced at another line. gf's last two numbers (the review): the ms t
 state, 0 laid throughout, 1 stopped at a slow call, 2 never laid (a touch device, or an engine that is not Chromium: WebKit's
 fenceSync waits for the GPU process, 0.3 to 2.7 s a load when measured), 3 no fenceSync. Where the state is 2 read the waits
 after a flush in gy instead.
+
+Round 277 (Step 0 of the Dec 2 plan: read before spending) added, and --all prints each decoded:
+  ready: cap's letters f (EXT_color_buffer_float: a float target can be drawn into), h (EXT_color_buffer_half_float) and l
+    (OES_texture_float_linear), and a fourth number, the most anisotropy the context grants (0 with none).
+  perf, settled, late: tf, draw calls and thousands of triangles by family, the mean of one drawn frame in 31 since Enter
+    (the main pass's render lists walked as three left them, counted the way three draws them; no GL call): the building
+    chunks, the pulled walls, the flats and their tiles, the trees, the other instanced meshes, the pins' depth image,
+    the rest; then 'three', three's own calls and triangles for the main pass of the same frames (the families less the
+    pins add up to it, to the rounding of six means), then frames (the frames sampled), threw (walks that threw) and
+    walk_us (a walk's mean microseconds). The pins' numbers are a mean over EVERY sampled frame like the others, a frame
+    that drew no image counting nothing: what the image costs a frame on average, never the size of one capture (that
+    is pt's tris_k and calls, about three times as much where one frame in three draws one). It misses the shadow maps'
+    passes, the mirror, the lamp, car and canopy maps, the city's probe and the post chain. (A step beacon's tf is
+    another thing: the traffic step's fleet ms.)
+    pl gains fences (the fences the pins' reads laid), fence_ms (the ms of those fenceSync calls with their flush),
+    poll_ms (the ms of the status polls while a read was in flight) and read_ms (the ms of the reads into the pack
+    buffer each fence follows): fence_ms over fences is what one fenceSync costs on that engine (WebKit's waits for the
+    GPU process; the pins lay one every few frames on every device, a phone too), and read_ms says whether the wait
+    fell in the read before it. All six of pl's numbers are SUMS SINCE THE LOAD, as the landings always were: the pins
+    count from the first frame, the orbit before Enter included, so a beacon read alone is the whole load so far (late's
+    is ten minutes of fences, not its own seven) and a beacon that never arrives loses nothing. So --all prints, under
+    each run beacon, 'pl in its own window' (window()): its numbers less those of the run beacon before it in the same
+    load (perf's window is the load so far, settled's the two minutes since perf, late's the seven since settled), with
+    the seconds the window ran and what a call cost in it: ms_a_landing, ms_a_fence and ms_a_read (the read into the
+    pack buffer, the fence, the status polls and the landing together, over the fences: everything one read behind a
+    fence costs the main thread). Each sum is rounded to a whole ms as it is sent, so a window is good to a ms; where a
+    run beacon is missing the window runs from the one before it and says so by its seconds; and where a sum FELL (two
+    loads' lines run together, which this reader's grouping by address and agent cannot always tell apart) nothing is
+    subtracted and the line says that instead.
+  settled alone: tt, the five largest textures by the page's own accounting as (name, megabytes): the name is the
+    texture's own where it has one, else the uniform a scene material reads it through or the userData key its mesh
+    keeps it under (wallTex: a pulled wall mesh's records), one of three's own slots (map, alphaMap, envMap) after the
+    mesh's name or, where the mesh has none, its program's tag (__dbg.PERF.programs() lists the tags); 'rt' for one no
+    scene material reads that a framebuffer has attached, 'tex' for one neither names; its level 0's size after a
+    dash. cv: the canvases textures still hold as their images (pixels and all), their megabytes at four bytes a pixel
+    and the ms of the scene walk that found tt and cv. cv is a floor: a canvas held only by a closure is not seen.
+    __dbg.PERF.textures() on a dev page lists every name with its count and megabytes.
 """
 import collections
 import re
@@ -76,7 +138,7 @@ FIELDS = {
     'gbf': ('chunks_mb', 'roads_mb', 'flats_mb', 'instanced_mb', 'rest_mb', 'unsized'),
     'on': ('objects', 'matrix_us'),
     'stl': ('stalls', 'ms', 'with_programs', 'with_programs_ms', 'longest_ms'),
-    'pl': ('landings', 'ms'),
+    'pl': ('landings', 'ms', 'fences', 'fence_ms', 'poll_ms', 'read_ms'),   # Round 277: the pins' own fenceSync calls, status polls and reads into the pack buffer
     'pt': ('captures', 'tris_k', 'calls', 'cpu_tenths_ms', 'near'),
     'eh': ('under_12m', 'to_150m', 'to_755m', 'above'),
     'js': ('land_tenths', 'sim_tenths', 'live_tenths', 'steps_tenths', 'pins_tenths', 'frames'),
@@ -87,12 +149,20 @@ FIELDS = {
 }
 # the list fields: an entry's numbers
 LISTS = {'fll': ('step', 'flushes', 'ms', 'programs'), 'gi': ('step', 'yields', 'ms')}
+AB = ('switch', 'a_ms', 'b_ms', 'null_ms', 'spread_ms', 'jp_a_ms', 'jp_b_ms', 'jr_a_ms', 'jr_b_ms')   # Round 277: a cost trial of the ab field (tenths of a ms on the wire)
+AB_WHY = {'t': 'touch', 'h': 'hidden', 'm': 'moved', 'g': 'gap', 'r': 'resize', 'f': 'gfx', 'e': 'threw', 'd': 'dbg', 'w': 'waited', 'b': 'failed'}   # Round 277: what stopped a trial, the letter after its x (app.js's AB_WHY, turned round)
+AB_WAKE = {0: 'no-wake-lock-here', 1: 'asked-no-answer', 2: 'granted', 3: 'refused'}   # Round 277: wk, how the screen wake lock answered the last queue
 FENCE_STATE = {0: 'laid', 1: 'stopped-at-a-slow-call', 2: 'never-laid-here', 3: 'no-fenceSync'}
 PROBE_STATE = {1: 'whole', 2: 'stopped-early', 3: 'nothing-to-probe-with', 4: 'a-copy-did-not-link', 5: 'gl-error', 6: 'threw'}
-CAPS = {'a': 'ASTC', 'b': 'BPTC', 's': 'S3TC', 'r': 'RGTC', 'e': 'ETC2', '1': 'ETC1', 'p': 'PVRTC', 'k': 'parallel-compile', 't': 'gpu-timer'}
+CAPS = {'a': 'ASTC', 'b': 'BPTC', 's': 'S3TC', 'r': 'RGTC', 'e': 'ETC2', '1': 'ETC1', 'p': 'PVRTC', 'k': 'parallel-compile', 't': 'gpu-timer',
+        'f': 'float-target', 'h': 'half-float-target', 'l': 'float-linear'}   # Round 277
+# Round 277: tf's families in order (each calls.thousands of triangles), three's own count after them, then the tail
+TF_FAMS = ('chunks', 'walls', 'flats', 'trees', 'instanced', 'pins', 'rest', 'three')
+TF_TAIL = ('frames', 'threw', 'walk_us')
 READY2 = ('cold', 'cs', 'lk', 'l5', 'pp', 'ppk', 'tu', 'fll', 'gw', 'gi', 'gy', 'gf', 'hd', 'hn', 'bl', 'cap', 'db', 'gbs', 'gbf', 'on', 'an', 'wn', 'ws', 'fs', 'rs', 'ix')
 ENTER2 = ('cold', 'f1', 'f1p', 'f1k', 'f1t', 'f15', 'lit', 'eb', 'tap')
-RUN2 = ('stl', 'prg', 'db', 'gbs', 'gbf', 'pl', 'pt', 'eh', 'js', 'fgl', 'trm', 'an', 'ax', 'wp', 'as')
+RUN2 = ('stl', 'prg', 'db', 'gbs', 'gbf', 'pl', 'pt', 'eh', 'js', 'fgl', 'trm', 'an', 'tf', 'tt', 'cv', 'ax', 'wp', 'as')   # Round 277: tf, tt, cv (tests/test_astc.py keeps 'as' last)
+RUN2 += ('ab', 'wk')   # Round 277: the cost trials (ABTRIAL), and the wake lock's answer beside them
 
 
 def num(v):
@@ -116,6 +186,32 @@ def decode(key, value):
         return d
     if key in LISTS:
         return [dict(zip(LISTS[key], [num(x) for x in e.split('.')])) for e in value.split('_') if e]
+    if key == 'ab':   # Round 277: the cost trials, a dict a trial
+        out = []
+        for e in value.split('_'):
+            p = e.split('.')
+            if len(p) == 2 and p[1] == 'v':
+                out.append({'switch': p[0], 'state': 'nothing-to-switch'})
+                continue
+            if len(p) > 1 and p[1][:1] == 'x':   # a stopped trial: x and its reason's letter, then the seconds the queue had run (a bare x: a reason the page gave no letter)
+                d = {'switch': p[0], 'state': 'stopped'}
+                if p[1][1:]:
+                    d['why'] = AB_WHY.get(p[1][1:], p[1][1:])
+                if len(p) > 2:
+                    d['after_s'] = num(p[2])
+                out.append(d)
+                continue
+            d = {'switch': p[0]}
+            for k, v in zip(AB[1:], p[1:]):
+                d[k] = num(v) / 10 if isinstance(num(v), int) else v
+            if isinstance(d.get('a_ms'), float) and isinstance(d.get('b_ms'), float):
+                d['a_minus_b_ms'] = round(d['a_ms'] - d['b_ms'], 1)
+                if d['a_ms'] == d['b_ms'] and d.get('null_ms') == 0 and d.get('spread_ms') == 0:
+                    d['flat'] = True   # every window alike to a tenth: the display paced both arms, and a cost under one refresh would not show
+            out.append(d)
+        return out
+    if key == 'wk':   # Round 277: the wake lock's answer
+        return AB_WAKE.get(num(value), value)
     if key in ('l5', 'f15'):
         return [(e.rsplit('.', 1)[0], num(e.rsplit('.', 1)[1])) for e in value.split('_') if '.' in e]
     if key == 'gw':
@@ -124,7 +220,21 @@ def decode(key, value):
         return {'steps': len(w), 'ms': sum(x for x in w if isinstance(x, int)), 'longest': [(i, ms) for ms, i in top if ms > 0]}
     if key == 'cap':
         p = value.split('.')
-        return {'formats': [CAPS.get(c, c) for c in p[0] if c != '0'], 'max_texture': num(p[1]) if len(p) > 1 else '', 'max_samples': num(p[2]) if len(p) > 2 else ''}
+        d = {'formats': [CAPS.get(c, c) for c in p[0] if c != '0'], 'max_texture': num(p[1]) if len(p) > 1 else '', 'max_samples': num(p[2]) if len(p) > 2 else ''}
+        if len(p) > 3:   # Round 277: the most anisotropy (a line from before it has three numbers and still reads)
+            d['max_anisotropy'] = num(p[3])
+        return d
+    if key == 'tf':   # Round 277: a family as (calls, thousands of triangles), the mean of the sampled frames
+        e = [x.split('.') for x in value.split('_') if x]
+        d = {n: (num(x[0]), num(x[1]) if len(x) > 1 else '') for n, x in zip(TF_FAMS, e)}
+        if len(e) > len(TF_FAMS):
+            d.update(zip(TF_TAIL, [num(x) for x in e[len(TF_FAMS)]]))
+        return d
+    if key == 'tt':   # Round 277: the largest textures as (name, megabytes): the last number is tenths of a megabyte
+        return [(e.rsplit('.', 1)[0], num(e.rsplit('.', 1)[1]) / 10 if e.rsplit('.', 1)[1].isdigit() else e.rsplit('.', 1)[1]) for e in value.split('_') if '.' in e]
+    if key == 'cv':   # Round 277: the canvases textures still hold, their megabytes (sent in tenths), the walk's ms
+        p = [num(x) for x in value.split('.')]
+        return {'canvases': p[0], 'mb': p[1] / 10 if len(p) > 1 and isinstance(p[1], int) else '', 'walk_ms': p[2] if len(p) > 2 else ''}
     return value
 
 
@@ -149,6 +259,37 @@ def probe(d):
 
 def decoded(q, keys):
     return {k: decode(k, q.get(k)) for k in keys if q.get(k) not in (None, '')}
+
+
+# Round 277 (the review): the run fields whose numbers are sums since the load (FIELDS names them). The page keeps them
+# that way on purpose (a beacon lost on the way loses nothing, and pl's first two numbers always were), so a beacon's own
+# window, which is what the plan asked for, is taken here: see window()
+SUMS = ('pl',)
+
+
+def window(key, value, before=None):
+    """A field of sums since the load (pl) as one beacon's own window: its numbers less those of the run beacon before it
+    in the same load (`before`, that beacon's value of the field), or the numbers as they came where it is the load's
+    first (`before` empty: the window is the load so far). The page rounds each sum to a whole number as it sends it, so
+    a difference is good to a unit. None where there is nothing to read, or where a sum FELL, which one load's never
+    does: the line before is then another load's and nothing may be subtracted. A number the beacon before did not carry
+    is left out. pl's window gains what a call cost in it: ms_a_landing, ms_a_fence (the fenceSync with its flush) and
+    ms_a_read (the read into the pack buffer, the fence, the status polls and the landing, over the fences)."""
+    ints = lambda v: [num(x) for x in v.split('.')] if v else []
+    now, was = ints(value), ints(before)
+    if not now or not all(isinstance(x, int) for x in now + was):
+        return None
+    d = now if not was else [a - b for a, b in zip(now, was)]
+    if any(x < 0 for x in d):
+        return None
+    w = dict(zip(FIELDS[key], d))
+    if key == 'pl':
+        per = lambda ms, n: round(ms / n, 2) if n else ''
+        w['ms_a_landing'] = per(w.get('ms', 0), w.get('landings', 0))
+        if 'fence_ms' in w:
+            w['ms_a_fence'] = per(w['fence_ms'], w['fences'])
+            w['ms_a_read'] = per(w['ms'] + w['fence_ms'] + w.get('poll_ms', 0) + w.get('read_ms', 0), w['fences'])
+    return w
 
 
 LINE = re.compile(r'^(\S+).*\[([^\]]+)\] "(?:GET|POST) /b\?(\S+)')
@@ -219,7 +360,7 @@ def main():
     for L in loads_of(path):
         ev = L['ev']; q0 = ev[0][2]
         ready = [e for e in ev if e[0] == 'ready']; steps = [e for e in ev if e[0] and e[0].startswith('step:')]
-        enter = [e for e in ev if e[0] == 'enter']; perf = [e for e in ev if e[0] in ('perf', 'settled', 'late')]
+        enter = [e for e in ev if e[0] == 'enter']; perf = [e for e in ev if e[0] in ('perf', 'settled', 'late') or (e[0] or '').startswith('abtrial')]   # Round 277: and a cost trial queue's own beacon
         kind, name = device(L)
         # Round 229: a bail is the first hide before Ready, paired here with whether Ready came later in the same load; a
         # lost context is printed whatever else the load sent (a computer's is d=1)
@@ -258,9 +399,24 @@ def main():
                 print('    last session\'s crumb (pc):', q0.get('pc'), 'at step', q0.get('pv', ''))
             for st, t, q in enter:
                 print('    enter, round two:', decoded(q, ENTER2))
+            was = {}   # Round 277 (the review): for each field of sums, the run beacon before this one that carried it
             for st, t, q in perf:
                 print('    ', st, {k: q.get(k) for k in ('p50', 'p95', 'calls', 'tris', 'dpr', 'fg', 'jp', 'jr', 'dc1', 'dcn', 'poc', 'pos', 'gt', 'gtn', 'pr', 'rf', 'cm', 'sdn', 'sfd', 'gb')})
                 print('    ', st + ', round two:', decoded(q, RUN2))
+                # the sums since the load as this beacon's own window (window()): perf's is the load so far (the pins count
+                # from the first frame, before Enter), settled's the two minutes since perf, late's the seven since settled
+                for k in SUMS:
+                    own = window(k, q.get(k))   # the sums as they came: None where the beacon carries none that read
+                    if own is None:
+                        continue
+                    b = was.get(k)
+                    w = window(k, q[k], b[2]) if b else own
+                    if w is None:   # readable alone and not against the beacon before: a sum fell
+                        print('    ', f"{st}, {k}: a sum fell since {b[0]}, which one load's never does (two loads' lines run together): nothing subtracted")
+                    else:
+                        span = f"the {round((t - b[1]) / 1000)} s since {b[0]}" if b else 'the load so far' + (f", {round((t - rt) / 1000)} s from Ready" if t >= rt else '')
+                        print('    ', f"{st}, {k} in its own window ({span}):", w)
+                    was[k] = (st, t, q[k])
     print('\nMEDIANS by (device, tier, cold or warm): t0, boot, build, gaps, ready, enter_gap (gaps and ready less the link probe\'s own ms where one ran)')
     for k, v in agg.items():
         med = lambda i: statistics.median([x[i] for x in v if x[i] is not None]) if any(x[i] is not None for x in v) else None

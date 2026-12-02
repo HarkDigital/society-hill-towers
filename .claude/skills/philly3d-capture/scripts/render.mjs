@@ -13,8 +13,18 @@
 //   --eval <file.js> runs that file's expression in the page after the last pose and prints its value (a probe).
 //   --png saves lossless PNGs (for flicker_diff.py) in place of the JPEGs.
 //   --dom captures the composited page (Page.captureScreenshot) so the DOM labels, placards and cards show over the canvas;
-//     the canvas alone (the default) never carries them. A phone's shot is in device pixels (1.25 times --w and --h).
+//     the canvas alone (the default) never carries them. A phone's shot is in device pixels (--dsf times --w and --h, 1.25
+//     times unless --dsf says otherwise).
 //   --touch emulates a phone (touch points, mobile metrics, pixel ratio 1.25): the page's isTouch path; use --w 740 --h 360.
+//   --dsf <k> (Round 277) sets the phone's device pixel ratio under --touch, 1.25 unless given (0.5 to 4; without --touch it
+//     does nothing). The page reads it as the display's own ratio, so --dsf 3 is an iPhone's screen, and a --dom shot of
+//     --w 956 --h 440 is 2868 by 1320. Given, the browser itself is started at that scale (--force-device-scale-factor),
+//     as a device runs: the override's emulated ratio alone still lays a 0.5px border as one CSS pixel (measured: 1px, three
+//     device pixels at 3), where a phone lays it as one device pixel (0.333px), so the HUD's hairlines only show this way.
+//     Left out, the ratio is the emulated 1.25 it always was, so older sets compare. It does not pin what the city is
+//     drawn at: put dpr=1.6 in --query for the ratio a phone's Auto rests at (the browser then stretches the canvas to the
+//     screen, as the phone does). A shot at a ratio the phone never draws (dpr=3) shows a sharpness it does not have:
+//     never use one as a picture of the app.
 //   The first pose's clock rides the link (#t=YYYYMMDD,minutes) so the page's FIRST frame is drawn under it. Since Round 229
 //     the page draws that frame itself, from a timer, before this tool can set a clock (Enter lights only after it), and
 //     without the pin it is drawn at the real hour and date: whatever a first frame seeds then shows in the capture (the
@@ -36,6 +46,8 @@ const pos0 = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1]
 const PNG = args.includes('--png');
 const DOM = args.includes('--dom');   // Page.captureScreenshot: the HUD, the labels and the cards with the canvas (Round 246)   // lossless captures (flicker_diff.py: a jpeg's own noise swamps the count)
 const W = +opt('w', 1280), H = +opt('h', 800), gpu = opt('gpu', 'metal'), FR = +opt('frames', 24);
+const TOUCH = args.includes('--touch'), DSF_GIVEN = args.includes('--dsf'), DSF = DSF_GIVEN ? +opt('dsf') : 1.25;   // --dsf <k>: the phone's device pixel ratio under --touch (Round 277; see the header)
+if (!(DSF >= 0.5 && DSF <= 4)) { console.error('--dsf takes a ratio from 0.5 to 4 (1.25 unless given), not ' + opt('dsf')); process.exit(2); }
 const freePort = () => new Promise((res) => { const sv = net.createServer(); sv.listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => res(p)); }); });
 let url = pos0[0], posesPath = pos0[1], outdir = pos0[2], server = null;
 if (opt('dir')) {
@@ -74,6 +86,7 @@ mkdirSync(outdir, { recursive: true });
 const udd = mkdtempSync(path.join(os.tmpdir(), 'p3d-render-'));
 const flags = ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + udd, '--no-first-run', '--no-default-browser-check',
   '--window-size=' + W + ',' + H, '--ignore-gpu-blocklist', '--enable-gpu-rasterization'];
+if (TOUCH && DSF_GIVEN) flags.push('--force-device-scale-factor=' + DSF);   // --dsf: the browser's own scale, so borders under a CSS pixel snap as a device's do
 if (gpu === 'swiftshader') flags.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader'); else flags.push('--use-angle=metal', '--enable-webgl');
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [...flags, 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -94,9 +107,9 @@ const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
 const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
 const S = (m, p) => send(m, p, sessionId);
 await S('Runtime.enable'); await S('Page.enable');
-if (args.includes('--touch')) {   // a phone: touch points and mobile metrics, so the page takes its isTouch path (fewer trees, half textures, no post)
+if (TOUCH) {   // a phone: touch points and mobile metrics, so the page takes its isTouch path (fewer trees, half textures, no post)
   await S('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await S('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1.25, mobile: true });
+  await S('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DSF_GIVEN ? 0 : DSF, mobile: true });   // 0: the browser's own ratio, which --dsf set
 } else await S('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
 // rAF held: frames are driven by __dbg.frameOnce, so a capture is exactly the frame drawn
 await S('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__held = []; window.requestAnimationFrame = (cb) => { window.__held.push(cb); return 0; };' +

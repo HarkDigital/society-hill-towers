@@ -22,7 +22,11 @@ class LabelMemo(unittest.TestCase):
 
     def test_key_and_allow_list(self):
         self.assertIn("[BUILD_ID, isTouch ? 't' : 'd', TIER, GFX.pick || ''].join('|')", SRC)
-        self.assertIn("/^(dev|dpr|gfx|cold|coldms|probe|probe4)(=|$)/", SRC)
+        # Round 277: credit joined. ?credit=0 keeps a DOM chip off the screen and the city under it is the same city; off
+        # the list, a load with that hatch lost its kept fit (lm 0), which no hatch may cost. A flag belongs here only
+        # if no street's lettering can differ under it (tests/test_credit_chip.py runs this line for the hatch)
+        # the merge: Round 277's other flags joined by the same rule, none of them anything a label is fitted to
+        self.assertIn("/^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius)(=|$)/", SRC)
         self.assertIn("!/[?&]memo=0\\b/.test(location.search)", SRC)
 
     def test_read_before_the_ground(self):

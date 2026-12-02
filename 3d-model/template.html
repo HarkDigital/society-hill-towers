@@ -33,9 +33,15 @@
 </style>
 </head>
 <body>
+<!-- Round 277: the phone's HUD (style.css, body.hud2: the type floor, the 44 px targets, the hairlines) hangs on this class.
+     It is set here so the first paint already has it and the load line never changes size under the reader; ?hud=old
+     leaves it off, which is the sheet as it was before the round. app.js reads the same flag once (HUD_NEW) and keeps the
+     class true. -->
+<script>if (!/[?&]hud=old\b/.test(location.search)) document.body.classList.add('hud2');</script>
 
 <div id="appUI" inert>
 <canvas id="gl" aria-label="Interactive 3D model of Philadelphia"></canvas>
+<div id="creditchip" role="note" aria-label="Map credits" hidden><span>Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></span><span id="creditTrains" hidden>Trains: Amtraker</span><span><a href="#" id="creditMore" title="Data and credits">Credits</a></span></div>
 
 <header id="brand" aria-label="Philly3D">
   <svg class="brandmark" viewBox="0 0 512 512" aria-hidden="true">

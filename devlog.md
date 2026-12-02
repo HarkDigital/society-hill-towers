@@ -15383,3 +15383,278 @@ passes is gone on a hit too (unmeasured apart: within the noise of the far steps
 launch after a build's first: about 0.6 to 0.9 s on the trimmed fit, judged from `lf` and `lm` on its step beacons. A
 first launch of each build (the one that also pays any cold shader compile) is unchanged.
 
+
+## Round 277 — the phone plan's first deploy: the instruments, a steadier night, the credit back on the screen (Dec 2)
+
+Mike, Nov 30: "Take a look at this app. Plan a bunch of items that can make it look sharper and more realistic on a
+phone. Also give me a separate breakdown of things we could add or do with this that would make it marketable. I would
+like to come up with some strategy to make this profitable." He approved the plan on Dec 2. Its record is
+`.audit/2026-12-01-phone-and-profit/` (19 research agents over the phone's render path and the market, ten skeptics;
+`PLAN.md` as approved, `verdicts.json` the corrected spec for every item), and the root `PLAN.md` carries its status.
+His answers: a side business; all four ways of earning; everything the app does today stays free; about $100 a month
+before revenue; he is the public face. This round is the plan's Step 0 (the instruments), the free half of phone Batch 1
+and the Foundation's F2 (the credit): nine items, each built in its own worktree by an implementer and an adversarial
+reviewer, then merged, built and compared by the lead. JavaScript, CSS and data only: no shader text, hook or program
+key changed, so no device compiles anything again.
+
+What his iPhone said first (the app's beacons, Nov 26 to 30, six sessions): the full city (tier 0) with no death since
+Round 271's reset; 661 MB at Ready, 777 to 792 in flight; Auto resting at ratio 1.6, which is 1529 by 704, 28% of the
+screen's own pixels; a frame of 33 to 58 ms at the median, set by the scene and not the pixel count (the 1.25 and 1.6
+rungs overlap). So the phone's memory has room and its frame does not, and every item that adds triangles waits for a
+price read on the device itself.
+
+**The beacons' new fields (Step 0, read before spending; nothing drawn).** `cap` now says whether a float target can be
+drawn into and how much anisotropy the context grants (`absre1pktfhl.16384.4.16` in headless Chrome on this Mac), and
+the ready beacon at its worst is 3,145 bytes, six more. `tf` is a drawn frame's calls and triangles by family, one frame
+in 31 after Enter, read off three's own render lists and counted as r149 draws an item: at eight poses on each path the
+walk's sum was `renderer.info` to the triangle and a walk took about 0.1 ms; headless on the phone path a flight drew
+6.1 M triangles in 557 calls (the flats 2.10 M, the chunks 1.25 M, the pulled walls 1.07 M, the rest 0.91 M, the other
+instanced meshes 0.71 M, the trees 0.10 M). The pins' own image is about 1.6 M more each time it is drawn, about one
+frame in three, and `tf` carries it as it carries every family, a mean over all the sampled frames (about half a
+million), so one capture's size is `pt`'s. The review made the walk file a mesh of several materials group by group;
+four meshes carry several on either path and none straddles the flats' line, so no count moved. `tt` names the five
+largest textures on the settled beacon (the shadow map 16.0 MB, the street names' atlas 11.7, the pin badges' and the
+neighborhood names' 10.6 each, then a 768 by 1,024 render target at 6.0, or the people's atlas at 11.9 once the eye has
+been down among them) and `cv` the canvases textures still hold (11 to 16 and 9.9 MB on the phone path, 8 MB of it the
+badges' canvas; a floor, since no `getContext` is wrapped). The verifiers' question about the pins' fence: yes,
+`pinOccIssue` lays it on every WebGL 2 device, a phone too, one drawn frame in four in flight, with nothing like
+`FENCE_OK` in the way, so `pl` now carries the fences, their fenceSync ms, the status polls' ms and the reads' ms. The
+plan asked for those per beacon window and the page sends them as sums since the load, as `pl`'s landings always were
+(the pins count from the first frame, before Enter, and a beacon that never arrives then loses nothing), so the reader
+takes the window: `beacons.py --all` prints `pl in its own window` under each run beacon, its sums less those of the run
+beacon before it, with what a fence, a landing and a whole read cost in it. Headless Chrome reads 0.01 to 0.04 ms a
+fence, and in one recorded run a landing cost 0.78 ms in the load's first minute and 3.94 in the two after it, which the
+sums alone (2.68) would have hidden; the iPhone's next beacons say what WebKit's fence costs. It misses the shadow maps'
+passes.
+
+**The trial tool (Step 0).** An iPhone has no GPU timer and WebKit's fenceSync waits, so `ABTRIAL` reads a look's cost
+as the change in the frame interval: per switch a null pair and nine alternating windows of 40 frames (4 left out after
+each flip), the ratio pinned and the pace lifted, each window's mean without its slowest fifth, with the JavaScript
+before the draw and the draw call's CPU beside it. `?abtrial=<name>` arms it, and in the app a 1.5 s press on the word
+Graphics in the Layers panel runs the queue under 'Measuring, hold still'; any input ends it with everything it held
+back, and a crumb written while it runs ends `,ab1` and is no death. Headless on the phone path a queue of five moved
+none of the page's counters (the pace's, the perf ring, `dpm`, `dpf`, `js`, the stalls), and the programs kept one
+fingerprint with main's page, before and after. The review asked that the first run on a phone explain itself, since the
+app has no console. A trial that did not finish is now `name.x<letter>.<seconds>` on the wire: a touch, a hidden page, a
+moved eye, a 4 s frame, a resize, the Graphics choice, a switch that threw, the probe, a long press's wait given up
+after 90 s, or the tool's own fault, with the seconds the queue had run. A stopped queue sends its `abtrial<n>` beacon
+whether or not it measured anything: hidden inside its first trial it had nothing to send, and past the ten-minute
+beacon its stop would never have left the phone. `wk` beside it says how the screen wake lock answered: 0 none, 1 no
+answer, 2 granted, 3 refused. Headless on the phone path it read 2 on localhost, 3 with the request made to reject and 0
+with the property shadowed, and the stops read `null.xd.2`, `null.xh.3`, `null.xt.1`, `null.xr.1`, `null.xm.1` and, with
+the machine's first call made to throw, `traffic.xb.0` with the page drawing on. Served as philly3d.com over plain http,
+where Chrome has no wake lock, a long press kept from a still eye sent `null.xw.90` on `abtrial1` at 94 s, a real touch
+`null.xt.4`, a hide `null.xh.3` and a whole queue its result, each with `wk=0`, and the settled beacon at three minutes
+carried both fields. A death in a trial keeps the deaths counted before it, as a crumb left at the gate does. There
+every interval read 16.7 ms, Chrome holding each frame for the refresh: the frame interval is a phone's reading, and no
+phone has read it yet. Nor is it known what the app's web view answers the wake lock; the first run's `wk` decides
+between a native keep-awake and a shorter queue.
+
+**The ladder (Batch 1 item 1).** Mike, Round 204: "when flying around at night there is a sharp decline in image quality
+occasionally". His night beacons read `dpf` 160:74.125:60: the step from 1.6 to 1.25 bought 19% of the frame, cost 39%
+of the pixels, and neither rung held 30 frames a second (Nov 26 to 30: 32 to 73 ms at 1.6 against 33 to 89 at 1.25,
+`dpm` 1.45 to 1.58). `dprJudge` now keeps a step down on a paced phone only when the trial rung's mean also reaches the
+pace (`DPR_BUDGET.slow`, 43.3 ms at a 30 pace; `DPR_REACH`, set by `dprPace`); where both rungs miss it the sharper one
+stays, the refusal held as any refused step down's, so a steady night dips for one 2.7 s trial about every five minutes.
+Headless on the phone path at a 3x device scale, the page's own controller fed ten minutes of that night: 99.1% of it at
+1.6 (1529 x 704, `dpt` 0.2.1.0, `dpl` 1.25), where main and `?dprnight=old` walked down to 1.0 (956 x 440, `dpt`
+2.0.1.2) change for change; a computer on Smoother kept its step as before, and no program or beacon field was added.
+Known edges, each a test: a phone that enters at night stays on Auto's 1.25 (the step up's rule is unchanged), a rung
+between that misses the pace holds the phone above a floor that would reach it, and a fill-bound phone no rung of which
+reaches the pace keeps the rung it stands on. The rule has no smoothness floor: it is Mike's standing choice, sharpness
+over smoothness on a phone, taken at its word, and his to change if a night ever stutters for it.
+`tests/test_dpr_controller.py` (10 new, 32); `__dbg.PERF.dprReach`.
+
+**Anisotropy as sampler state alone (item 3; the verifiers' A8 and C1).** Every level goes through `anisoSet(texture,
+name, now, was)`, and `?aniso=old` puts each back. A phone's wave slopes, pier deck and white water, the venues' four
+pictures and the shopfronts' picture and mask go from 4 (the venues' 2) to 8; on every device each facade mask takes its
+picture's 8 (the fronts', the tiles', the street floors', the town atlas's: 1 before, so at a slant the picture stayed
+sharp while its mask came from a coarser mip) and the ground plane goes from 8 to 16 (the streets' textures, the ground
+art, the canopy, the flat and the pitched roofs' atlases). Found on the way: the near lamp map's level had never reached
+the GPU, on a phone or a computer, because the half-float target's status check bound it, and three set its parameters,
+before the level was assigned. The first cut moved the assignment; the review held that from none to 8 is not the 4 to 8
+the plan priced, and measured it buys nothing an eye finds: with the scene held still on one page, four night views of
+Spruce Street from 3 to 16 m, it moves 54 to 211 of the phone path's 1.08 million pixels by over 8 levels (0.005 to
+0.02%, the floor under 0.01%) and 70 to 425 of the computer path's 1.02 million. So the pools are read as Round 276 read
+them and `?aniso=pools` sets the level for another look. The review also asked for a device's cost before the item stays
+on, and that is still owed: `anisoLive('old' | 'new' | 'pools')` sets the GPU's levels on a running page (one
+texParameterf a texture through three's own binding, no upload, no compile, nothing that waits; each arm equal to its
+boot texture for texture, in the tests and on the page), which is the switch the trial takes. Measured headless: by
+default 59 samplers differ from Round 276's on the phone path and 72 on the computer's; under the hatch all 200 and 242
+textures read as Round 276's. With the scene held still, the phone path at 1529 by 704: by day 333 to 407 pixels move by
+over 8 levels (0.03 to 0.04%), which nobody will see; after dark 2,744 to 6,257 (0.25 to 0.58%), the lit windows of a
+wall seen at a slant losing their speckled rims. The computer path: 706 to 1,016 by day, 2,275 to 6,925 after dark. Cost
+on the Mac, a paired GPU timer through the live switch, 300 to 600 pairs a pose on a GPU shared with other renders: not
+resolvable from zero. The phone path's whole item read +0.02 to +0.35 ms a frame over seven readings (95% intervals
+inside -0.6 to +0.8) beside null arms of -0.03 and +0.37; the computer path's read -0.05 to -0.36 with intervals
+spanning zero. Not measured: the iPhone, and a weak integrated GPU on a computer.
+
+**Five constants (items 8, 9, 11 and 12), none a shader's text.** Four are on by default with their hatches; the fifth,
+a phone's near lamp map at 512 px, was built, measured and left off at the review. No cloud's shadow under a cloudless
+sky, on every device: `cloudShU.uCloudSh` is times `smooth(0.003, 0.03, WX.cover)` under REAL, so at cover 0 the patches
+go (3.65% of the ground in view from 1,100 m at noon came up by over 8 levels, none went down) and `?wx=clear`, which
+carries 8% cover, is the same to 0.02% of pixels; `?cloudsh=old`. A phone's canopy map is 4096 m, 4 m a texel on HIT's
+own cells: `__dbg.PERF.bshGrid()` reads 16,384 of 16,384 texels equal to their sweep cell where 4000 m read 10,631 to
+13,519 with blends of up to 91 steps (`?bshgrid=old`), and every shadow edge and tree blob moves by under a cell. A
+phone's near shadow radius is 1.25 (`?shradius=1`): it shows only in the core, where a phone's surfaces take the real
+map, the same five steps a quarter further apart with no acne at 11:00, 13:00 or 15:30, and at 1.5 the steps begin to
+band under a low sun. A phone's shop-name slots are 512 by 64 (`?sfslot=half`; the full tier's alone after the merge,
+below): the lettering's edges a quarter stronger at 6 m and the same at 12 m, 0.44 ms a name against 0.39 headless, 0.5
+MB more. The near lamp map stays 256 px over 400 m on a phone. The plan had read the phone's sidewalk on Spruce Street
+as one smear for want of texels, but a lantern's pool is 6 m across at half its light, four of the map's 1.56 m texels
+under a linear filter (a door lamp's 4 m is two and a half), and the pools stand apart at 256 px from straight above.
+One build drawn both ways at five night poses: at 512 px a pool's core comes up a few levels of 255 and a one-level
+lattice leaves the lit ground, the 99.9th percentile of the change is 1 to 5 levels, and 0.01 to 0.06% of the pixels
+move by over 8 levels where two runs of one build differ by 0.01 to 0.08%. That is nothing an eye finds for 2.0 MB on
+every phone tier (GPU at those poses: Round 276 758.5 MB, this build 759.0, and 761.0 under `?lampnear=512`), and it
+could not be given to the full tier alone, since Round 218 keeps every tier word out of the lamp maps' constants. The
+phone's street does differ from the computer's at that pose, in the far lamps' glow and the tone, not in the pool map.
+`?lampnear=512` draws the larger map for a look on a device.
+
+**The phone's HUD (item 15; verdicts E4, E5, E6).** A phone held sideways is 956 px wide and never matched the max-width
+640 blocks, so its targets and type were a computer's: on the phone path 59 text elements stood under 10 px, down to 7.5
+on a placard's pill, and the bar's ? button was 42 px wide. One block at the foot of style.css, under `@media (pointer:
+coarse)` and `body.hud2` (set by template.html's first script unless `?hud=old`), puts what a placard says at 10 px (the
+kicker's tracking eased and the source line set as a sentence: a score's card is 176 px for 158, where a plain 10 px
+made it 185), leaves tracked capitals at 9, brings the bar and the Layers panel's foot buttons to 44 px, gives the
+card's X an unseen 44 by 44 box, and draws the panels' edges and the rules between rows at 0.5px, one device pixel for
+three in the capture and 0.333px computed in Chrome and in WebKit at a ratio of 3; buttons, chips and cards keep 1px,
+because as hairlines the first-run picker's picked chips lost their bronze outline. The card's box lies 20 px into the
+text's column, and the review asked what was pressed under it: the first near me row gave it the upper 2 px of its last
+21, so a link and a button of the card's body now stand over the box (z-index, not the 640 rule's padding, which would
+set every card's text 20 px narrower on a screen 440 px tall) and only bare text gives way to the X. A placard's X
+carries the same box by rule, but on a phone's new cards it already took a tap 23 px from its centre, the same before
+and after: the box serves `?placards=old` alone. On a touch device the labels and the card land on whole device pixels
+(`lblAt`, `hudPx`: 26 labels 0.0001 device px off the grid at most, against 0.5 and a mean of 0.25 on main; a label with
+no box is asked again only every 30th placing, so one placed while display: none can never cost a layout a frame);
+whether WebKit softens a layer between pixels was not measured, and headless Chrome does not. Finger slop: a marker's
+badge is 27 by 34 CSS px, and a tap 8 or 14 px off it on any side now opens its card where main opened the property card
+of the house behind (213 Bainbridge St), 24 px still opens the house's; `?pinslop=0` and main agree to the card, and a
+computer never asks. The first cut put the tap's ray to the pin's tip as well as the fade and the gate, which a tap on
+the badge does not ask (Round 136), and its one check was a pin in clear view 60 m away. The review caught it, and real
+taps at 54 eyes in the core (the capture skill's `scripts/pin_taps.js`: each shown marker pin tapped on its badge and 8
+CSS px off it) found 12 of 35 pins, all 220 to 780 m off and drawn over something nearer, whose badge took the tap while
+the near miss opened a property card (7), nothing (2), a tree's card, a museum ship's or another marker's; with the ray
+out the near miss opens the pin's card on every one (35 of 35, 34 of 34 and 36 of 36 over three runs). The launch screen
+is the Splash image filling the screen, so the storyboard's colour alone changed nothing a person sees: the splash is
+drawn on the page's ink (`SPLASH_INK`; on the old ink the script reproduces the committed image to the pixel), the six
+iOS images and Android's 26 re-inked, the icons kept. `render.mjs --dsf <k>` starts Chrome at the phone's ratio, because
+an emulated 3 computes a 0.5px border as 1px.
+
+**The credit comes back to the screen, and folds away (the plan's F2).** OpenStreetMap's attribution guideline wants the
+credit on the map itself, readable without a tap, and Round 87 had left it only in the About panel; the plan's licence
+check found that short, and short of Amtraker's ODC-By as well. `#creditchip` now shows from Enter in the bottom left
+corner, above the hint on a computer and beside the Move pad on a phone (14 px clear of it, measured, and level with its
+foot): "Map data © OpenStreetMap" linked as the About panel links it, "Trains: Amtraker" only while the Trains layer is
+on, and a Credits word that opens the panel. It folds five seconds after the veil's fade or at the first touch, click,
+scroll or key, fades in 0.4 s and leaves the tab order; Tab, a held key, its own links and the 0.7 s a view takes to
+open do not fold it (the second tap of a double tap on Enter lands on the city, and would have folded a credit nobody
+had seen), and behind the first-run guide it waits and takes its five seconds when the guide closes. Measured in
+headless Chrome with trusted input on both paths: shown at Enter with 5.69 s on its clock, still there 4.9 s on, gone
+and inert by 8.9 s; Save a Picture drew the GL canvas and its own stamp and nothing else with the chip on screen;
+`?credit=0` against main differed by 0.365% of pixels, all of them aircraft in the sky. The About panel gains one
+sentence, that the map databases derived from OpenStreetMap are available under the Open Database License on request;
+the page has no contact address to name there yet, which is Mike's to give. The review found the hatch short of its
+word: Round 276's kept lettering fit is read only by a load whose query stays on its allow-list, `credit` was not on it,
+and a load with `?credit=0` fitted every street afresh at every launch (memo off, `lm` 0, the fit 462 ms on the phone
+path). With `credit` on the list, four loads in one headless profile on each path: the hatch's first load misses and
+writes (`lm` 1), its second hits (`lm` 2, 74 names checked, none bad, the fit 32 ms on the phone path and 25 ms on a
+computer), and a load without the flag hits the record the hatch's load wrote; `PERF.streetLabels.hash` is the same on
+all four (2ea65fd2 phone, fe50ed7f computer, the hashes Round 276 recorded).
+
+**Save a Picture in tiles (item 4).** It saved the frame at the size it is drawn, 1529 by 704 on Mike's iPhone; where no
+post pipeline composites the frame it is now 2 by 2 tiles of it, 3058 by 1408, with `?shot=1x` the picture as it was.
+The plan sketched `camera.setViewOffset` and a `frame()` a tile; tried, the pins' own state read each part view as a
+turn of the eye (all fifteen pins of the skyline view gone, a train's pin cut in half at a tile's edge on the bridge),
+so the frame is drawn once as before and then only drawn again, once a tile, with the whole picture's viewport laid over
+the drawing buffer (`shotTiles`, `shotTiled`), and once more to put the frame back: five renders, no lamp map, shadow
+pass or pins' image between tiles, and the frame that starts the tiles draws the pins a complete image at its own eye.
+What is held in pixels is doubled by value while the tiles draw (`shotScale`: every PointsMaterial's size and the
+drawing buffer's size as the programs hold it; the cloud deck's aircraft rectangles and the river lights' dash phase
+move with each tile) and put back, with no shader text or key changed and no program linked by a picture. Measured
+headless against one real frame of twice the size at the same frame clock, 19 views by day, at 21:30 and in rain, snow
+and fog: at most 0.03% of pixels over 24 levels apart at ratio 1 (the screen-door fades' own patterns) and 0.14% at 1.25
+(an odd buffer width sets the right-hand tiles' 2 by 2 quads a pixel off), the centre cross no different from the rest;
+left at their pixels the far lamps held 0.59 to 0.66 of the single frame's lit area, scaled 1.2. A computer's post
+pipeline keeps the single frame (forced into tiles its bloom and occlusion stepped up to 7 levels across the cross, a
+phone's tiles 0.3), as does a picture over 3840 by 2160 pixels. The review hardened two things. `shotGrid` held the
+picture against the texture limit and called it the viewport's: GL cuts a viewport down to `MAX_VIEWPORT_DIMS` with no
+error, so that limit is asked of the context once, beside the renderer where nothing is queued behind the question
+(`SHOT_VP`: 16384 by 16384 on this Mac's Metal, under a millisecond, never asked by a picture), and each side of the
+picture is held against its own number. And the size decided twice, before the frame for the pins' image and after it
+for the tiles, so a resize landing in the picture's own frame could tile a frame never asked for its image: now tiles
+are asked for before the frame by the hatch and the post pipeline alone, only a frame asked for them is tiled, and the
+same picture's image is its own frame's (54 of 54). On the phone path at Mike's numbers the real button handed
+`navigator.share` a PNG of 8.28 MB by day and 5.53 at 21:30. Not yet run in WebKit or on the phone, where a tap now
+costs six draws and a PNG of 1.3 to 9.5 MB.
+
+**Lamps on the live buses and trolleys (the research's STREET-6, which Round 252 left unbuilt: at night a live bus was
+the one dark vehicle in a lit street).** Every drawn SEPTA bus and trolley now carries two head lamps and two tail lamps
+in a lamp-point set of its own (`BUS_LAMPS`, `vLampPoints` in its small-lens mode, 1,024 points, 37 KB), where its
+livery paints them (`BUS_LAMP_AT`, measured on the transit atlas: the bus's headlamp clusters and the upper red of each
+rear stack; the trolley's rear wears its front view), 5 cm proud of the face, each seen only from the side it faces, in
+the cars' colours and sizes, lit by the lamps' photocell, so by day none is written and nothing is drawn. It is one more
+draw of the program the signals', ships' and aircraft's lamps share: hashed by source, the linked programs are the same
+set with the lamps, with `?buslamps=0` and on main, and with and without the lamps at tier 2 and at the river with the
+mirror drawing, where the mirror's pass takes one more twin on the same program. The set is made in the fleet's step,
+hidden through the flushes and drawn empty until Enter lights, so its program and the mirror's twin were already linked
+right after Enter under a day clock, before any lamp existed. At 21:30 at Broad and Walnut with two held buses and a
+held trolley (`__dbg.busAt` now deals a route its own kind, so 'G1' parks a trolley) every drawn vehicle carried its
+four (40 to 100 lamps on 10 to 25 vehicles), `__dbg.busLamps()` read `off` 0.0002 m and `aim` 1 against the instances'
+own matrices, a bus seen square from the side showed no lamp, and `__dbg.busClips()` read 0 to 1 with the lamps against
+0 to 3 without, the traffic's own noise. Past about 215 m on a phone a lamp dims with distance, as the small-lens mode
+is meant to, where the cars' lamps do not. `tests/test_bus_lamps.py`.
+
+**The merge (the lead).** Nine branches, two textual conflicts (the trial's and the fields' lines in `beacons.py` and
+the skill; the credit's and the trial's strip in `shareQuery`, now one regexp) and what no one branch could decide:
+- The trial's queue takes the anisotropy first. Its review asked for a device's cost before it stays on and the Mac
+  could not resolve one from zero, so `AB_SWITCH` gains `aniso` (through `anisoLive`, sampler state alone) and
+  `anisopools`, and a long press on Graphics now runs null, aniso, pinmove, bsh, people, traffic. The first run on
+  Mike's phone prices it.
+- The larger shop-name slots are the full tier's alone (`SF_SLOT_HALF` is true at tiers 1 and 2): the plan adds no
+  megabytes to the lighter tiers while website iPhones run out of memory.
+- The privacy policy says what the trial sends: its sentence on the beacons now names the ten-minute beacon, which it
+  had not, and the one a measurement the person started sends when it ends. Updated Dec 2.
+- `DATA-LICENSE.md` called the City's data CC-BY, which the plan's licence check found wrong. Read on Dec 2:
+  OpenDataPhilly labels those datasets "City of Philadelphia License", which is the City's Terms of Use and Disclaimer;
+  it grants no explicit licence, says nothing of commercial use, asks no attribution, keeps the City's proprietary
+  rights, disclaims warranty and may change without notice. The file now says so, dataset by dataset, and the
+  Philadelphia Neighborhoods boundaries (CC BY 4.0, "attribute the data to Robert Cheetham") are credited to him in the
+  file and in the About panel, which had credited the City.
+- Every hatch of this round that shapes nothing a label is fitted to is on the lettering memo's allow-list (`abtrial`,
+  `aniso`, `bshgrid`, `buslamps`, `cloudsh`, `credit`, `dprnight`, `hud`, `lampnear`, `pinslop`, `sfslot`, `shot`,
+  `shradius`), so a load with one keeps its kept fit.
+- Three tests failed on the first whole run, each a seam between two branches and none a fault in the page: an older
+  test cut app.js at `  const fl =`, which the fields' walk had used as a name (now `fragLen`); the anisotropy's test
+  counted `anisoLive`'s callers (six with the trial's switches); the fields' test pinned `frame()`'s lines where the
+  trial added its own.
+
+Verified on the merged build (headless Chrome on Metal, the capture skill's `render.mjs`, thirteen poses by day, at dusk
+and at 21:30, phone path at 956 by 440 and ratio 1.6 with `astc=1`, computer path at 1280 by 720): the whole suite,
+1,801 tests, OK; `PERF.failed` empty, the console clean and no GL error pending in every run. With every hatch on
+(`aniso=old&bshgrid=old&shradius=1&sfslot=half&cloudsh=old&buslamps=0&credit=0&hud=old&shot=1x&pinslop=0&dprnight=old&abtrial=0`)
+the build is main's picture: run side by side with main, at most 0.006% of the phone path's pixels differ by over 24
+levels at any pose and 0.001% of the computer path's but for the bridge at night (0.06%, where two runs of main differ
+by 0.11%). The linked programs are main's by their final shader texts on both paths, by default and under the hatches
+(160 on the phone path, 255 on the computer's, one hash each); by default a computer's bus-lamp set draws its shared
+program earlier, so two ShaderMaterials trade three's internal ids and nothing else. By default the round moves, against
+main: on a computer by day at most 0.013% of pixels by over 24 levels and 0.1 to 0.4% at night (the lit windows of walls
+seen at a slant); on a phone up to 0.5% by day and 0.13 to 0.4% at night, but for one kind of view, a low eye among park
+trees (the towers' meadow from 5 m: 2.1% over 24 levels, 8.5% over 8). That is the canopy map's new grid alone (with
+`bshgrid=old` and nothing else the same view is main's to 0.016%): a crown is two or three of its 4 m texels across, so
+each tree's shade and worn earth is re-dealt by where the texels fall. From straight above, five parks and street rows
+drawn on the old grid and the new carry the same worn earth (pixel counts within 1.2%) and, in the four with lawn to
+count, the same shaded lawn (within 4.4%), and nothing an eye finds differs; from 5 m three trees' patches happened to
+come out wider. The phone's HUD, the Layers panel and the chip were looked at in `--dom` captures at the screen's own
+ratio (2868 by 1320).
+
+Not measured, and what the next beacons are for: nothing in this round has run on a real iPhone or in a WKWebView. The
+anisotropy's cost, the pins' fence, the wake lock's answer and the trial's first readings come from Mike's phone (a long
+press on the word Graphics in the Layers panel, the phone left still for about two minutes); the ladder shows in his
+next night's `dpf` and `dpm`; Save a Picture's size and its share sheet want one tap. Known: the bigger placards overlap
+a little more where they stack; the credit shows at every launch, as the guideline asks; a bus's lamps dim past about
+215 m on a phone where a car's do not; the ODbL sentence names no contact address yet. One reviewer saw a GL error
+(1282) pending on main's own headless phone path in Society Hill and could not make it recur; none was pending in any of
+this round's runs, and it is tracked apart. Next: the second deploy of Batch 1 (the still rung, the street forest, the
+pins' image cadence, the tree cards' atlas, the parapet lips, the haze, the street pace, the people's feet), each
+triangle-adding item after the trial has priced it, and the Foundation's F1 (the clean feed profile), F3 and F4.

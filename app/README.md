@@ -66,7 +66,11 @@ kind: no phone asks for one.
   WebView. Outside links go to the browser through Capacitor's `launchIntent`. The manifest declares coarse and fine
   location (the geolocation plugin asks for both at run time; the person may grant approximate only).
 - Icons and splash screens from the brand mark: `python3 scripts/make-assets.py` draws `assets/`, then
-  `npx @capacitor/assets generate --iconBackgroundColor '#171512' --splashBackgroundColor '#171512'`.
+  `npx @capacitor/assets generate --iconBackgroundColor '#171512' --splashBackgroundColor '#161a1e'`. Since Round 277 the
+  splash is on the page's own ink (`#161a1e`: style.css's `--ink`, `capacitor.config.json`'s `backgroundColor`, the launch
+  storyboard's colour), so the launch screen hands over to the web view without the old step from warm to cool; the icons
+  keep the brand plate's `#171512`. The launch screen is the splash image filling the screen, so the image's plate is what shows:
+  `3d-model/tests/test_app_ios.py` holds the storyboard, the image set and the page's ink together.
 
 ## Building
 

@@ -19,7 +19,11 @@ phone and behind ?gpumem=1 on a computer, installed on both context prototypes b
 Round 229 (measurement round two): the accounting is on for a computer too (?gpumem=0 turns it off), the sum rides the
 beacons apart as gbs (buffers, textures, renderbuffers), and the textures a framebuffer has attached are summed on their
 own (GPUMEM.att(), gbs's fourth number): the render targets' colour and depth textures are textures to the hook, and the
-art is the textures without them."""
+art is the textures without them.
+
+Round 277 (Step 0 of the Dec 2 plan): every live texture's size record is also kept in a set, with the size of its level
+0, so the largest can be listed (GPUMEM.texTop, texRec) and named by the page for the settled beacon's tt. Still the
+record and never the GL object; the sums are untouched."""
 import json
 from pathlib import Path
 import shutil
@@ -323,6 +327,51 @@ console.log(JSON.stringify(out));
         self.assertEqual(o['deleted'], [MB4 + 256 * 256 * 4, 256 * 256 * 4])
         self.assertEqual(o['end'], [0, 0])
         self.assertEqual(o['gl1'], 'undefined', 'a prototype without the call is left without it')
+
+    @unittest.skipUnless(NODE, 'node not on PATH')
+    def test_the_largest_textures_can_be_listed(self):
+        # Round 277 (the settled beacon's tt): the sums could not say which textures hold the megabytes. Every live texture's
+        # size record is kept in a set too (the record, never the GL object), with the size its level 0 was given; texTop
+        # lists the largest first with whether a framebuffer has each, and texRec hands back a GL texture's record so the
+        # page can name it. The sums, the peak and the attached part are what they were (the tests above)
+        f = cut_function(self.s, 'gpuMemInstall')
+        self.assertIn('const recs = new Set(), tdm = new WeakMap();', f)
+        self.assertIn('const texMap = (t) => { let m = tsz.get(t); if (!m) { tsz.set(t, m = {}); recs.add(m); } return m; };', f)
+        self.assertIn('for (const k in m) G.tex -= m[k]; recs.delete(m); tsz.delete(t); atts.delete(m); }', f, 'a deleted texture leaves the list')
+        js = FAKE.replace('class FakeGL2 {', "class FakeGL2 {\n  framebufferTexture2D() {}\n  texStorage3D() {}\n  texImage3D() {}") + f + r'''
+const G = { on: true, buf: 0, tex: 0, rb: 0, peak: 0, peakAt: '', zrev: 0 };
+gpuMemInstall(G, [FakeGL1, FakeGL2], () => '');
+const gl = new FakeGL2(), T2 = 0x0DE1, T3 = 0x806F, CUBE = 0x8513, RGBA = 0x1908, UBYTE = 0x1401, RGBA8 = 0x8058, R8 = 0x8229, out = {};
+const art = {}, shadow = {}, cube = {}, vol = {}, img = {}, empty = {}, gone = {};
+out.none = G.texTop(5);
+gl.t2 = art; gl.texStorage2D(T2, 11, RGBA8, 1024, 1024);
+gl.t2 = shadow; gl.texImage2D(T2, 0, RGBA, 2048, 2048, 0, RGBA, UBYTE, null); gl.framebufferTexture2D(0x8D40, 0x8CE0, T2, shadow, 0);
+gl.tc = cube; for (let k = 0; k < 6; k++) gl.texImage2D(0x8515 + k, 0, RGBA, 64, 64, 0, RGBA, UBYTE, null);
+gl.getParameter = function (p) { return p === 0x8069 ? this.t2 : p === 0x8514 ? this.tc : p === 0x806A ? this.t3 : null; };
+gl.t3 = vol; gl.texStorage3D(T3, 1, R8, 128, 128, 16);
+gl.t2 = img; gl.texImage2D(T2, 0, RGBA, RGBA, UBYTE, { width: 300, height: 200 }); gl.texImage2D(T2, 1, RGBA, 150, 100, 0, RGBA, UBYTE, null);
+gl.t2 = empty; gl.texImage2D(T2, 0, RGBA, RGBA, UBYTE, null);   // nothing laid: no bytes, not listed
+gl.t2 = gone; gl.texStorage2D(T2, 1, RGBA8, 4096, 4096);
+const row = (e) => [e.b, e.d, e.att];
+out.all = G.texTop(0).map(row);
+out.top2 = G.texTop(2).map(row);
+out.rec = [G.texRec(art) === G.texTop(0)[2].m, G.texRec({}) === undefined, G.texRec(shadow) === G.texTop(0)[1].m];
+gl.t2 = shadow; gl.texImage2D(T2, 0, RGBA, 4096, 4096, 0, RGBA, UBYTE, null);   // the target resized: its record, its new size
+gl.deleteTexture(gone);
+out.after = G.texTop(2).map(row);
+out.sum = [G.tex, G.texTop(0).reduce((s, e) => s + e.b, 0)];
+console.log(JSON.stringify(out));
+'''
+        o = run_node(js)
+        A = round(1024 * 1024 * 4 * 1.33)
+        self.assertEqual(o['none'], [])
+        self.assertEqual(o['all'], [[4096 * 4096 * 4, [4096, 4096], False], [2048 * 2048 * 4, [2048, 2048], True], [A, [1024, 1024], False],
+                                    [300 * 200 * 4 + 150 * 100 * 4, [300, 200], False], [128 * 128 * 16, [128, 128, 16], False], [6 * 64 * 64 * 4, [64, 64], False]],
+                         'largest first: its bytes, the size of its level 0 (a 3D texture\'s depth after it), whether a framebuffer has it')
+        self.assertEqual(o['top2'], o['all'][:2])
+        self.assertEqual(o['rec'], [True, True, True], 'a GL texture\'s own record, the one the list holds')
+        self.assertEqual(o['after'], [[4096 * 4096 * 4, [4096, 4096], True], [A, [1024, 1024], False]], 'the resized target at its new size; the deleted texture gone')
+        self.assertEqual(o['sum'][0], o['sum'][1], 'the list is the texture sum, record for record')
 
 
 if __name__ == '__main__':
