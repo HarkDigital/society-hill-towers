@@ -34,6 +34,11 @@ The review of Round 277:
   less the one before it in the same load, and never across two loads (BeaconsPy);
 - a mesh of several materials is counted group by group, and the walk's two sets follow lists that only grow, which a
   new writer of either list would break here first (DrawsByFamily).
+
+Round 278 (the street pace, Batch 1 item 13 of the same plan): sl on the perf, settled and late beacons, the seconds the
+eye spent under 30 m over the ground since Enter and its mean ground speed there in tenths of a m/s, counted every frame
+after Enter that the page was in front, a jump adding its time and no ground (Frames.test_the_street_seconds); its seconds
+are a sum since the load, so beacons.py takes its window too (BeaconsPy).
 """
 import importlib.util
 import io
@@ -526,6 +531,44 @@ console.log(JSON.stringify(out));
         self.assertEqual(o['fg'], [100, 2, 16 * 3 + 18, 4], 'the 40 and the 60 follow the two landing frames; 600 ms is a stall, not a gap')
         self.assertEqual(o['eh'], [1, 2, 1, 1])
 
+    def test_the_street_seconds(self):
+        """Round 278 (the street pace): every frame after Enter with the eye under 30 m over the ground adds its gap to sl's
+        seconds, and the ground it covered from the frame before (also under 30 m) to its metres; a jump of 60 m or more adds
+        its time and no ground, a gap of a second or more nothing, a frame hidden, a probe's frameOnce or one before Enter
+        nothing, and a frame over 30 m ends the run (the next one under starts from where it is)."""
+        o = node(self, r'''
+const out = {};
+const F = (ms, once) => { frameNo++; measFrame(ms, once); };
+renderer.info.programs = new Array(165);
+MEAS.ready = { link: linkSnap(), prg: 165 };
+camera.position.y = 5; F(29000); F(40);                      // before Enter: nothing
+DPR.live = true;
+const at = (x, z, y, ms, once) => { camera.position.x = x; camera.position.z = z; camera.position.y = y; F(ms, once); };
+at(0, 0, 5, 50);                                            // the first low frame: its time, no ground yet
+at(3, 4, 5, 50); at(6, 8, 5, 50);                           // 5 m and 5 m
+at(6, 8, 5, 30, true);                                      // a probe's frameOnce
+at(106, 8, 5, 50);                                          // a search's jump: its time, no ground
+at(106, 8, 5, 1500);                                        // a second and a half away from the page: nothing
+at(110, 8, 31, 50);                                         // over 30 m: nothing, and the run ends
+at(500, 8, 29.9, 50); at(500, 18, 29.9, 50);                // a new run: 10 m
+document.hidden = true; for (const f of docL.visibilitychange) f();
+at(520, 18, 2, 50);                                         // hidden: nothing
+document.hidden = false; at(520, 28, 2, 50);                // the first frame back is the gap spent away: nothing
+at(520, 38, 2, 50);                                         // then a new run: its time and no ground
+out.sl = { ...MEAS.sl };
+out.field = measFacts('perf').sl;
+MEAS.sl.ms = 1000; MEAS.sl.m = 3600; out.cap = measFacts('late').sl;   // the review: 3,600 m in a second (SL_JUMP at 60 frames) sends four digits
+MEAS.sl.ms = 0; MEAS.sl.m = 0; out.none = measFacts('late').sl;
+console.log(JSON.stringify(out));
+''')
+        self.assertEqual(o['sl']['ms'], 50 * 7)
+        self.assertEqual(o['sl']['m'], 20)
+        self.assertEqual(o['field'], '0.571', 'whole seconds, then tenths of a m/s: 20 m in 0.35 s')
+        self.assertEqual(o['none'], '0.0')
+        self.assertEqual(o['cap'], '1.9999', 'the speed is held to four digits, 999.9 m/s')
+        self.assertIn('const SL_H = 30, SL_JUMP = 60;', BLOCK)
+        self.assertIn('      if (L.f === frameNo - 1) { const d = Math.hypot(cp.x - L.x, cp.z - L.z); if (d < SL_JUMP) L.m += d; }', BLOCK)
+
     def test_the_javascript_split_and_the_capture(self):
         o = node(self, r'''
 measJs(100, 100.5, 103, 111, 118, 119); measJs(200, 200.5, 201, 202, 203, 209);
@@ -707,6 +750,7 @@ PIN_OCC.fenceN = 31; PIN_OCC.fenceMs = 61.6; PIN_OCC.pollMs = 12.4; PIN_OCC.read
   RL.opaque.length = 0; outerMeshes.length = 0; }
 Object.assign(MEAS.cap, { n: 6, ms: 21, tris: 14778000, calls: 888, near: 2 });
 MEAS.eh = [1, 71, 7, 1]; MEAS.js = [4, 320, 1680, 360, 40]; MEAS.jsN = 400; MEAS.fg = [232, 4, 6400, 394]; MEAS.traf = 39.84;
+Object.assign(MEAS.sl, { ms: 125400, m: 476.5 });   // Round 278: two minutes under 30 m at 3.8 m/s
 out.perf = measFacts('perf'); out.late = Object.keys(measFacts('late')).join(); out.settled = Object.keys(measFacts('settled')).join();
 console.log(JSON.stringify(out));
 '''
@@ -750,7 +794,7 @@ class Facts(unittest.TestCase):
         p = o['perf']
         self.assertEqual(p, {'stl': '3.2100.2.1800.1300', 'prg': 15, 'db': '2240x1260', 'gbf': '0.0.0.0.3.0', 'pl': '40.173.31.62.12.5', 'pt': '6.2463.148.35.2', 'eh': '1.89.9.1',
                              'js': '0.8.42.9.1.400', 'fgl': '580.4.162.394', 'trm': 39.8, 'an': 2,
-                             'tf': '1.1200_1.1037_0.0_1.100_0.0_87.1154_0.0_3.2337_2.0.0'})
+                             'tf': '1.1200_1.1037_0.0_1.100_0.0_87.1154_0.0_3.2337_2.0.0', 'sl': '125.38'})
         # Round 277: pl's third to sixth numbers are the pins' fences, their fenceSync ms, their status polls' ms and the ms
         # of their reads into the pack buffer; tf is the mean of the two sampled frames by family (the pins' image was
         # drawn in one of them: 174 calls and 2,307 thousand triangles, halved), three's own count, then the frames, the
@@ -1220,21 +1264,23 @@ console.log(JSON.stringify({ off: [off.tt === undefined, off.cv], long, gone: [g
         o = self.run_body(r'''
 for (let k = 0; k < 5; k++) sceneObjs.push({ name: 'a-very-long-mesh-name-number-' + k + '-that-is-cut', userData: {}, material: mat(U({ clearcoatRoughnessMap: tex(glTex(16384, 16384 - k, RGBA32F, 15)) })) });
 TF.n = 9999; TF.err = 3; TF.ms = 99999; TF.tc = 99999 * 9999; TF.tt = 99999000 * 9999;
+Object.assign(MEAS.sl, { ms: 99999.4e3, m: 99999 * 3600 });   // Round 278: 28 hours under 30 m at 3,600 m/s (SL_JUMP at 60 frames), held to 999.9
 for (let i = 0; i < 14; i++) TF.sum[i] = (i & 1 ? 99999000 : 99999) * 9999;
 Object.assign(PIN_OCC, { landN: 999999, landMs: 9999999, fenceN: 999999, fenceMs: 9999999, pollMs: 9999999, readMs: 9999999 });
-const s = measFacts('settled'), q = { tf: s.tf, tt: s.tt, cv: s.cv, pl: s.pl };
+const s = measFacts('settled'), q = { tf: s.tf, tt: s.tt, cv: s.cv, pl: s.pl, sl: s.sl };
 console.log(JSON.stringify({ q, bytes: new URLSearchParams(q).toString().length }));
 ''')
         q = o['q']
         self.assertEqual(q['tf'], '_'.join(['99999.99999'] * 8) + '_9999.3.9998')
         self.assertEqual(q['pl'], '999999.9999999.999999.9999999.9999999.9999999')
+        self.assertEqual(q['sl'], '99999.9999', 'Round 278: the street pace\'s seconds and speed at their widest')
         self.assertEqual(len(q['tt'].split('_')), 5)
         self.assertEqual(q['tt'].split('_')[0], 'a-very-long-mesh-name-nu-clearcoatRoughnessMap-16384x16384.54477')
         for k, v in q.items():
             self.assertRegex(v, r'^[A-Za-z0-9._-]+$', k)
             self.assertEqual(urllib.parse.quote(v, safe='*-._'), v, 'nothing a query escapes')
             self.assertNotIn('http', v.lower())
-        self.assertLess(o['bytes'], 530, 'the four fields at their worst: %d' % o['bytes'])
+        self.assertLess(o['bytes'], 530, 'the five fields at their worst (Round 278: sl is 14 bytes with its name, its speed held to four digits, 511 in all): %d' % o['bytes'])
         print('\n    the run beacons\' new fields at their worst: %d bytes' % o['bytes'])
 
     def test_the_wiring(self):
@@ -1372,6 +1418,10 @@ class BeaconsPy(unittest.TestCase):
         self.assertEqual(d('cv', '15.99.4'), {'canvases': 15, 'mb': 9.9, 'walk_ms': 4})
         for k in ('tf', 'tt', 'cv'):
             self.assertIn(k, self.m.RUN2)
+        # Round 278: the street pace's seconds under 30 m and the mean ground speed there, with the speed in m/s
+        self.assertEqual(d('sl', '125.38'), {'seconds': 125, 'speed_tenths': 38, 'speed_ms': 3.8})
+        self.assertEqual(d('sl', '0.0'), {'seconds': 0, 'speed_tenths': 0, 'speed_ms': 0.0})
+        self.assertIn('sl', self.m.RUN2)
         self.assertEqual(self.m.FIELDS['pl'], ('landings', 'ms', 'fences', 'fence_ms', 'poll_ms', 'read_ms'))
         self.assertEqual(d('gbs', '911.844.89.120'), {'buffers_mb': 911, 'textures_mb': 844, 'renderbuffers_mb': 89, 'attached_mb': 120})
         self.assertEqual(d('db', '2240x1260'), '2240x1260')
@@ -1403,7 +1453,7 @@ class BeaconsPy(unittest.TestCase):
         since the load (the pins count from the first frame; a lost beacon then loses nothing), so the reader takes the
         window: a run beacon's numbers less those of the run beacon before it in the same load."""
         w = self.m.window
-        self.assertEqual(self.m.SUMS, ('pl',))
+        self.assertEqual(self.m.SUMS, ('pl', 'sl'))
         for k in self.m.SUMS:
             self.assertIn(k, self.m.FIELDS)
             self.assertIn(k, self.m.RUN2)
@@ -1427,6 +1477,17 @@ class BeaconsPy(unittest.TestCase):
         for bad in ('', None, 'a.b', '5.x'):
             self.assertIsNone(w('pl', bad))
         self.assertIsNone(w('pl', '5.20', 'a.b'))
+        # Round 278: sl's seconds are a sum and its speed the mean over them: a window is its own seconds and the ground
+        # covered in them over those seconds; a mean speed that falls is no fall of a sum
+        self.assertEqual(w('sl', '125.38'), {'seconds': 125, 'speed_tenths': 38, 'speed_ms': 3.8})
+        self.assertEqual(w('sl', '185.30', '125.38'), {'seconds': 60, 'speed_tenths': 13, 'speed_ms': 1.3})
+        self.assertEqual(w('sl', '125.38', '125.38'), {'seconds': 0, 'speed_tenths': 0, 'speed_ms': 0.0})
+        self.assertIsNone(w('sl', '5.30', '125.38'), 'seconds that fell: another load\'s line')
+        # the review: within one load whole seconds and tenths can round the ground a little under 0; only the seconds
+        # falling is another load, a ground under 0 reads 0, and no seconds read no speed
+        self.assertEqual(w('sl', '125.37', '125.38'), {'seconds': 0, 'speed_tenths': 0, 'speed_ms': 0.0})
+        self.assertEqual(w('sl', '126.37', '125.38'), {'seconds': 1, 'speed_tenths': 0, 'speed_ms': 0.0})
+        self.assertIsNone(w('sl', '5'))
         # the page does send them as sums since the load, and says so where it composes them
         facts = cut(BLOCK, '  function measFacts(st) {', '\n  }\n')
         self.assertIn("pl: f(() => [PIN_OCC.landN, PIN_OCC.landMs, PIN_OCC.fenceN || 0, PIN_OCC.fenceMs || 0, PIN_OCC.pollMs || 0, PIN_OCC.readMs || 0].map(Math.round).join('.'))", facts)

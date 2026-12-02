@@ -10,9 +10,16 @@ Every twin carries its whole mip chain, made here: a colour map is averaged in l
 sRGB texture are), a mask in its coded values. three's flipY does not apply to compressed data, and none is needed:
 ImageIO's ASTC writer already stores the block rows bottom first, as GL reads them (measured: a flip here as well drew every
 atlas upside down). The container is the page's own (no KTX parser in the page): 'P3DA', block width, block height,
-levels, flags (1 sRGB), width and height as little-endian u32; then each level's byte count (u32) and its ASTC blocks.
-Files go under art/astc-<kind>/ named by their content's hash (art_files.write_bytes); astc_art.json names them: the fronts
-by set, everything else (Round 259) in `twins`, keyed by the path the page asks for.
+levels, flags (1 sRGB, 2 premultiplied colour), width and height as little-endian u32; then each level's byte count (u32)
+and its ASTC blocks. Files go under art/astc-<kind>/ named by their content's hash (art_files.write_bytes); astc_art.json
+names them: the fronts by set, everything else (Round 259) in `twins`, keyed by the path the page asks for.
+
+Round 278 (the phone plan's C8; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic on a
+phone"): the walking people's three half atlases (people_art.json, one wardrobe on the GPU at a time) as 4x4 twins, their
+colour PREMULTIPLIED by alpha at every level and the levels averaged as premultiplied values, the way the page uploads and
+mips the webp (premultiplyAlpha, then GL's own mips of a linear texture; handoff's gotcha 16: a chain of straight colour
+would mix the clear texels' colour into every edge). ImageIO stores what it is handed, straight or premultiplied (measured
+on the GPU: a premultiplied ramp read back as written, within the block error), so the premultiplying is done here.
 
 usage: python3 bake_astc.py   (macOS with Xcode's swiftc)"""
 import io, json, os, struct, subprocess, sys, tempfile
@@ -46,14 +53,19 @@ def half(a, srgb):
     return a
 
 
-def chain(im, srgb):
+def chain(im, srgb, premul=False):
     """The level images as uint8 RGB (or RGBA, Round 260: a picture with alpha keeps it, averaged as coded values) arrays,
-    the base first, down to 1 by 1."""
+    the base first, down to 1 by 1. premul (Round 278, the people): the colour times alpha from the base on, so every
+    level is the mean of premultiplied values, as GL mips the premultiplied upload."""
     alpha = im.mode in ('RGBA', 'LA') or (im.mode == 'P' and 'transparency' in im.info)
     a = np.asarray(im.convert('RGBA' if alpha else 'RGB'))   # unflipped: ImageIO writes the block rows bottom first, as GL reads them (the first try flipped here too and drew every atlas upside down)
     f = a.astype(np.float64) / 255
     if srgb:
         f[..., :3] = _lut[a[..., :3]]
+    if premul:
+        if srgb or not alpha:
+            sys.exit('bake_astc: premultiplied twins are linear pictures with alpha')
+        f[..., :3] *= f[..., 3:4]
     out = []
     while True:
         lv = f.copy()
@@ -71,9 +83,9 @@ def encoder(tmp):
     return exe
 
 
-def twin(exe, tmp, path, block, srgb, kind, name):
+def twin(exe, tmp, path, block, srgb, kind, name, premul=False):
     im = Image.open(os.path.join(HERE, path))
-    levels = chain(im, srgb)
+    levels = chain(im, srgb, premul)
     jobs = []
     for i, lv in enumerate(levels):
         p = os.path.join(tmp, '%s-%d.png' % (name, i))
@@ -98,7 +110,7 @@ def twin(exe, tmp, path, block, srgb, kind, name):
         body.write(struct.pack('<I', len(blocks)))
         body.write(blocks)
     w0, h0 = levels[0].shape[1], levels[0].shape[0]
-    head = b'P3DA' + bytes([bw, bh, len(levels), 1 if srgb else 0]) + struct.pack('<II', w0, h0)
+    head = b'P3DA' + bytes([bw, bh, len(levels), (1 if srgb else 0) | (2 if premul else 0)]) + struct.pack('<II', w0, h0)
     rel = art_files.write_bytes(head + body.getvalue(), kind, name, 'astc')
     return rel, w0, h0
 
@@ -146,6 +158,8 @@ def sources():
     # Round 265 (lit street floors on by default): the four lobbies made again with clear glass, which streetFloorBases lays
     # over the bases' pictures
     out += [(r['imgHalf'], True) for r in J('street_floor_art.json')['lit'].values()]
+    # Round 278: the walking people's half atlases, linear (the card's shader decodes the colour) and premultiplied (main)
+    out += [(p, False) for p in people()]
     seen, uniq = set(), []
     for p, srgb in out:
         if p not in seen:
@@ -154,11 +168,19 @@ def sources():
     return uniq
 
 
+def people():
+    """Round 278 (C8): the people's atlas a phone draws, one a wardrobe: the record's imgHalf, which is what the page asks
+    for (peopleAtlasLoad: artPic(artSrc(A.img, A.imgHalf)) on a touch device), uploaded premultiplied and left linear."""
+    P = json.load(open(os.path.join(HERE, 'people_art.json')))
+    return [P['wardrobes'][w]['atlas']['imgHalf'] for w in sorted(P['wardrobes'])]
+
+
 def main():
     fronts = json.load(open(os.path.join(HERE, 'fronts.json')))
     out = {'v': 2, 'fronts': {}, 'twins': {}, 'measured': []}
     G = json.load(open(os.path.join(HERE, 'ground_art.json')))
     measured = {G[k] for k in ('lawnHalf', 'meadowHalf', 'yardHalf', 'asphaltHalf', 'concreteHalf', 'bricksHalf')}
+    premul = set(people())   # Round 278: the people's colour premultiplied at every level (the container's flag 2)
     kind = 'astc-fronts'
     with tempfile.TemporaryDirectory() as tmp:
         exe = encoder(tmp)
@@ -166,7 +188,7 @@ def main():
         for path, srgb in sources():
             k = 'astc-' + path.split('/')[1]
             name = os.path.basename(path).split('.')[0]
-            rel, w, h = twin(exe, tmp, path, '44', srgb, k, name)
+            rel, w, h = twin(exe, tmp, path, '44', srgb, k, name, path in premul)
             out['twins'][path] = rel
             if path in measured:   # Round 260: the page measures these (linMean): it decodes the picture once to measure it
                 out['measured'].append(path)

@@ -190,7 +190,9 @@ class SkyMirror(unittest.TestCase):
 
     def test_the_sky_is_taken_as_the_eye_sees_it(self):
         f = cut(self.s, '  function wxFxStep(now, dt) {', '\n  }\n')
-        self.assertIn('pUndoColor(wxWetU.uWxSkyH.value.copy(skyMat.uniforms.cHorizon.value), postU.uExposure.value);', f)
+        # (Round 278: under the air's grade the dome's horizon is drawn graded, so the film takes its raw colour, AIRG.h, and
+        # grades it once as the street tone maps it: the eye's horizon, not that horizon graded twice)
+        self.assertIn('pUndoColor(wxWetU.uWxSkyH.value.copy(AIRG.live ? AIRG.h : skyMat.uniforms.cHorizon.value), postU.uExposure.value);', f)
         self.assertIn('pUndoColor(wxWetU.uWxSkyZ.value.copy(skyMat.uniforms.cZenith.value), postU.uExposure.value);', f)
         self.assertIn('wxWetU.uWxSkyK.value = WXT.sky;', f)
 

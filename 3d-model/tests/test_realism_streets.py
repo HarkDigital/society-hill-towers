@@ -252,6 +252,45 @@ class Wiring(unittest.TestCase):
         self.assertIn('groupCity.add(new THREE.Mesh(g, lotSheetMat()));', s)
         self.assertNotIn("m.customProgramCacheKey = () => 'lot sheets';", cut(s, "  step('Raising the outer districts'", "\n  step('"))
 
+    def test_a_build_that_lays_none_lets_the_text_go(self):
+        # Round 278 (the phone plan's D6, its free part): a LITE phone (and ?real=0) lays no sidewalks, and the 1.49 MB of
+        # base64 stayed on the heap for the session. It is let go before the step returns, and nothing else in the page reads
+        # it: the step's own decode is its one reader
+        s = self.s
+        st = cut(s, "  step('Paving the sidewalks'", '\n  });\n')
+        free = "    if ((!REAL || LITE) && typeof SIDEWALKS_B64 !== 'undefined') SIDEWALKS_B64 = null;\n"
+        ret = "    if (!REAL || LITE || typeof SIDEWALKS_B64 === 'undefined' || !SIDEWALKS_B64) return;\n"
+        self.assertIn(free, st)
+        self.assertLess(st.index(free), st.index(ret), 'let go before the return')
+        self.assertIn("      const u8 = unb64(SIDEWALKS_B64, 'SIDEWALKS');\n      SIDEWALKS_B64 = null;\n", st)   # and after the decode, as before
+        i = s.index(st)
+        outside = [ln.strip() for ln in (s[:i] + s[i + len(st):]).split('\n') if 'SIDEWALKS_B64' in ln.split('//')[0]]
+        self.assertEqual(outside, [], 'SIDEWALKS_B64 read outside its step: it may not be let go at LITE')
+        if not shutil.which('node'):
+            self.skipTest('node is not installed')
+        # the step's two first statements run under Node: the text goes for LITE or !REAL, stays for a full build, and an
+        # undeclared blob (a test page, a build without it) throws nothing under strict mode
+        head = free + ret
+        js = '''
+'use strict';
+const out = [];
+for (const [REAL, LITE] of [[true, false], [true, true], [false, false]]) {
+  let SIDEWALKS_B64 = 'x'.repeat(16);
+  (() => {
+%s  })();
+  out.push(SIDEWALKS_B64);
+}
+let undeclared = 'ok';
+try { new Function('REAL', 'LITE', "'use strict';\\n" + %s)(true, true); } catch (e) { undeclared = String(e); }
+console.log(JSON.stringify({ out, undeclared }));
+''' % (head, json.dumps(head))
+        r = subprocess.run(['node', '-e', js], capture_output=True, text=True)
+        if r.returncode:
+            raise AssertionError(r.stderr)
+        got = json.loads(r.stdout)
+        self.assertEqual(got['out'], ['x' * 16, None, None])
+        self.assertEqual(got['undeclared'], 'ok')
+
     def test_the_flats_stay_out_of_the_pins_capture(self):
         s = self.s
         self.assertIn("m.userData.occFlat = true;", fn(s, 'swAdd'))

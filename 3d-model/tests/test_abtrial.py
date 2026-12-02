@@ -183,7 +183,7 @@ class Machine(unittest.TestCase):
     def test_the_constants(self):
         self.assertIn('const AB_WIN = 40, AB_SKIP = 4, AB_NULL = 2, AB_ARMS = 9;', AB, 'nine alternating windows of 40 drawn frames after a null pair')
         self.assertIn('const AB_AFTER = 20000, AB_QUIET = 3000, AB_ARMED_MAX = 90000;', AB, 'Enter plus 20 s and a still eye')
-        self.assertIn("const ABTRIAL_QUEUE = ['null', 'aniso', 'pinmove', 'bsh', 'people', 'traffic'];", AB)
+        self.assertIn("const ABTRIAL_QUEUE = ['null', 'forest', 'lips', 'aniso', 'pinmove', 'bsh', 'people', 'traffic'];", AB)
         for name in ('null', 'bsh', 'people', 'pinmove', 'traffic', 'aniso', 'anisopools'):
             self.assertRegex(AB, r'\n    %s: \{' % name, name + ' is a registered switch, a line of its own')
 

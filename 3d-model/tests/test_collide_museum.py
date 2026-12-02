@@ -14,6 +14,11 @@ shipped dem_wide.json (the block reads the hill through siteY), with a recording
   the drawn top at the cell's centre and less than one HIT_DY over it;
 - the eye stops at the portico and at a wing's wall, flies on over the roofs, comes down onto the tiles and never into them,
   and is lifted out of the centre block; ?collide=0 flies through as before and notes nothing.
+
+Round 278 (the street pace, Batch 1 item 13 of the Dec 2 plan): the eye's floor came down from the hill + 2.5 m to the
+drawn ground + 1.7 m, under which the terrace (up to 2.2 m over the hill) would have taken the eye through its deck. So the
+block notes its floors for the eye where it draws them (eyeDeckNote): the terrace, the court's paving, Rocky's pedestal and
+the eight flights, each with the top it is drawn at (test_the_eye_stands_on_the_decks).
 """
 import json
 from pathlib import Path
@@ -48,6 +53,7 @@ const draws = [], lmTrim = []; let rockySite = null;
 const FLOODS = false, FLOOD_N = {}, sheetOf = () => {};   // Round 252: the floodlights, off
 const c = new THREE.Color(), getChunk = () => ({});
 const appendBuilding = (ch, poly, y0, y1, color, st, base, ...rest) => draws.push({ poly: poly.map((q) => q.slice()), y0, y1, st, base, col: color.getHex(), rest: rest.length });
+const decks = [], eyeDeckNote = (ring, y, lift = 0) => decks.push({ ring: ring.map((q) => q.slice()), y, lift });   // Round 278: the eye's floors
 @@MUSEUM@@
 // ---- the museum's own frame, as its block sets it, and its exact inverse
 const O = [-3112, -2242], fu = [0.717, 0.697], pv = [-0.697, 0.717], det = fu[0] * pv[1] - pv[0] * fu[1];
@@ -113,6 +119,7 @@ const out = {
   inside: fly(from(-12.5, 10, 5), [0, 0, 0], 0.1),                           // a link into the centre block: lifted out
   courtIn: fly(from(140, 0, 2.6), [-40 * fu[0], 0, -40 * fu[1]], 2.4),       // up the steps and across the court at 2.6 m over the deck: nothing in the way
   lands: HIT.lands, lifts: HIT.lifts, stops: HIT.stops, pushes: HIT.pushes,
+  decks: decks.map((d) => ({ q: d.ring.map((p) => uv(p[0], p[1]).map((v) => Math.round(v * 100) / 100)), y: r3(d.y - T), lift: d.lift })),
 };
 console.log(JSON.stringify(out));
 '''
@@ -207,8 +214,9 @@ class MuseumWalls(unittest.TestCase):
         o = self.on
         # the court, Rocky's pedestal, the steps, the slots between the centre block and the wings, the hill round the museum
         self.assertEqual(o['open'], [True] * 9)
-        # the eye's floor is the ground + 2.5 m, and wherever the deck is open the hill lies under it by less than that
-        # (0.4 to 0.9 m across the court, 2.2 m at most in the slots), so the floor already keeps the eye over the deck
+        # the eye's floor was the ground + 2.5 m, and wherever the deck is open the hill lies under it by less than that
+        # (0.4 to 0.9 m across the court, 2.2 m at most in the slots), so the floor kept the eye over the deck; since Round
+        # 278 the floor is the drawn ground + 1.7 m and the deck is a floor of its own (test_the_eye_stands_on_the_decks)
         self.assertGreater(o['court'][0], 0.3)
         self.assertLess(o['court'][1], 1.0)
         self.assertGreater(o['deck'][0], 800)                # about 3,500 sq m of open deck, sampled every 2 m
@@ -217,6 +225,28 @@ class MuseumWalls(unittest.TestCase):
         f = o['courtIn']                                     # so the eye comes up the steps and crosses the court unhindered
         self.assertAlmostEqual(f['u'], 140 - 40 * 2.4, delta=0.05)
         self.assertAlmostEqual(f['v'], 0, delta=0.05)
+
+    def test_the_eye_stands_on_the_decks(self):
+        """Round 278: every floor the block draws over the hill is noted for the eye at the top it is drawn at, and nothing
+        else is: the terrace's deck, the court's paving, Rocky's pedestal (its cylinder's own octagon) and the eight
+        flights. ?collide=0 notes them too (the street pace's floor is not the flight's walls)."""
+        o = self.on
+        d = o['decks']
+        self.assertEqual(len(d), 11)
+        box = lambda e: (min(p[0] for p in e['q']), max(p[0] for p in e['q']), min(p[1] for p in e['q']), max(p[1] for p in e['q']))
+        self.assertEqual((box(d[0]), d[0]['y']), ((-70, 55, -95, 95), 0), 'the terrace at its deck')
+        self.assertEqual((box(d[1]), d[1]['y']), ((-15, 55, -45, 45), 0.12), 'the court at its paving')
+        ped = d[2]
+        self.assertEqual((len(ped['q']), ped['y']), (8, 0.9), 'the pedestal: its octagon at its top')
+        for p in ped['q']:
+            self.assertAlmostEqual(((p[0] - 38) ** 2 + p[1] ** 2) ** 0.5, 10.5, delta=0.02)
+        steps = o['draws'][13:]
+        for i, e in enumerate(d[3:]):
+            self.assertEqual(box(e), box(steps[i]), i)
+            self.assertEqual(e['y'], steps[i]['y1'], 'each flight at its own tread')
+        self.assertEqual({e['lift'] for e in d}, {0})
+        self.assertEqual(self.off['decks'], d)
+        self.assertEqual(MUSEUM.count('eyeDeckNote('), 4)
 
     def test_the_eye_stops_at_the_walls(self):
         o = self.on

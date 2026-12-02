@@ -15658,3 +15658,140 @@ a little more where they stack; the credit shows at every launch, as the guideli
 this round's runs, and it is tracked apart. Next: the second deploy of Batch 1 (the still rung, the street forest, the
 pins' image cadence, the tree cards' atlas, the parapet lips, the haze, the street pace, the people's feet), each
 triangle-adding item after the trial has priced it, and the Foundation's F1 (the clean feed profile), F3 and F4.
+
+
+## Round 278 — the rest of Batch 1: every street tree, roof lips, the air graded, the twins on the website, a street pace, the walkers' feet (Dec 2)
+
+The phone plan's second deploy (Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic
+on a phone"; approved Dec 2). Six items of Batch 1 that needed no device reading first: 6 every street tree on a phone,
+7 parapet lips and rooftop units that grow in, 10 the air in the phone's grade, 12 the people's atlas compressed (with
+the website phones on the twins), 13 a street pace and 14 the walkers' feet and reach. Each was built in its own
+worktree by an implementer, attacked by a reviewer, fixed, and the fixes confirmed by a fourth agent; then merged, built
+and compared by the lead. The first run of the build stopped on the Fable usage limit after two minutes and was run
+again on Opus. JavaScript and data only: no shader text, hook or program key changed (progs.js `src` is main's on the
+phone and the computer paths), so no device compiles anything again. Not built this round: item 2 (a sharper picture
+held still) waits for the Sharper session's reading, item 5 (the tree cards from a baked atlas) changes shader text
+through the atlas's baked sizes and goes with the shader train, and item 16 (the pins' image every second frame)
+waits for the cost trial's `pinmove` reading.
+
+**Every street tree on a full-tier phone (item 6, `?forest=half`).** The Round 87 skip of every odd inventory index
+outside the core now holds only for a lighter tier's phone and under the hatch, so a full-tier phone's kept list, its
+numbering and every tree's dealt look are the computer's: 109,273 trees where it planted 55,582, the core's re-dealt
+once to match (a phone that changes tier is re-dealt each time). The trees the old skip dropped (53,691) are laid last
+in each of 31 tree meshes by a stable partition before any instance is written, so the cost trial's `forest` switch is
+`InstancedMesh.count` alone: arm B's triangles equal main's exactly at every probe pose (99,254 against 198,372 at
+South Philadelphia from 120 m), and nothing compiles or uploads. The review found the memory understated: the heap
+reading (CDP's usedSize) leaves out ArrayBuffer stores, and the cards' matrices and aLS had stayed on the CPU since
+Round 179, so the item as first built cost +10.0 MB on a full-tier phone (GPU +4.5, heap +1.6, array stores +3.9)
+against the verdict's +3.8. The cards now let those arrays go at upload, as the ties and the shopfronts do (nothing
+reads them after the step: checked reader by reader), which puts the item at +2.5 MB on a full-tier phone and gives
+every other device memory back (a lighter tier and the hatch 3.8 MB, a computer 7.4 MB). Against a build that has the
+drop, the extra trees alone cost about 6.3 MB. The step takes about 107 ms more behind the veil (headless medians 182
+to 288 ms), mostly streetPush over twice the outer trees. The trial prices the drawing only: the canopy map draws every
+tree in both arms and re-renders only on a 256 m step of the eye, never inside a still eye's trial.
+
+**Parapet lips and the kit growing in (item 7, `?roofkit=old`).** A full-tier phone's big flat roofs carry a parapet
+lip as rooftop kit kind 8, and every unit of the kit, on every device, grows in over the last 15% of its ring instead
+of appearing whole. The verdict put the lips on the note's oriented box, but over every shipped blob the box's edges
+stood outside a wall on nine roofs in ten (by 10 cm to 5.4 m), so the lips follow the footprint's own walls. The review
+found the full-mask gate, kept from the box rule, leaving about nine big roofs in ten bare beside lipped neighbours of
+their height, so the gate went and a roof takes lips by a computer's own rule (5 m up, its footprint over 400 m2, 24
+corners at most) with the lay's (no row, box over 400 m2). Without the gate, notches, sub-half-metre jogs and
+self-touching rings put lips up to 36 cm outside a wall on 146 roofs, so every lip is held clear of every wall of its
+ring and its holes (`roofLipClear`: none outside, 5 mm clearance everywhere). That made 102,698 lips citywide, 83,026
+of them in the far ring and the towns, where a computer bakes no lip; the store keeps the rings from each note's centre
+with a bit per lipped wall and draws the lips again at the lay (916 KB after its trim). At the merge the lead took the
+lever the fixer named: no lips on the far ring and the towns, as a computer's `!far`, so a phone draws what a computer
+draws and the store is 180 KB (19,672 lips on 2,090 roofs; 8,024 far roofs left out). The first lip stood 2.5 cm in from the wall and left a dotted strip of roof along every
+lip from the air; at 5 mm, with the foot 2 cm into the roof, the strip is gone. On the phone path the lips cost one draw
+and a few hundred to 2,500 triangles at the test poses, 0.2 MB of GPU buffers. Each lay now sends only the instances it
+laid (`flushInst`), where three re-sent every kind's whole buffer. Growing in still comes in one or two steps at 90 m/s
+on a phone (a 39 m band against the 30 m re-lay). For Mike's review: the lip is one neutral grey (a computer's is its
+wall's colour times 0.7; a colour per lip would be a new program), and by day its lifted top reads as a light stroke on
+a dark tar roof.
+
+**The air in the phone's grade (item 10, B11 stage A, `?airgrade=0`).** On a phone the grade lives in the tone chunk,
+which reaches only what three tone maps, and the fog is mixed after it in display colour, so the air, the dome's
+horizon and the lights in the air kept their whole saturation over a city graded to 0.84: from the entry orbit the
+phone's horizon was bluer than a computer's (sky C* 10.7 to 12.2 against 8.4 to 9.8) and 5 levels darker.
+applyLighting now grades the air every frame in the chunk's own space (`airBase` before realSky, `airGradeFrame`
+after): the horizon, the fog, the anti-sun and sun air and the dome's veil take the whole grade, the skyglow and the
+lamps' veil the saturation alone (lights added in display colour, mixed there by choice), the zenith, the twilight's
+shift and the sun's glow nothing (the dome draws them from its own colours). The probes and the wet film keep the raw
+colours, cityEnvBake and cityEnvTick lent them from outside so the glass calibration's fingerprint is unchanged. The
+saturation alone left the sky 5 levels under the computer's; the chunk's whole grade puts it within a level at every
+azimuth (mean gap 5.45 to 0.25 in Y, 2.40 to 0.79 in C*, 2.54 to 0.84 in b*). What stage A does not do, and where it
+goes the wrong way: the far city 2 to 4 km out stays 20 to 50 levels darker than a computer's by day (mean gap 28.8 to
+27.7), and on clear, overcast and smoke days moves slightly warmer, away from the computer's grey-blue air (C* +0.03 to
++0.21, b* +0.32 to +0.55; orbit-045 reads 131.4/8.10/b* 1.03 before, 132.4/8.20/1.38 after, 145.9/7.08/-3.27 on the
+computer), because a less blue air cools the warm far city less while a computer's fog is mixed in linear light. That
+waits on stage B, a shader edit for Batch 3. In ground fog the chunk's contrast on a bright grey stands the sky 7.4
+levels over the computer (1.8 before) and the far city 6.6 to 8.6 over: Mike's call in the app, and easing `AIR_CON`
+toward 1 by `WXFX.fog` is the JavaScript follow-up. At the night skyline every band moves slightly away from the
+computer's bloom-warmed one; at the parity night orbit the phone now matches it (48.8/2.20 against 49.0/2.04). The near
+water's mean moves +0.3/+0.2/+0.1 under the graded fog. Cost: 0.34 µs of CPU a frame. Lessons: three's `Color.sub`
+clamps each channel at 0, so a grade's delta is subtracted by channel; on a poses file where a live vehicle draws before
+traffic is turned off the program count varies by the vehicle shadow pair, so compare progs.js `src` row by row, not n.
+
+**The people's atlas compressed, and the website phones on the twins (item 12, C8, C9, `?astc=0`).** The people's three
+half atlases are 4x4 ASTC twins, premultiplied on every level because the card shader divides by alpha (gotcha 16): the
+atlas drops from 11.9 to 3.0 MiB on the GPU and the app grows by 9.4 MB. Website phones now take the twins as the app
+does, with one exception the review forced: the storefronts' pair, the one download a build step waits for with a
+deadline. A new scratch script loaded the page as a phone over a throttled HTTP/2 link: at 1 Mbps the first cut's 3.5
+MB storefront twins arrived 41.5 s after the request, the step's 30 s ran out and the old boxes stood for the session;
+with the webp pair (`ASTC_SF`: a twin only in the app or under `?astc=1`) the step waited 5.4 s and built all 1,952
+panels. That costs a website phone 9.9 MB of the saving (223.3 against 213.3 MB of textures at Spruce, against about
+320 MB on main). The slow link still costs time, because 'Cladding the towers' waits for its tile twins while about 13
+MB of other twins share the link: Ready at 1 Mbps 160 to 313 s, at 1.6 Mbps 106 to 198 s, at 5 Mbps 44 to 73 s. nginx
+sends `.astc` uncompressed; gzip brought 1.6 Mbps to 154 s (a server change, asked of Mike). At 4x the twins show faint
+chroma blotches on the walkers' clothes and at 2x a purple cast on jeans: Mike judges them in the app. 'Paving the
+sidewalks' now lets the 1.49 MB `SIDEWALKS_B64` text go on a build that lays no sidewalks, which is what makes the
+people's few extra kilobytes on LITE below a net loss there.
+
+**A street pace (item 13, D11, `?streetpace=0`).** Under 12 m the stick's floor and the keyboard's base scale by
+clamp(h/12, 0.1, 1), so at 1.7 m the keyboard flies at 12.8 m/s where it flew 90; a full stick and the wheel are
+untouched, and shift still multiplies the scaled base (41 m/s at the street). The floor moved from the DEM plus 2.5 m to
+the drawn ground plus 1.7 m; piers and the Art Museum's terrace and steps are noted as floors, the shore eases to the
+bulkhead, and the near plane's corner clears any slope under 43 degrees. A moving car near the eye fades out and comes
+back. Parked rows lift the floor rather than push the eye away (the walls already hold it 3 m off the fronts, and a
+push would pin it on a narrow street): 0.51 m for a sedan, 1.43 m for a van; with no gravity, an eye beside a row on a
+narrow street rests at 2.0 to 2.2 m. The review found the lift smooth across the street but not in time (the rows are
+laid again at the hour, at a game, under a phone's cap and when the Traffic layer comes back, and a van could lift a
+still eye 1.43 m in one frame); it now falls at once, rises at once only as far as the eye already stands, and
+otherwise no faster than the eye's own move explains plus 1.5 m/s: 21 to 23 frames of 5 to 7 cm for a van laid under a
+still eye. The threshold comes from the car table, so `?carscale` cannot outgrow it. `sl` on the run beacons reports
+the seconds under 30 m and the mean ground speed there (privacy.html now says so). At the merge the share card's height
+became the height over the ground under the eye: it had shown the model's y, which read "-3 m up" on Society Hill's
+streets once the eye could stand there.
+
+**The walkers' feet and reach (item 14, `?peoplefeet=old`, `?peoplereach=old`).** A trail stores the height of
+whatever is drawn under its line, the highest of the drawn ground, a conformed flat's lift (the `FLATS` registry that
+`conformDrape` fills), an outer sidewalk ring read from its own triangles and a core walk's lift, read every 2 m with
+the walkers' sideways spread, refined at folds and kerbs and thinned; a walker stands 1 cm over it. The feet now sit
+about 1.3 cm over the surface at the median at all four places on both paths; the target (within 3 cm, never below) is
+not met everywhere: walkers float up to 19 cm where a sidewalk ring folds inside their spread (21.5 before, with 11
+below the surface then), and the core's trench edge stands 0.3 to 0.7 m under a deck `siteY` does not report, as on
+main. Storing both edge heights would cure the creases at one more Float32 stream on tier 0. The review's fixes: typeof
+guards on the boot flags (four Node harnesses that cut that stretch ran 0 tests), the flats grid built behind the veil
+(8.8 ms over 7,948 rings at the end of 'Paving the lots and yards', not on the first frame after Enter), a trace that
+built it kept out of the reach gate's mean, SW_TOP evicting its oldest ring, LITE thinning more loosely with a 2 cm
+lift (about 0.1 to 0.2 MB plus 22 KB on LITE, accepted at the merge because the same round frees LITE's 1.49 MB of
+sidewalk text). The walk line already crossed drawn streets between its points on 199 of 34,138 trails before this
+round; the feet's points expose 16 of those crossings, and test_people holds both counts. The reach on a phone is
+min(220, max(80, 1.6 h)) with a nearest-first heap where the cap bites, and it changes nothing visible under about 60
+m, where the walkers fade by height anyway: a factor of 3 to 4 would show, and that is Mike's call. A trace costs 0.25
+to 0.41 ms on the Mac; WebKit's coarser clock may trip the fill's gate early, which only a device can say.
+
+**The merge.** All six branches merged cleanly. The lead added `forest` and `lips` to the long press's queue (first
+after `null`, since their staying on depends on it) and the six hatches to the label memo's allow-list (each shapes
+nothing a street's lettering is fitted to), and took the lips off the far ring and the towns. Parity, one batch on one poses file (main, the new build, main again,
+thirteen poses): with every hatch the new build's pixels sit at the same-batch floor on both paths, the phone's
+waterfront differing only in the water's glint phase and the computer's bridge at night in the PATCO noise main shows
+against itself; progs.js reads main's program text and keys with every hatch and with none (a phone's 160 programs, src
+7a166e55, key fe323a26; a computer's 255, src f5e5d9e6, key 5cbfc5a7), with no failed link and no console error. With
+every look on, a phone plants 107,412 street trees where it planted 53,721 and deals each as a computer does: at the
+Towers' meadow the phone's trees are now the computer's, species and colour, where main's phone showed a different
+half. A computer's defaults move under 0.11% of the pixels over 24 levels at every pose (the kit growing in at its
+ring's edge), the bridge at night aside. The share card had shown the model's y as the height; it is now the height
+over the ground under the eye. test_forest's wiring check had held that `forest` never entered the trial machine's
+block; it now allows the queue's line alone.

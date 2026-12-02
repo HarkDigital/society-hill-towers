@@ -120,6 +120,14 @@ Round 277 (Step 0 of the Dec 2 plan: read before spending) added, and --all prin
     dash. cv: the canvases textures still hold as their images (pixels and all), their megabytes at four bytes a pixel
     and the ms of the scene walk that found tt and cv. cv is a floor: a canvas held only by a closure is not seen.
     __dbg.PERF.textures() on a dev page lists every name with its count and megabytes.
+
+Round 278 (the street pace, Batch 1 item 13 of the same plan) added, and --all prints it decoded:
+  perf, settled, late: sl, the seconds the eye spent under 30 m over the ground since Enter, then its mean ground speed
+    there in tenths of a m/s (decode adds speed_ms, the same in m/s). It is sent with ?streetpace=0 too, so a load with the
+    hatch reads beside one without. Its seconds are a sum since the load and its speed the mean over them, so it is in
+    SUMS and window() takes a beacon's own window: the seconds less the beacon before's and the mean speed of the ground
+    covered in them (each beacon's seconds times its speed, the two subtracted, over the window's seconds; whole seconds
+    and tenths as sent, so a window of a few seconds reads its speed roughly).
 """
 import collections
 import re
@@ -144,6 +152,7 @@ FIELDS = {
     'js': ('land_tenths', 'sim_tenths', 'live_tenths', 'steps_tenths', 'pins_tenths', 'frames'),
     'fgl': ('after_landing_tenths', 'landing_frames', 'other_tenths', 'other_frames'),
     'as': ('loaded', 'failed', 'mb'),   # Round 257: the ASTC twins
+    'sl': ('seconds', 'speed_tenths'),   # Round 278: the street pace, the time under 30 m over the ground and the mean ground speed there
     'pp': ('state', 'khr_offered', 'serial_ms', 'serial_draw_ms', 'batch_issue_ms', 'batch_call_ms', 'batch_wait_ms', 'batch_draw_ms', 'serial2_ms', 'serial2_draw_ms', 'redraw_ms', 'build_ms',
            'frag_kchars', 'probe_ms'),
 }
@@ -163,6 +172,7 @@ READY2 = ('cold', 'cs', 'lk', 'l5', 'pp', 'ppk', 'tu', 'fll', 'gw', 'gi', 'gy', 
 ENTER2 = ('cold', 'f1', 'f1p', 'f1k', 'f1t', 'f15', 'lit', 'eb', 'tap')
 RUN2 = ('stl', 'prg', 'db', 'gbs', 'gbf', 'pl', 'pt', 'eh', 'js', 'fgl', 'trm', 'an', 'tf', 'tt', 'cv', 'ax', 'wp', 'as')   # Round 277: tf, tt, cv (tests/test_astc.py keeps 'as' last)
 RUN2 += ('ab', 'wk')   # Round 277: the cost trials (ABTRIAL), and the wake lock's answer beside them
+RUN2 += ('sl',)   # Round 278: the street pace's seconds under 30 m and the mean ground speed there
 
 
 def num(v):
@@ -183,6 +193,8 @@ def decode(key, value):
             d['state'] = FENCE_STATE.get(d['state'], d['state'])
         if key == 'pp':
             return probe(d)
+        if key == 'sl' and isinstance(d.get('speed_tenths'), int):   # Round 278: the speed in m/s beside the tenths sent
+            d['speed_ms'] = d['speed_tenths'] / 10
         return d
     if key in LISTS:
         return [dict(zip(LISTS[key], [num(x) for x in e.split('.')])) for e in value.split('_') if e]
@@ -263,8 +275,9 @@ def decoded(q, keys):
 
 # Round 277 (the review): the run fields whose numbers are sums since the load (FIELDS names them). The page keeps them
 # that way on purpose (a beacon lost on the way loses nothing, and pl's first two numbers always were), so a beacon's own
-# window, which is what the plan asked for, is taken here: see window()
-SUMS = ('pl',)
+# window, which is what the plan asked for, is taken here: see window(). Round 278: sl's seconds are a sum since the load
+# and its speed the mean over them
+SUMS = ('pl', 'sl')
 
 
 def window(key, value, before=None):
@@ -274,11 +287,25 @@ def window(key, value, before=None):
     a difference is good to a unit. None where there is nothing to read, or where a sum FELL, which one load's never
     does: the line before is then another load's and nothing may be subtracted. A number the beacon before did not carry
     is left out. pl's window gains what a call cost in it: ms_a_landing, ms_a_fence (the fenceSync with its flush) and
-    ms_a_read (the read into the pack buffer, the fence, the status polls and the landing, over the fences)."""
+    ms_a_read (the read into the pack buffer, the fence, the status polls and the landing, over the fences). Round 278:
+    sl's window is its seconds less the beacon before's and the mean speed of the ground covered in them (seconds times
+    speed, the two subtracted, over the window's seconds), in tenths of a m/s and in m/s; only its seconds falling marks
+    another load, a ground that rounds under 0 reads 0, and a window of no seconds has no speed."""
     ints = lambda v: [num(x) for x in v.split('.')] if v else []
     now, was = ints(value), ints(before)
     if not now or not all(isinstance(x, int) for x in now + was):
         return None
+    if key == 'sl':
+        if len(now) < 2 or (was and len(was) < 2):
+            return None
+        s0, v0 = (was[0], was[1]) if was else (0, 0)
+        ds, dm = now[0] - s0, now[0] * now[1] - s0 * v0   # dm: the ground covered in the window, in tenths of a metre
+        if ds < 0:   # seconds that fell: another load's line
+            return None
+        # the review: whole seconds and tenths as sent can make dm a little under 0 within one load (125.38, then 125.37 a
+        # few tenths of a second on), so a fallen dm is no load's boundary, only no ground; no seconds, no speed
+        v = round(max(0, dm) / ds) if ds else 0
+        return {'seconds': ds, 'speed_tenths': v, 'speed_ms': v / 10}
     d = now if not was else [a - b for a, b in zip(now, was)]
     if any(x < 0 for x in d):
         return None

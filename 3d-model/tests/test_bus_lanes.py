@@ -238,7 +238,7 @@ class GrassOffPaving(unittest.TestCase):
     def setUpClass(cls):
         cls.r = run_node(GRASS % {
             'clamp': line('  function clamp(v, a, b)'),
-            'walks': cut('  const GRASS_KERB = ', '  function grassPaved('),
+            'walks': 'const FEET_ON = true;\n' + cut('  const GRASS_KERB = ', '  function grassPaved('),   # Round 278: the walks keep their lifts where the feet are on
         })
 
     def test_walks_merge_and_hit_exactly(self):
@@ -255,9 +255,9 @@ class GrassOffPaving(unittest.TestCase):
 
     def test_each_tier_indexes_its_walks(self):
         roads = cut('    // ---- sidewalks and crossings, now that every carriageway is known', '    for (const run of splitRuns(pts, cls.map((c) => c === \'x\')))')
-        self.assertIn('walkNote(run, (j.w || 3.0) / 2)', roads)   # the core's generated sidewalks
-        self.assertIn('walkNote(run, j.w / 2)', roads)            # its mapped footways
-        self.assertIn('if (foot) walkNote(run, r.w / 2);', SRC)   # its pedestrian streets
+        self.assertIn('walkNote(run, (j.w || 3.0) / 2, walkLift(run, LAYER.sidewalk))', roads)   # the core's generated sidewalks (Round 278: with the lift the walkers' feet read)
+        self.assertIn('walkNote(run, j.w / 2, walkLift(run, LAYER.footway))', roads)            # its mapped footways
+        self.assertIn('if (foot) walkNote(run, r.w / 2, walkLift(run, y));', SRC)   # its pedestrian streets
         self.assertEqual(SRC.count('else if (t === 6) for (let j = 0; j + 1 < pts.length; j++) walkSeg('), 2)   # the outer districts' and the far ring's footways
 
 

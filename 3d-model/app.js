@@ -1015,9 +1015,11 @@
   // The merge: the round's other flags join it by the same rule (abtrial, aniso, bshgrid, buslamps, cloudsh, dprnight, hud,
   // lampnear, pinslop, sfslot, shot, shradius): sampler state, a map's span, a filter's radius, an atlas's size, lamps, the
   // HUD, a tap, a saved picture, the ratio's rule and a measurement, none of which a street's lettering is fitted to.
+  // Round 278's hatches join it by the same rule (airgrade, forest, peoplefeet, peoplereach, roofkit, streetpace): the air's
+  // colours, the trees planted, the walkers' feet and reach, the rooftop kit and the eye's floor and pace.
   const LMEMO_SAMPLE = 50, LMEMO_WAIT = 500;
   const LMEMO_ON = typeof indexedDB !== 'undefined' && !!indexedDB && typeof BUILD_ID === 'string' && !/[?&]memo=0\b/.test(location.search)
-    && location.search.replace(/^\?/, '').split('&').every((kv) => !kv || /^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius)(=|$)/.test(kv));
+    && location.search.replace(/^\?/, '').split('&').every((kv) => !kv || /^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius|airgrade|forest|peoplefeet|peoplereach|roofkit|streetpace)(=|$)/.test(kv));
   const LMEMO = { on: LMEMO_ON, key: LMEMO_ON ? [BUILD_ID, isTouch ? 't' : 'd', TIER, GFX.pick || ''].join('|') : '', hit: null, lm: 0, lq: 0,
     checked: 0, bad: 0, wrote: '', db: null };
   function lmemoDb() {
@@ -1216,7 +1218,8 @@
   const FENCE_OK = !isTouch && typeof window.chrome === 'object' && !!window.chrome, FENCE_SLOW_MS = 4;
   const MEAS = PERF.meas = { err: 0, step: -1, gw: [], gi: [], flushes: [], fq: [], fence: { n: 0, late: 0, lo: 0, hi: 0, max: 0, at: -1, pend: 0, cms: 0, st: FENCE_OK ? 0 : 2 }, ready: null, lit: null, left: false, away: false,
     lastMs: 0, worstMs: 0, stall: { n: 0, ms: 0, pn: 0, pms: 0, max: 0, prg: -1 }, eh: [0, 0, 0, 0], js: [0, 0, 0, 0, 0], jsN: 0, fg: [0, 0, 0, 0], landPrev: 0, landed: false,
-    cap: { n: 0, ms: 0, tris: 0, calls: 0, near: 0 }, traf: 0, artNull: 0, on: '', caps: null, fam: new WeakMap(), famMs: 0 };
+    cap: { n: 0, ms: 0, tris: 0, calls: 0, near: 0 }, traf: 0, artNull: 0, on: '', caps: null, fam: new WeakMap(), famMs: 0,
+    sl: { ms: 0, m: 0, f: -2, x: 0, z: 0 } };   // Round 278: the time and the ground the eye covered under SL_H, and the last frame counted (measFrame, sl)
   MEAS.fmt = new WeakMap(); MEAS.pp = ''; MEAS.ppk = '';   // part two: each buffer's element type as famWalk notes it, and the link probe's two fields for the ready beacon
   try { linkInstall(renderer.getContext()); } catch (e) { LINK.err++; }
   window.addEventListener('pagehide', () => { MEAS.left = true; });
@@ -1552,6 +1555,14 @@
   // landing against the gap after one that did not (fgl: the landing is made at a frame's start and its cost shows in the
   // gap to the NEXT frame); and every 8th frame the eye's height over the ground in four bands (under 12 m, to 150, to the
   // low cloud's base at 755, above)
+  // Round 278 (the street pace, the phone plan's Batch 1 item 13; Mike, Nov 30: "Plan a bunch of items that can make it
+  // look sharper and more realistic on a phone"): and EVERY frame, the time the eye spent under SL_H over the ground (the
+  // same height eh reads) and the ground it covered there (its x and z from one such frame to the next; a step of SL_JUMP or
+  // more is a jump, a search's or a view's, and adds its time but no ground; the ground is counted only from the frame just
+  // before, so time away, a cost trial's frames, a probe's frameOnce or a frame over SL_H starts a new run), so sl says
+  // whether people come down to the street once they can and how fast they go along it. A gap of a second or more adds
+  // nothing (the page was away)
+  const SL_H = 30, SL_JUMP = 60;
   function measFrame(rawMs, once) {
     const M = MEAS;
     if (frameNo > 1) { M.lastMs = rawMs; if (M.ready && rawMs > M.worstMs) M.worstMs = rawMs; }   // the first frame's gap is the whole build's (last is set at boot)
@@ -1564,10 +1575,13 @@
     if (rawMs >= 250) { S.n++; S.ms += rawMs; if (rawMs > S.max) S.max = rawMs; if (prg > S.prg) { S.pn++; S.pms += rawMs; } }
     else { const k = landed ? 0 : 2; M.fg[k] += rawMs; M.fg[k + 1]++; }
     S.prg = prg;
-    if ((frameNo & 7) === 0) {
-      const cp = camera.position, g = groundMeshY(cp.x, cp.z), h = cp.y - Math.max(g === null ? siteY(cp.x, cp.z, 'ground') : g, TERRAIN.water);
-      M.eh[h < 12 ? 0 : h < 150 ? 1 : h < 755 ? 2 : 3]++;
+    const cp = camera.position, g = groundMeshY(cp.x, cp.z), h = cp.y - Math.max(g === null ? siteY(cp.x, cp.z, 'ground') : g, TERRAIN.water), L = M.sl;
+    if (h < SL_H && rawMs < 1000) {
+      L.ms += rawMs;
+      if (L.f === frameNo - 1) { const d = Math.hypot(cp.x - L.x, cp.z - L.z); if (d < SL_JUMP) L.m += d; }
+      L.f = frameNo; L.x = cp.x; L.z = cp.z;
     }
+    if ((frameNo & 7) === 0) M.eh[h < 12 ? 0 : h < 150 ? 1 : h < 755 ? 2 : 3]++;
   }
   // where the JavaScript before the draw goes (jp is its median and says no more; one Windows PC spends 26 to 33 ms of a
   // 50 ms frame there and the pins' reads explain 2.4 to 4.4): five parts of every frame drawn after Enter, summed. The
@@ -1622,6 +1636,11 @@
   //     under each run beacon), never this page, whose one beacon read alone is the load so far; settled
   //     alone gains tt (the five largest textures, name-WxH.tenths of a MB) and cv (the canvases textures still hold,
   //     their MB in tenths, the ms of the walk that found both): texFacts
+  //   Round 278 (the street pace, Batch 1 item 13 of the same plan): perf, settled and late gain sl, the seconds the eye
+  //     spent under SL_H (30 m) over the ground since Enter, then its mean ground speed there in tenths of a m/s (measFrame;
+  //     sent with ?streetpace=0 too). Its seconds are a sum since the load and its speed the mean over them, so a window is
+  //     the reader's again (beacons.py's SUMS and window(): the seconds less the beacon before's, the ground they covered
+  //     over them)
   const measLk = (a, b) => [a.n - b.n, a.c - b.c, a.l - b.l, a.q - b.q, a.i - b.i, a.d - b.d].map(Math.round).join('.');
   const LINK0 = { n: 0, c: 0, l: 0, q: 0, i: 0, d: 0, tn: 0, tms: 0, recs: 0 };
   function measFacts(st) {
@@ -1650,7 +1669,8 @@
       const o = { stl: [S.n, S.ms, S.pn, S.pms, S.max].map(Math.round).join('.'), prg: f(() => renderer.info.programs.length), db: f(dbField), gbf: f(famField),
         pl: f(() => [PIN_OCC.landN, PIN_OCC.landMs, PIN_OCC.fenceN || 0, PIN_OCC.fenceMs || 0, PIN_OCC.pollMs || 0, PIN_OCC.readMs || 0].map(Math.round).join('.')), pt: C.n ? [C.n, C.tris / C.n / 1000, C.calls / C.n, t(C.ms / C.n), C.near].map(Math.round).join('.') : '',
         eh: eh ? M.eh.map((v) => Math.round(100 * v / eh)).join('.') : '', js: M.jsN ? M.js.map((v) => t(v / M.jsN)).join('.') + '.' + M.jsN : '',
-        fgl: [M.fg[1] ? t(M.fg[0] / M.fg[1]) : 0, M.fg[1], M.fg[3] ? t(M.fg[2] / M.fg[3]) : 0, M.fg[3]].join('.'), trm: Math.round(M.traf * 10) / 10, an: M.artNull, tf: f(tfField) };
+        fgl: [M.fg[1] ? t(M.fg[0] / M.fg[1]) : 0, M.fg[1], M.fg[3] ? t(M.fg[2] / M.fg[3]) : 0, M.fg[3]].join('.'), trm: Math.round(M.traf * 10) / 10, an: M.artNull, tf: f(tfField),
+        sl: Math.round(M.sl.ms / 1000) + '.' + (M.sl.ms > 0 ? Math.min(9999, Math.round(10000 * M.sl.m / M.sl.ms)) : 0) };   // Round 278: seconds under SL_H since Enter and the mean ground speed there, tenths of a m/s, held to four digits (the review: SL_JUMP lets a computer's wheel and shift count 3,600 m/s at 60 frames)
       if (st === 'settled') { const T = f(texFacts); if (T) { if (T.tt) o.tt = T.tt; o.cv = T.cv; } }   // Round 277: the largest textures and the canvases still held, once, three minutes in
       { const ax = f(() => PROBE4.ax); if (ax) o.ax = ax; }   // Round 255: the ASTC probe's answer, on the run beacons once it has one
       { const ab = f(() => abField()); if (ab) { o.ab = ab; const wk = f(() => abWk()); if (wk !== '') o.wk = wk; } }   // Round 277: the cost trials run so far, ABTRIAL's abField (a trial is switch.A.B.null.spread and then the JavaScript's two parts per arm, in tenths of a ms; a stopped one is switch.x, its reason's letter and its seconds; trials joined by underscores), on the run beacons once there is one, and with it wk, how the screen's wake lock answered the last queue (abWk: 0 none here, 1 no answer, 2 granted, 3 refused)
@@ -2519,7 +2539,7 @@
   // tests/test_abtrial.py runs the machine against frame()'s own lines
   const AB_ASK = /[?&]abtrial=([\w,]*)/.exec(location.search);
   const ABTRIAL_ON = !(AB_ASK && AB_ASK[1] === '0');
-  const ABTRIAL_QUEUE = ['null', 'aniso', 'pinmove', 'bsh', 'people', 'traffic'];   // the long press's queue in this build: the tool's own noise first, then the round's own sampler levels (the one look of Round 277 that went on with no device reading), then what the plan's next items wait on
+  const ABTRIAL_QUEUE = ['null', 'forest', 'lips', 'aniso', 'pinmove', 'bsh', 'people', 'traffic'];   // the long press's queue in this build: the tool's own noise first, then Round 278's two looks that add triangles (forest and lips, registered late beside their steps: a press arms after the build and finds them), then Round 277's sampler levels (the one look of Round 277 that went on with no device reading), then what the plan's next items wait on
   const AB_WIN = 40, AB_SKIP = 4, AB_NULL = 2, AB_ARMS = 9;   // a window's drawn frames and the frames left out before them; the null pair; the alternating windows (odd, so A is first and last)
   const AB_AFTER = 20000, AB_QUIET = 3000, AB_ARMED_MAX = 90000;   // ms: since Enter before a queue may run; without input or motion for a still eye; how long a long press's queue waits for one
   const AB_ROCK = 0.03, AB_KEEP = 12, AB_SENDS = 8;   // metres a `move` switch rocks the eye; the trials abField remembers; the end-of-queue beacons a session may send
@@ -2838,6 +2858,48 @@
       ].join('\n'));
       renderer.toneMapping = THREE.CustomToneMapping;
     }
+  }
+  // Round 278 (the phone plan's Batch 1 item 10; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more
+  // realistic on a phone"): the air in the city's grade. Where the grade is the tone chunk above (every phone, and a computer
+  // under ?bloom=0) it reaches only what three tone maps, and the fog is mixed after it in display colour, so the far city
+  // sank into air at its full saturation where a computer's composite greys the air with the rest of the frame: from the
+  // entry orbit a phone's mid-distance city stood dark and saturated and its horizon bluer than a computer's. applyLighting
+  // now hands the air the surfaces' grade every frame (airBase, airGradeFrame): the dome's horizon and the fog's own colour
+  // through the chunk's own grade in the chunk's own space (decoded to linear light, then its saturation, its contrast about
+  // mid grey and its split tone, encoded again), the skyglow and the lamps' light in the air (lights added in display colour)
+  // by the saturation alone on themselves, each in the dome and in the fog alike, so the two still meet along the horizon;
+  // the zenith keeps its blue, as it does on a computer. The probes and the wet streets' mirror keep the raw colours (AIRG.h
+  // and the rest), since whatever shows them tone maps, and so grades, them itself. ?airgrade=0 keeps today's colours.
+  // (The contrast and the split tone are the captures' call: by the saturation alone the phone's horizon kept its chroma
+  // 1.1 over a computer's and stood 5 levels darker at all eight azimuths of the entry orbit; with the chunk's whole grade it
+  // is within a level of the computer's, as a computer's composite grades its air with the rest of the frame)
+  const AIR_SAT = 0.84, AIR_CON = 1.05;   // the chunk's own saturation and contrast (its literals above; tests/test_air_grade.py holds them together)
+  const AIRG = { on: renderer.toneMapping === THREE.CustomToneMapping && !/[?&]airgrade=0\b/.test(location.search), live: false, n: 0,
+    h: new THREE.Color(), f: new THREE.Color(), a: new THREE.Color(), s: new THREE.Color(), k: new THREE.Color(), q: new THREE.Color(), g: new THREE.Color(),   // the raw colours (airGradeFrame)
+    d: new THREE.Color(), r: 0, t: 0, lent: false };   // the base's grade (airBase), the rain's and the twilight's shares realSky mixed by, a lend under way (airLend)
+  const airDec = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));   // sRGB to linear light and back, each
+  const airEnc = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);   // the other's exact inverse
+  const airStep = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };   // GLSL's smoothstep
+  const airTone = (v, k) => Math.min(Math.max(Math.pow(Math.max(v, 0) / 0.18, AIR_CON) * 0.18 * k, 0), 1);   // the chunk's contrast, a split's factor, its saturate
+  // a display colour graded as the chunk grades a surface after ACES: in linear light, toward its luma by s (which keeps the
+  // luma, and a grey that grey), then the contrast about mid grey and the warm lights and cool shadows as ratios by the
+  // luma, clamped, and display colour again; tone false stops after the saturation (tests/test_air_grade.py)
+  function airGrade(c, s = AIR_SAT, tone = true) {
+    const r = airDec(c.r), g = airDec(c.g), b = airDec(c.b), L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    let R = L + s * (r - L), G = L + s * (g - L), B = L + s * (b - L);
+    if (tone) {
+      const lo = airStep(0, 0.10, L), hi = airStep(0.17, 1, L);
+      R = airTone(R, (0.95 + 0.05 * lo) * (1 + 0.035 * hi)); G = airTone(G, 1 + 0.012 * hi); B = airTone(B, (1.14 - 0.14 * lo) * (1 - 0.033 * hi));
+    }
+    c.r = airEnc(R); c.g = airEnc(G); c.b = airEnc(B);
+    return c;
+  }
+  // a light added in display colour (the skyglow, the lamps' light in the air): the same mix on the light itself, in display
+  // colour, where the mix is linear and so an added light can take it on its own (a computer's composite does the same)
+  function airGradeAdd(c, s = AIR_SAT) {
+    const L = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    c.r = L + s * (c.r - L); c.g = L + s * (c.g - L); c.b = L + s * (c.b - L);
+    return c;
   }
   const ACES_GLSL = [
     'vec3 pRRT(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }',
@@ -4169,9 +4231,11 @@
   function roofClutter(add, poly, base, h, area, t, fa, seed, wallC, far, holes) {
     if (h < 3) return;
     if (!ROOF_KIT_ON && isTouch) return;   // Round 225: no note to take and a phone bakes no boxes, so not the oriented box either
+    const lipN = ROOF_KIT.n;   // Round 278: whether the note below is taken, for a phone's lips
     const ob = orientedBox(poly), ax = obbAxis(ob);
     if (ax.hs < 2.2) return;
     if (ROOF_KIT_ON) roofKitNote(ob, ax, base + h, area, seed, poly, holes, REAL && h <= 14 && (fa ? fa[0] === 0 || fa[0] === 3 : t <= 1) ? 1 : 0);
+    if (ROOF_LIPS && ROOF_KIT.n > lipN) roofLipTake(ROOF_KIT.n - 1, ax, poly, h, area, holes, far);   // Round 278: a full-tier phone's lip roofs keep their walls' lips
     // the baked boxes below stand only where their whole footprint is on the roof (the same fault as the lay's)
     const onRoof = (pts) => pts.every((q) => pointInPoly(q[0], q[1], poly) && !(holes && holes.some((hr) => hr && hr.length > 2 && pointInPoly(q[0], q[1], hr))));
     const add0 = add;
@@ -5326,6 +5390,65 @@
     if (G.skip && G.skip[j * G.nx + i]) return null;
     return groundPlaneN(G, i, j, u + v <= 1 ? 0 : 1, u, v, out || _gn3);
   }
+  // Round 278 (people2; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic on a
+  // phone"): the walkers stand on the surface drawn under them, read by surfTopY (with the walks). groundDrawnY is the
+  // drawn ground itself: the core's own 12.5 m grid where it lies (registered for the roads alone, so groundMeshY passes
+  // over it), else the registered grids, else the site. FLATS keeps every ring conformDrape lays with its lift over that
+  // ground (the lots and yards, the parks and aprons a tier conforms, the sports complex's sheets, the courts' bands), on
+  // a 64 m grid made once 'Paving the lots and yards' has laid the last of them, behind the veil (flatGrid; a ring added
+  // later makes it again at the first read): a full build only (a LITE build keeps no new
+  // bytes, so its walkers stand on the ground where a sheet lies), and nothing at all under ?peoplefeet=old or ?people=0.
+  // The review: the three switches read location, TIER2 and LITE through typeof, as LF_QUICK does below, because four
+  // tests cut this stretch of the file into Node with none of them (a harness with none keeps FEET_ON false: no ring noted)
+  const PEOPLE_FEET = typeof location === 'undefined' || !/[?&]peoplefeet=old\b/.test(location.search);   // ?peoplefeet=old: the walkers' old heights and lift (Round 227's)
+  const FEET_ON = PEOPLE_FEET && typeof location !== 'undefined' && typeof TIER2 !== 'undefined' && !TIER2 && !/[?&]people=0\b/.test(location.search);   // walkers walk and the feet are on (the core's walk lifts, WALK.up)
+  const FLATS = { on: FEET_ON && typeof LITE !== 'undefined' && !LITE, polys: [], ups: [], n: 0, gn: -1, up: null, bb: null, start: null, ix: null, x0: 0, z0: 0, gw: 0, gh: 0, cell: 64, builds: 0, ms: 0, at: -1 };
+  function groundDrawnY(x, z) {
+    const G = coreRoadGround;
+    if (G && x >= G.x0 && x <= G.x1 && z >= G.z0 && z <= G.z1) { groundCell(G, x, z, _gc4); return groundPlaneY(G, _gc4[0], _gc4[1], _gc4[2] + _gc4[3] <= 1 ? 0 : 1, _gc4[2], _gc4[3]); }
+    const y = groundMeshY(x, z);
+    return y !== null ? y : siteY(x, z, 'ground');
+  }
+  function flatNote(poly, up) { if (FLATS.on && poly && poly.length > 2) { FLATS.polys.push(poly); FLATS.ups.push(up); FLATS.n++; } }
+  function flatGrid() {   // the rings in 64 m cells, compressed rows (a count pass, a prefix sum, a fill pass)
+    const F = FLATS, n = F.n, C = F.cell, bb = new Float32Array(n * 4), up = Float32Array.from(F.ups), t0 = performance.now();
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+      for (const q of F.polys[i]) { if (q[0] < a) a = q[0]; if (q[0] > b) b = q[0]; if (q[1] < c) c = q[1]; if (q[1] > d) d = q[1]; }
+      bb[i * 4] = a; bb[i * 4 + 1] = b; bb[i * 4 + 2] = c; bb[i * 4 + 3] = d;
+      if (a < x0) x0 = a; if (b > x1) x1 = b; if (c < z0) z0 = c; if (d > z1) z1 = d;
+    }
+    const gw = Math.floor((x1 - x0) / C) + 1, gh = Math.floor((z1 - z0) / C) + 1, start = new Int32Array(gw * gh + 1);
+    let ix = null;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < n; i++) {
+        const xa = Math.floor((bb[i * 4] - x0) / C), xb = Math.floor((bb[i * 4 + 1] - x0) / C), za = Math.floor((bb[i * 4 + 2] - z0) / C), zb = Math.floor((bb[i * 4 + 3] - z0) / C);
+        for (let gx = xa; gx <= xb; gx++) for (let gz = za; gz <= zb; gz++) { const c = gx * gh + gz; if (pass) ix[start[c]++] = i; else start[c + 1]++; }
+      }
+      if (!pass) { for (let c = 0; c < gw * gh; c++) start[c + 1] += start[c]; ix = new Int32Array(start[gw * gh]); }
+    }
+    for (let c = gw * gh; c > 0; c--) start[c] = start[c - 1];
+    start[0] = 0;
+    Object.assign(F, { gn: n, up, bb, start, ix, x0, z0, gw, gh });
+    F.builds++; F.ms += performance.now() - t0; F.at = Math.round(t0 - (PERF.t0 || 0));   // the review: made behind the veil (11.6 ms on the Mac's phone path; at, its ms on PERF.ready's clock), counted so a trace that made it keeps it out of traceAvg
+  }
+  // the highest conformed flat's lift over the drawn ground at (x, z): 0 where none lies
+  function flatUpAt(x, z) {
+    const F = FLATS;
+    if (!F.n) return 0;
+    if (F.gn !== F.n) flatGrid();   // the fallback: a ring laid after 'Paving the lots and yards' (none today)
+    const gx = Math.floor((x - F.x0) / F.cell), gz = Math.floor((z - F.z0) / F.cell);
+    if (gx < 0 || gz < 0 || gx >= F.gw || gz >= F.gh) return 0;
+    const c = gx * F.gh + gz, bb = F.bb;
+    let up = 0;
+    for (let k = F.start[c], k1 = F.start[c + 1]; k < k1; k++) {
+      const i = F.ix[k], b = i * 4;
+      if (F.up[i] <= up || x < bb[b] || x > bb[b + 1] || z < bb[b + 2] || z > bb[b + 3]) continue;
+      if (pointInPoly(x, z, F.polys[i])) up = F.up[i];
+    }
+    return up;
+  }
   // the road loops' read: the drawn ground where it is land, null where the mesh is water (the
   // carved Schuylkill channel, the Delaware bed, the WWB dip), so the bridge and deck logic
   // that keys off siteY and the DEM keeps the inputs it was tuned on there
@@ -5550,6 +5673,7 @@
       g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
     }
     DRAPE_STATS.ms += performance.now() - t0; DRAPE_STATS.polys++; DRAPE_STATS.tris += tris;
+    flatNote(poly, yOff);   // Round 278 (people2): its lift, for the walkers (FLATS; nothing kept on a LITE build)
     return g;
   }
 
@@ -7869,6 +7993,9 @@
     // undo stays the visible dome's: the probe's light is graded with whatever shows it)
     for (const k of ['uGlow', 'uSkyFogC', 'uSkyGlowC']) envSky.material.uniforms[k].value.copy(skyMat.uniforms[k].value);
     for (const k of ['uGlowDir', 'uSkyFog']) envSky.material.uniforms[k].value.copy(skyMat.uniforms[k].value);
+    // Round 278: the probe's dome in the air's raw colours (AIRG), never the graded ones the screen's dome shows: the glass, the
+    // walls' fill and the water grade the probe as they tone map it, and a graded horizon in it was graded twice
+    if (AIRG.live) { const E = envSky.material.uniforms; E.cHorizon.value.copy(AIRG.h); E.uGlow.value.copy(AIRG.g); E.uSkyFogC.value.copy(AIRG.k); E.uSkyGlowC.value.copy(AIRG.q); }
     envSky.material.uniforms.uBand.value = skyMat.uniforms.uBand.value;
     // (the realism pass two: the cirrus, so the glass and the water see the sky that is drawn)
     envSky.material.uniforms.uCirrus.value.copy(skyMat.uniforms.uCirrus.value);
@@ -11621,6 +11748,7 @@ vec2 wRing(vec2 rc, float tt) {
       carry = t - L;
     }
     PIER_RINGS.push({ poly, y: yD, lift: 0 });   // the pier lamps (Round 148) stand on the deck
+    eyeDeckNote(poly, yD);   // Round 278 (the street pace): the eye stands on a pier's deck, never under it
     RAISED.piers++;
     return yD;
   }
@@ -13677,7 +13805,7 @@ vec2 wRing(vec2 rc, float tt) {
         // Round 195's review round: the towers' motor court is paving (SHT_COURT), so a service way's segments over it lay no asphalt
         const paint = SHT_ON && r.t === 'service' ? shtCourtRuns(run) : [run];
         const gs = paint.map((pr) => ribbon(pr, r.w, y, mot ? motY : null, pr === run ? lane : lane && { ...lane, jl: null }, true, true, setts ? 0.01 : 0.06));
-        if (foot) walkNote(run, r.w / 2);   // Round 251: a pedestrian street (no drivable grid knows it), for the grass
+        if (foot) walkNote(run, r.w / 2, walkLift(run, y));   // Round 251: a pedestrian street (no drivable grid knows it), for the grass; Round 278 (people2): with its lift, for the walkers' feet
         const walks = /^(residential|tertiary|living_street|unclassified|secondary|primary)$/.test(r.t);
         for (let i = 0; i < run.length - 1; i++) {
           addRoadSeg(run[i][0], run[i][1], run[i + 1][0], run[i + 1][1], r.w / 2);
@@ -13733,7 +13861,7 @@ vec2 wRing(vec2 rc, float tt) {
     for (const j of walkJobs) {
       const pts = densify(j.line, 1.5), keep = pts.map((q) => { const m = marketDeck(q[0], q[1]); return m ? m[1] > m[2] : !carHit(q[0], q[1], -0.3); });
       if (keep.some((k) => !k)) cutWalk++;
-      for (const run of splitRuns(pts, keep)) { brickParts.push({ geom: ribbon(run, j.w || 3.0, LAYER.sidewalk, MARKET_DECKS.length ? walkOnDeck : null), color: j.col }); walkNote(run, (j.w || 3.0) / 2); }   // Round 251: and no grass through it
+      for (const run of splitRuns(pts, keep)) { brickParts.push({ geom: ribbon(run, j.w || 3.0, LAYER.sidewalk, MARKET_DECKS.length ? walkOnDeck : null), color: j.col }); walkNote(run, (j.w || 3.0) / 2, walkLift(run, LAYER.sidewalk)); }   // Round 251: and no grass through it; Round 278 (people2): its lift, for the walkers' feet
     }
     for (const j of footJobs) {
       const pts = densify(j.run, 1.0), n = pts.length, cls = new Array(n);
@@ -13744,7 +13872,7 @@ vec2 wRing(vec2 rc, float tt) {
         cls[i] = hit ? (Math.abs(hit[0] * ux + hit[1] * uz) < 0.6 ? 'x' : 'd') : besideWalked(pts[i][0], pts[i][1], ux, uz) ? 'd' : 'k';
       }
       if (cls.some((c) => c === 'd')) dupFoot++;
-      for (const run of splitRuns(pts, cls.map((c) => c === 'k'))) { brickParts.push({ geom: ribbon(run, j.w, LAYER.footway, null, null, true, true), color: new THREE.Color(COLORS.footway) }); walkNote(run, j.w / 2); }
+      for (const run of splitRuns(pts, cls.map((c) => c === 'k'))) { brickParts.push({ geom: ribbon(run, j.w, LAYER.footway, null, null, true, true), color: new THREE.Color(COLORS.footway) }); walkNote(run, j.w / 2, walkLift(run, LAYER.footway)); }   // Round 278 (people2): its lift, for the walkers' feet
       for (const run of splitRuns(pts, cls.map((c) => c === 'x'))) {   // a zebra: bars along the traffic, every 1.1 m across the walk
         const a = run[0], b = run[run.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (L < 3) continue;
@@ -13816,6 +13944,7 @@ vec2 wRing(vec2 rc, float tt) {
         const pg = extrudePoly(a.poly, null, 1.4, 0);
         pg.translate(0, siteY(pcx, pcz, 'ground'), 0);
         PIER_RINGS.push({ poly: a.poly, y: siteY(pcx, pcz, 'ground') + 1.4, lift: 0 });
+        eyeDeckNote(a.poly, siteY(pcx, pcz, 'ground') + 1.4);   // Round 278 (the street pace): a pier on land is a 1.4 m block the eye stands on
         pierParts.push({ geom: pg, color: new THREE.Color(COLORS.pier) });
       }
     }
@@ -15630,6 +15759,21 @@ vec2 wRing(vec2 rc, float tt) {
   // as three's shadow pass is: the bake's own text is the glass calibration's fingerprint (glass_calibrate.py) and the tick's
   // call is pinned (tests/test_glass_towers.py), so neither changes. A function declaration's binding takes the wrapper
   { const bake0 = cityEnvBake; cityEnvBake = function (only) { const gprev = gpuNow(); gpuT('cityenv'); try { bake0(only); } finally { gpuT(gprev); } }; }
+  // Round 278: and under the air's grade (AIRG) the bake and the tick's scale between bakes (cityEnvLum, the horizon's light)
+  // read the air's raw colours, lent for their length and given back: the glass and the river grade the probe as they tone
+  // map it, so the graded horizon, fog and air the screen takes would be graded twice there (0.71 where a computer shows 0.84
+  // once). Wrapped from outside, as the timer is (the bake's own text is the glass calibration's fingerprint)
+  if (AIRG.on) {
+    const live = [skyMat.uniforms.cHorizon.value, scene.fog.color, apU.fogAPAnti.value, apU.fogAPSunC.value], raw = [AIRG.h, AIRG.f, AIRG.a, AIRG.s];
+    const held = live.map(() => new THREE.Color());
+    const airLend = (fn) => function (only) {
+      if (!AIRG.live || AIRG.lent) { fn(only); return; }
+      for (let i = 0; i < 4; i++) { held[i].copy(live[i]); live[i].copy(raw[i]); }
+      AIRG.lent = true;
+      try { fn(only); } finally { for (let i = 0; i < 4; i++) live[i].copy(held[i]); AIRG.lent = false; }
+    };
+    cityEnvBake = airLend(cityEnvBake); cityEnvTick = airLend(cityEnvTick);
+  }
 
   // the curtain wall's fragment work. The procedural frame (no art: a tier-2 phone, ?glassart=0, or before the frames land)
   // draws the system's own vision band and mullions, each axis box filtered by its own footprint
@@ -17867,10 +18011,25 @@ vec2 wRing(vec2 rc, float tt) {
   // where the context has WEBGL_compressed_texture_astc on WebGL 2; anything missing or failing keeps today's webp.
   // artAstc fills a Texture IN PLACE (the material and the uniforms already hold it): it becomes a compressed one with the
   // twin's own mips (made by the bake, never flipped: ImageIO stores the block rows bottom first), never generated here.
-  // Mike's pick from the side by side (Nov 18, Round 257): "4x4, half size". The app takes it by default (its art is in the
-  // bundle); a website phone keeps the webp unless ?astc=1 (a twin is twelve times the download of the half webp), and
-  // ?astc=0 refuses it anywhere. The h8 and f8 twins are no longer baked.
-  const ASTC_PICK = /[?&]astc=0\b/.test(location.search) ? '' : IN_APP || /[?&]astc=(1|h4)\b/.test(location.search) ? 'h4' : '';
+  // Mike's pick from the side by side (Nov 18, Round 257): "4x4, half size". The h8 and f8 twins are no longer baked.
+  // Round 278 (the phone plan's C9, approved with the Dec 2 plan's F3: "website phones that enter get the compressed art";
+  // Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic on a phone"): h4 is the pick
+  // wherever astcOn can answer yes, a touch device on WebGL 2 with the extension, on the website as in the app. Until now a
+  // website phone kept the webp unless ?astc=1, and every website iPhone in the beacons ran out of memory, one at tier 2;
+  // the twins give back about 110 MB of its GPU and drop nothing. The price is the download (a twin is several times its
+  // half webp, and nginx sends .astc uncompressed; art/ is immutable for a year, so a second visit should not fetch one again
+  // while the browser keeps its cache, which iOS Safari may evict). ?astc=0 still refuses every twin,
+  // anywhere, and ?astc=1 still reads as on. A computer, and a phone without the extension, are exactly as before (astcOn)
+  const ASTC_PICK = /[?&]astc=0\b/.test(location.search) ? '' : 'h4';
+  // Round 278 (the review of C9, measured on a phone's load over a throttled HTTP/2 link): the one twin pair the build waits
+  // for with a deadline, the storefronts' (sfArtPrefetch; the step waits SF_ART_WAIT, 30 s, then dresses the old boxes for
+  // the session), is taken only where it is local, the app's bundle, or where ?astc=1 (or h4) asks for the app's path. A
+  // website phone keeps its 380 KB of webp and png there: the twins are 3.5 MB sharing the link with the build's other
+  // twins, and at 1 Mbps they came 41.5 s after the request, so the step ran out and the boxes stood (at 1.6 Mbps it waited
+  // 15.1 s); the webp pair on the same link beside the same twins came in 16.1 s, and the step waited 5.4 s and built its
+  // panels. Every other twin, which nothing waits for with a deadline, a website phone still takes; ?astc=0 refuses this
+  // pair with the rest
+  const ASTC_SF = IN_APP || /[?&]astc=(1|h4)\b/.test(location.search);
   let astcExt;
   const astcOn = () => {
     if (!ASTC_PICK || !isTouch || typeof ASTC_ART === 'undefined' || !ASTC_ART || !renderer.capabilities.isWebGL2) return false;
@@ -31869,9 +32028,11 @@ if (uOlLamp > 0.001) {
         // their entablatures (the gaps between the columns are 2.1 and 4.8 m with a wall close behind, and the eye is 6 m
         // across). The terrace, the forecourt, the pedestal and the steps are the hill's ground and take no note: the DEM
         // lies 0.4 to 0.9 m under the deck across the open court and 2.2 m at most in the slots beside the centre block,
-        // and no flight of the steps stands more than 1.5 m over it, so the eye's floor (the ground + 2.5 m) is already
+        // and no flight of the steps stands more than 1.5 m over it, so the eye's floor (the ground + 2.5 m) was already
         // over all of them, and a column there would be a kerb that stops an eye coming up the steps. Nothing drawn
-        // changes, and ?collide=0 notes nothing
+        // changes, and ?collide=0 notes nothing. Round 278: the street pace's floor is the drawn ground + 1.7 m, which the
+        // deck stands over in the slots, so each of them is noted below as a floor for the eye (eyeDeckNote), eased in
+        // from its edge, and still never as a column
         const mass = (u0, u1, v0, v1, y0, y1, st) => { const q = quad(u0, u1, v0, v1); appendBuilding(chk, q, y0, y1, c, st, T); hitNote(q, y1); };
         const roof = (cu, cv, w, len, eave, apex, alongU, col) => {
           // gable prism in the museum's own frame (gPrism is grid-locked)
@@ -31905,6 +32066,10 @@ if (uOlLamp > 0.001) {
         appendBuilding(chk, quad(-70, 55, -95, 95), T - 9, T, c, 3, T - 9);
         c.copy(cCourt);
         appendBuilding(chk, quad(-15, 55, -45, 45), T, T + 0.12, c, 3, T);
+        // Round 278 (the street pace): the terrace and the court are floors for the eye (eyeDeckNote). The eye's old floor,
+        // the hill + 2.5 m, kept it over them; at 1.7 m over the hill it would sink through the deck (2.2 m over the hill in
+        // the slots beside the centre block), so the eye stands on them, as it does on the pedestal and the steps below
+        eyeDeckNote(quad(-70, 55, -95, 95), T); eyeDeckNote(quad(-15, 55, -45, 45), T + 0.12);
         // main masses: central temple block, rear range, forward wings — style-1
         // walls give them the tall arched fenestration
         c.copy(cGold);
@@ -31952,6 +32117,7 @@ if (uOlLamp > 0.001) {
           const ring = new THREE.CylinderGeometry(10.5, 10.8, 0.9, 8);
           ring.translate(w2[0], T + 0.45, w2[1]);
           lmTrim.push({ geom: ring, color: new THREE.Color(0x8d8272), style: 3 });
+          eyeDeckNote(Array.from({ length: 8 }, (_, i) => [w2[0] + 10.5 * Math.sin(i * Math.PI / 4), w2[1] + 10.5 * Math.cos(i * Math.PI / 4)]), T + 0.9);   // Round 278: the pedestal's top, the cylinder's own octagon
         }
         // the Rocky steps: eight broad flights descending the hill toward the
         // Oval. Terrain-safe: the DEM hill bulges above the straight descent
@@ -31974,6 +32140,7 @@ if (uOlLamp > 0.001) {
           for (let i2 = 6; i2 >= 0; i2--) yT[i2] = Math.max(yT[i2], yT[i2 + 1] + 0.2);
           for (let i2 = 0; i2 < 8; i2++) {
             appendBuilding(chk, quad(55 + 6.3 * i2, 55 + 6.3 * (i2 + 1) + 0.4, -34, 34), yT[i2] - 7, yT[i2], c, 3, yT[i2] - 7);
+            eyeDeckNote(quad(55 + 6.3 * i2, 55 + 6.3 * (i2 + 1) + 0.4, -34, 34), yT[i2]);   // Round 278: each flight a floor for the eye, up to 1.5 m over the hill
           }
         }
         // Rocky stands directly on the upper-landing pedestal, facing the Oval.
@@ -32097,7 +32264,7 @@ if (uOlLamp > 0.001) {
           parkPolys.push({ poly, pa, i });
         }
         else if (kind === 1) { noSow(poly); if (waterRing(poly, waterAreaParts, true)) continue; const wcc = polyCentroid(poly); if (!(schRaster && schRaster(wcc[0], wcc[1]))) waterAreaParts.push({ geom: flatShorePoly(poly, null, TERRAIN.water + 0.55, Math.abs(signedArea(poly)) > 20000 ? 2 : 1), color: new THREE.Color(COLORS.water), style: 3 }); }   // realism, water: a level ring on high ground is a basin, a pond or a reservoir (waterRing)
-        else { noSow(poly); if (pierWet(poly)) { pierDeck(poly); continue; } areaParts.push({ geom: flatPoly(poly, null, 1.2), color: new THREE.Color(COLORS.pier), style: 3 }); PIER_RINGS.push({ poly, y: null, lift: 1.2 }); }   // realism, water: a pier over the water is a deck on piles (pierDeck)
+        else { noSow(poly); if (pierWet(poly)) { pierDeck(poly); continue; } areaParts.push({ geom: flatPoly(poly, null, 1.2), color: new THREE.Color(COLORS.pier), style: 3 }); PIER_RINGS.push({ poly, y: null, lift: 1.2 }); eyeDeckNote(poly, null, 1.2); }   // realism, water: a pier over the water is a deck on piles (pierDeck); Round 278: a pier on land a deck 1.2 m over the ground for the eye (eyeDeckNote)
       } catch (e) { /* degenerate polygon */ }
     }
     // Round 195: the USS New Jersey remodelled, now the pier along her starboard side is known (PIER_RINGS); a failed
@@ -35031,6 +35198,10 @@ if (uOlLamp > 0.001) {
   // when it ends, however it ends, instead of at build()'s tail after nineteen more steps (Round 153's place for it)
   step('Paving the lots and yards', () => {
     try { paveLotsAndYards(); } finally { for (const G of groundGrids) G.nrm = null; if (coreRoadGround) coreRoadGround.nrm = null; }
+    // Round 278 (people2), the review: the walkers' flats grid is made here, behind the veil, with the last conformDrape laid
+    // (tests/test_memory_cuts.py holds that none comes after this step): made at a walker's first read it was an 11.6 ms
+    // frame after Enter on the Mac's phone path, and its time ran into the traces' mean
+    if (FLATS.on && FLATS.n && FLATS.gn !== FLATS.n) flatGrid();
   });
   // ---- the lots' stalls (the realism pass; the audit: "Parking lots are flat slabs: no stalls citywide"). A lot's frame is
   // its longest outline edge (a lot is mostly a rectangle), snapped to the street grid within 15 degrees, and its outline's
@@ -35225,28 +35396,51 @@ if (uOlLamp > 0.001) {
     m.customProgramCacheKey = () => 'walks|fade';
     return m;
   }
+  // one ring's triangles as swGeometry lays them: tri(A, B, C) for each, A = [x, z, y], in its order, and the count of
+  // splits; -1 where its earcut fails (Round 278, people2: sidewalkTopY reads the very triangles the mesh draws)
+  function swRingFaces(r, yAt, tri) {
+    const v = SW.v;
+    let p = SW.off[r], split = 0;
+    const n = v[p];
+    let x = v[p + 2], z = v[p + 3];
+    p += 4;
+    const ring = [[x * 0.2, z * 0.2]];
+    for (let k = 1; k < n; k++) { x += v[p++]; z += v[p++]; ring.push([x * 0.2, z * 0.2]); }
+    // its edges densified to 12 m (an earcut triangle can still reach across the ring, up to 400 m: emit splits one whose
+    // middle dips under the drawn ground, twice at most)
+    const dr = [];
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k], b = ring[(k + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(L / 12));
+      for (let q = 0; q < m; q++) dr.push([a[0] + (b[0] - a[0]) * q / m, a[1] + (b[1] - a[1]) * q / m]);
+    }
+    let faces;
+    try { faces = THREE.ShapeUtils.triangulateShape(dr.map((q) => new THREE.Vector2(q[0], -q[1])), []); } catch (e) { return -1; }
+    const emit = (A, B, C, depth) => {
+      // the triangle's middle against the ground's own facets: a dip under it is split (the midpoints read the ground)
+      const yA = A[2] !== undefined ? A[2] : (A[2] = yAt(A[0], A[1])), yB = B[2] !== undefined ? B[2] : (B[2] = yAt(B[0], B[1])), yC = C[2] !== undefined ? C[2] : (C[2] = yAt(C[0], C[1]));
+      if (depth < 2) {
+        const mx = (A[0] + B[0] + C[0]) / 3, mz = (A[1] + B[1] + C[1]) / 3;
+        if ((yA + yB + yC) / 3 < yAt(mx, mz) - SIDEWALK_UP * 0.6) {
+          const ab = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], bc = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2], ca = [(C[0] + A[0]) / 2, (C[1] + A[1]) / 2];
+          split++;
+          emit(A, ab, ca, depth + 1); emit(ab, B, bc, depth + 1); emit(ca, bc, C, depth + 1); emit(ab, bc, ca, depth + 1);
+          return;
+        }
+      }
+      tri(A, B, C);
+    };
+    for (const f of faces) emit(dr[f[0]], dr[f[1]], dr[f[2]], 0);   // a point's height is cached on it (q[2]) the first time it is read
+    return split;
+  }
+  const swYAt = (x, z) => (groundMeshY(x, z) ?? siteY(x, z, 'ground')) + SIDEWALK_UP;
   // a set of rings (their indices) as one geometry, or null when nothing in them survives
   function swGeometry(ids) {
-    const v = SW.v, off = SW.off, cols = SW.cols;
+    const cols = SW.cols;
     let cap = 1024, nv = 0, pos = new Float32Array(cap * 3), col = new Uint8Array(cap * 4), tris = 0, split = 0;
     const idx = new IdxBuf(4096);
-    const yAt = (x, z) => (groundMeshY(x, z) ?? siteY(x, z, 'ground')) + SIDEWALK_UP;
+    const yAt = swYAt;
     for (const r of ids) {
-      let p = off[r];
-      const n = v[p], cc = cols[v[p + 1]] || cols[5], fade = Math.floor(hash01(r * 1.37 + 0.11) * 255);
-      let x = v[p + 2], z = v[p + 3];
-      p += 4;
-      const ring = [[x * 0.2, z * 0.2]];
-      for (let k = 1; k < n; k++) { x += v[p++]; z += v[p++]; ring.push([x * 0.2, z * 0.2]); }
-      // its edges densified to 12 m (an earcut triangle can still reach across the ring, up to 400 m: emit splits one whose
-      // middle dips under the drawn ground, twice at most)
-      const dr = [];
-      for (let k = 0; k < ring.length; k++) {
-        const a = ring[k], b = ring[(k + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(L / 12));
-        for (let q = 0; q < m; q++) dr.push([a[0] + (b[0] - a[0]) * q / m, a[1] + (b[1] - a[1]) * q / m]);
-      }
-      let faces;
-      try { faces = THREE.ShapeUtils.triangulateShape(dr.map((q) => new THREE.Vector2(q[0], -q[1])), []); } catch (e) { continue; }
+      const cc = cols[SW.v[SW.off[r] + 1]] || cols[5], fade = Math.floor(hash01(r * 1.37 + 0.11) * 255);
       const weld = new Map();
       const vert = (q) => {
         const key = Math.round(q[0] * 50) * 1e6 + Math.round(q[1] * 50);
@@ -35263,24 +35457,13 @@ if (uOlLamp > 0.001) {
         }
         return i;
       };
-      const emit = (A, B, C, depth) => {
-        // the triangle's middle against the ground's own facets: a dip under it is split (the midpoints read the ground)
-        const yA = A[2] !== undefined ? A[2] : (A[2] = yAt(A[0], A[1])), yB = B[2] !== undefined ? B[2] : (B[2] = yAt(B[0], B[1])), yC = C[2] !== undefined ? C[2] : (C[2] = yAt(C[0], C[1]));
-        if (depth < 2) {
-          const mx = (A[0] + B[0] + C[0]) / 3, mz = (A[1] + B[1] + C[1]) / 3;
-          if ((yA + yB + yC) / 3 < yAt(mx, mz) - SIDEWALK_UP * 0.6) {
-            const ab = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], bc = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2], ca = [(C[0] + A[0]) / 2, (C[1] + A[1]) / 2];
-            split++;
-            emit(A, ab, ca, depth + 1); emit(ab, B, bc, depth + 1); emit(ca, bc, C, depth + 1); emit(ab, bc, ca, depth + 1);
-            return;
-          }
-        }
+      const k = swRingFaces(r, yAt, (A, B, C) => {
         const cr = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
         if (Math.abs(cr) < 1e-6) return;
         if (cr > 0) idx.push(vert(A), vert(C), vert(B)); else idx.push(vert(A), vert(B), vert(C));   // (B - A) x (C - A) negative in (x, z): +y
         tris++;
-      };
-      for (const f of faces) emit(dr[f[0]], dr[f[1]], dr[f[2]], 0);   // a point's height is cached on it (q[2]) the first time it is read
+      });
+      if (k > 0) split += k;
     }
     if (!nv || !idx.n) return null;
     const g = new THREE.BufferGeometry();
@@ -35337,7 +35520,48 @@ if (uOlLamp > 0.001) {
     }
     return inside;
   }
+  // Round 278 (people2; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic on a
+  // phone"): the height of the sidewalk drawn at (x, z), for the walkers' feet; NaN off every ring (a LITE build and
+  // ?real=0 lay none). A ring's triangles are swRingFaces', the mesh's own, kept for the 128 rings last asked (a few KB
+  // each, and only a full build has rings to keep); the search starts at the triangle the last read found on that ring
+  // (hr, hi: a trail's reads come a metre or less apart)
+  const SW_TOP = { tris: new Map(), made: 0, hr: -1, hi: 0 };
+  function sidewalkTopY(x, z) {
+    if (!SW.hitIx) return NaN;
+    const gx = Math.floor((x - SW.hx0) / SIDEWALK_HIT), gz = Math.floor((z - SW.hz0) / SIDEWALK_HIT);
+    if (gx < 0 || gz < 0 || gx >= SW.hnx || gz >= SW.hnz) return NaN;
+    const c = gz * SW.hnx + gx, bb = SW.bb;
+    let y = NaN;
+    for (let k = SW.hit0[c]; k < SW.hit0[c + 1]; k++) {
+      const r = SW.hitIx[k], b = r * 4;
+      if (x < bb[b] || x > bb[b + 1] || z < bb[b + 2] || z > bb[b + 3]) continue;
+      let T = SW_TOP.tris.get(r);
+      if (T === undefined) {
+        if (SW_TOP.tris.size >= 128) SW_TOP.tris.delete(SW_TOP.tris.keys().next().value);   // the review: the oldest ring goes (a Map keeps its order), not all 128 at once
+        const t = [];
+        swRingFaces(r, swYAt, (A, B, C) => { t.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]); });
+        T = Float32Array.from(t); SW_TOP.tris.set(r, T); SW_TOP.made++;
+      }
+      const m = T.length, h0 = r === SW_TOP.hr && SW_TOP.hi < m ? SW_TOP.hi : 0;
+      for (let j = 0; j < m; j += 9) {   // the triangle that holds the point, by its barycentric weights (a hair of slack at a shared edge)
+        const i = j + h0 < m ? j + h0 : j + h0 - m;
+        const ax = T[i], az = T[i + 1], bx = T[i + 3], bz = T[i + 4], cx = T[i + 6], cz = T[i + 7], d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+        if (Math.abs(d) < 1e-6) continue;
+        const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+        if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+        const h = l1 * T[i + 2] + l2 * T[i + 5] + l3 * T[i + 8];
+        if (!(h <= y)) y = h;
+        SW_TOP.hr = r; SW_TOP.hi = i;
+        break;
+      }
+    }
+    return y;
+  }
   step('Paving the sidewalks', () => {
+    // Round 278 (the phone plan's D6, its free part; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and
+    // more realistic on a phone"): a build that lays no sidewalks (a LITE phone, or ?real=0) lets the 1.49 MB text go here,
+    // as the towns' step does at LITE; nothing else reads it (the step's own decode below is its one reader)
+    if ((!REAL || LITE) && typeof SIDEWALKS_B64 !== 'undefined') SIDEWALKS_B64 = null;
     if (!REAL || LITE || typeof SIDEWALKS_B64 === 'undefined' || !SIDEWALKS_B64) return;
     let hdr, v;
     try {
@@ -35431,6 +35655,7 @@ if (uOlLamp > 0.001) {
     return { cells: SW.cells ? SW.cells.length : 0, live: live.length, liveTris: Math.round(tris), built: SW.built, dropped: SW.dropped, queue: SW.queue.length, near: NEAR_R, laneDetail };
   };
   PERF.sidewalkAt = (x, z) => sidewalkAt(x, z);   // the tuft field's test, for a probe
+  PERF.sidewalkTopY = (x, z) => { let kb = 0; for (const T of SW_TOP.tris.values()) kb += T.byteLength / 1024; return { y: sidewalkTopY(x, z), kept: SW_TOP.tris.size, made: SW_TOP.made, kb: +kb.toFixed(1) }; };   // Round 278 (people2): the drawn sidewalk's height there
   PERF.laneDetail = (on) => {   // the lane shader's detail on or off, every street recompiled (the weather hookup's key kept, with a mark)
     laneDetail = !!on;
     for (const m of LANE_MATS) {
@@ -35527,8 +35752,9 @@ if (uOlLamp > 0.001) {
     const A = STOREFRONT_ART;
     // Round 261 (Mike: "The shopfronts"): where the phone takes ASTC twins, the twins themselves are fetched here, 3.5 MB of
     // blocks held to the step (the pictures' pixels, 10 MB, stay out of the build's peak as the third review asked); a twin
-    // that does not come answers null and the step asks for the pictures as before (sfArtLoad); sfb reads 2
-    const tw = (src) => (astcOn() && ASTC_ART.twins ? ASTC_ART.twins[src] : '');
+    // that does not come answers null and the step asks for the pictures as before (sfArtLoad); sfb reads 2. Round 278: only
+    // where the twins are local or asked for (ASTC_SF): a website phone fetches the webp's bytes below, sfb 1, as before
+    const tw = (src) => (ASTC_SF && astcOn() && ASTC_ART.twins ? ASTC_ART.twins[src] : '');
     if (tw(artSrc(A.img, A.imgHalf)) && tw(artSrc(A.mask, A.maskHalf))) {
       const one = (src) => { const t = new THREE.Texture(); return artAstc(tw(src), t).then((ok) => (ok ? t : null)); };
       sfArtPre = [one(artSrc(A.img, A.imgHalf)), one(artSrc(A.mask, A.maskHalf))];
@@ -38394,6 +38620,52 @@ if (uOlLamp > 0.001) {
     tuftTex = paintTuftTex(256);   // (the leaf cards' sprite is painted by the trees step, only while CARDS is above 0: Round 158)
   });
   let TREE_MESHES = [];   // the survey's tree meshes, fitted and culled (Round 167; __dbg.cull)
+  // Round 278 (forest; the phone plan's Batch 1 item 6, Mike, Nov 30: "Plan a bunch of items that can make it look sharper
+  // and more realistic on a phone"): a full-tier phone plants every street tree a computer plants. Since Round 87 a touch
+  // device skipped every odd inventory index outside the core, so South Philadelphia from 120 m read half bald beside the
+  // computer's. The skip now stands only where the old half is still wanted: a phone at a lighter tier (LITE, which takes no
+  // new megabytes) or under ?forest=half, read here once. A full-tier phone keeps exactly the computer's trees, so its kept
+  // numbering, and every tree's dealt look with it, are the computer's (a one-time re-deal); a lighter tier's phone and the
+  // hatch's are today's to the tree, numbering and looks included. keepTree is untouched
+  const FOREST_HALF = isTouch && (LITE || /[?&]forest=half\b/.test(location.search));
+  // and its price, the cost trial's `forest` (ABTRIAL): Mike's phone already runs over its 30 fps pace and the alpha-tested
+  // cards' overdraw at street level is unmeasured, so the whole forest must be priceable on the device. On a full-tier phone
+  // the trees the old skip would have dropped (an odd inventory index outside the core: FOREST.half, by kept index) are laid
+  // LAST in every tree mesh, a stable partition of its list before any instance is written (halfLast, in the step), so every
+  // per-instance stream follows it (the matrices, the cards' aLS, a crown's colour). A mesh that holds any keeps its count
+  // without them and with them (userData.forest); B draws the first (the old half), A the second (the page as it booted):
+  // InstancedMesh.count alone, so nothing compiles and nothing uploads, and every pass that draws these meshes follows (a
+  // phone's cards cast no shadow). Each mesh keeps the culling sphere fitted round its whole list, and the canopy map's
+  // shade and the worn earth keep every tree in both arms: the switch prices the drawing of the trees, not their shade. A
+  // tap finds a tree by its record (treePickGrid over treeInv), never by an instance, so the partition cannot misname one;
+  // under B it passes over the trees not drawn (treeInv.cut). Not quite the old half to the tree: an added tree within 6 m
+  // of a curated spot (the core's edge) can take the spot's place, and B draws neither. __dbg.PERF.forest() reads it,
+  // ('half') and ('all') flip it by hand (tests/test_forest.py)
+  const FOREST = { meshes: [], half: null, nHalf: 0, cut: false, fr: null, m4: null };
+  function forestCut(cut) {   // B (true): each mesh draws its old half; A (false): every tree it holds
+    FOREST.cut = !!cut;
+    for (const im of FOREST.meshes) im.count = im.userData.forest[cut ? 0 : 1];
+    if (treeInv) treeInv.cut = cut ? FOREST.half : null;
+  }
+  function forestLive() {   // drawn here and now: a mesh holding the old skip's trees is in view (a trial elsewhere prices nothing)
+    const F = FOREST;
+    if (!F.meshes.length) return false;
+    if (!F.fr) { F.fr = new THREE.Frustum(); F.m4 = new THREE.Matrix4(); }
+    F.fr.setFromProjectionMatrix(F.m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    return F.meshes.some((im) => im.parent && im.visible && F.fr.intersectsObject(im));
+  }
+  AB_SWITCH.forest = { live: forestLive, off() { forestCut(true); }, on() { forestCut(false); } };
+  // abArm keeps only the names registered when it is called, and the address's queue was armed before this line ran:
+  // armed again with every name it asked for, now that forest is one (a long press or the probe arms later, and sees it)
+  if (AB_ASK && AB_ASK[1] && AB_ASK[1].split(',').includes('forest')) abArm(AB_ASK[1].split(','), 'url');
+  PERF.forest = (arm) => {   // __dbg.PERF.forest(): the partition's state; ('half') draws the old half, ('all') every tree
+    if (arm === 'half' || arm === 'all') forestCut(arm === 'half');
+    let keep = 0, all = 0, drawn = 0;
+    for (const im of FOREST.meshes) { keep += im.userData.forest[0]; all += im.userData.forest[1]; drawn += im.count; }
+    let live = null; try { live = forestLive(); } catch (e) { live = 'threw'; }
+    const p = pickedTree, at = p != null && treeInv ? { i: p, x: +treeInv.x[p].toFixed(2), z: +treeInv.z[p].toFixed(2), marked: FOREST.half ? FOREST.half[p] : 0 } : null;   // the tree the last tap named
+    return { half: FOREST_HALF, marked: FOREST.nHalf, kept: treeInv ? treeInv.n : 0, meshes: FOREST.meshes.length, keep, all, drawn, cut: FOREST.cut, live, picked: at };
+  };
   step('Planting the street trees', () => {
     if (typeof TREES_B64 === 'undefined' || !TREES_B64 || typeof TREE_NAMES === 'undefined' || !TREE_NAMES) { plantProceduralTrees(); return; }
     let head, v;
@@ -38475,12 +38747,16 @@ if (uOlLamp > 0.001) {
       return false;
     };
     let pushedT = 0, droppedT = 0;
+    // Round 278: on a full-tier phone the trees the old skip dropped are planted and marked, by kept index, for the cost
+    // trial's B arm (FOREST, above the step); nothing is marked, or allocated, on a computer, a lighter tier or the hatch
+    const HALF = isTouch && !FOREST_HALF ? new Uint8Array(X.length) : null;
+    let nHalf = 0;
     for (let i = 0; i < nAll; i++) {
       let x = v[i * 4] * TQ, z = v[i * 4 + 1] * TQ;
       const core = inCore(x, z);
       const outer = !core && !inWide(x, z);
       if (outer && TIER2) continue;                       // tier 2 plants nothing past the wide box (the recovery round)
-      if (!core && isTouch && (i & 1)) continue;          // touch keeps half the forest
+      if (!core && FOREST_HALF && (i & 1)) continue;      // a lighter tier's phone, or ?forest=half, keeps half the forest (Round 278: a full-tier phone keeps all of it)
       if (inWater(x, z) > -2) continue;
       if (core) {
         // the core's landmarks were rebuilt by hand and differ from the city
@@ -38497,8 +38773,11 @@ if (uOlLamp > 0.001) {
           if (inWater(x, z) > -2 || (core && (insideBuilding(x, z) || nearBuildingEdge(x, z, 0.8) || bermHit(x, z)))) { droppedT++; continue; }
         }
       }
+      const n0 = n;
       keepTree(x, z, clamp(v[i * 4 + 2], 1, 60), v[i * 4 + 3], core, outer);
+      if (HALF && n > n0 && !core && (i & 1)) { HALF[n0] = 1; nHalf++; }   // kept, and one the old skip would have dropped
     }
+    FOREST.half = HALF; FOREST.nHalf = nHalf;
     const nInv = n;
     // curated grounds the survey doesn't cover: the towers' lawns, pool
     // terraces, and OSM-mapped courtyard trees — only where no surveyed tree
@@ -38520,7 +38799,7 @@ if (uOlLamp > 0.001) {
       if (bermHit(x, z)) continue;
       keepTree(x, z, dbh, -1, inCore(x, z));
     }
-    treeInv = { x: X, z: Z, gy: GY, cr: CR, cy: CY, dbh: DBH, ni: NI, n, hid: HID, hidden: hidN };
+    treeInv = { x: X, z: Z, gy: GY, cr: CR, cy: CY, dbh: DBH, ni: NI, n, hid: HID, hidden: hidN, cut: null };   // cut: the trees the cost trial's B arm leaves undrawn, while it does (Round 278, forestCut)
     PERF.streetPush = Object.assign(PERF.streetPush || {}, { treesMoved: pushedT, treesDropped: droppedT });   // __dbg.streetCheck()
     // ---- instancing: full trees in the core, light trees in 3x3 wide chunks
     // the crowns are lumpy, flat-shaded blobs: every vertex of the unit icosahedron steps in
@@ -38732,6 +39011,11 @@ if (uOlLamp > 0.001) {
       else if (CORE[i]) buckets.core.push(i);
       else buckets.wide[chunkOf(X[i], Z[i])].push(i);
     }
+    // Round 278: the cost trial's partition (FOREST, above the step), on a full-tier phone only. halfLast lays a list's marked
+    // trees after the rest, each part in its own order, in place and before any mesh is posed from it; forestNote keeps a
+    // mesh's two counts (without the marked, with them) where it holds any, a mesh that holds one instance a tree in list order
+    const halfLast = (idx) => { const tail = []; let k = 0; for (const i of idx) { if (HALF[i]) tail.push(i); else idx[k++] = i; } for (const i of tail) idx[k++] = i; return idx; };
+    const forestNote = (im, idx) => { let h = 0; for (const i of idx) h += HALF[i]; if (h) { im.userData.forest = [idx.length - h, idx.length]; FOREST.meshes.push(im); } };
     // ---- the trees as cards (TREE_ART): a side card and a top card a tree, by the same chunks so whole chunks cull; the
     // trunk is in the side card's photograph, so no trunk mesh. The crowns below stand when the art is off
     if (TREE_ART_ON) {
@@ -38759,6 +39043,7 @@ if (uOlLamp > 0.001) {
       const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v1 = new V3(), v2 = new V3();
       const lay = (idx, shadows) => {
         if (!idx.length) return;
+        if (HALF) halfLast(idx);   // Round 278: the old skip's trees last, before the matrices and aLS are written by k
         const g2 = cardG.clone(); g2.boundingSphere = cardG.boundingSphere.clone();
         const im = new THREE.InstancedMesh(g2, mat, idx.length);
         const ls = new Float32Array(idx.length * 2);
@@ -38776,9 +39061,18 @@ if (uOlLamp > 0.001) {
         }
         g2.setAttribute('aLS', new THREE.InstancedBufferAttribute(ls, 2));
         im.instanceMatrix.needsUpdate = true;
+        // Round 278 (the forest's review): a card's matrices and aLS are posed once, here, and never written again (the
+        // seasons, the snow and the wind are uniforms; the cost trial's forest switch sets the count alone; a tap finds a
+        // tree by its record), so they leave the CPU once the GPU holds them, as the ties' and the shopfronts' do. They
+        // had stayed since Round 179, 72 bytes a tree: 7.5 MB of typed arrays on a full-tier phone with every tree
+        // planted, 3.8 MB on a lighter tier's, 7.9 MB on a computer. fitInstSphere reads the matrices at the end of
+        // this step, long before their upload (a later step's flush or the first frame), and famWalk notes their bytes
+        // before any render that uploads them
+        im.instanceMatrix.onUpload(dropUploadedArray); g2.attributes.aLS.onUpload(dropUploadedArray);
         im.customDepthMaterial = dmat;
         im.castShadow = !!shadows; im.receiveShadow = false;
         im.userData.treeCard = true;
+        if (HALF) forestNote(im, idx);
         groupCity.add(im);
         treeMeshes.push(im);
         TREEART.meshes.push(im);
@@ -38798,6 +39092,9 @@ if (uOlLamp > 0.001) {
       TREEART.mat = mat; TREEART.dmat = dmat; TREEART.cardG = cardG;   // the wood field's (the realism pass)
       treeArtSeason(true);   // the atlases fill as their images decode, behind the veil
     } else {
+      // Round 278: the crowns' lists take the same partition (the core's hold none of the marked; the lumps, two a tree,
+      // are the core's alone)
+      if (HALF) for (const L of [buckets.cones, buckets.vases, buckets.pyrs].concat(buckets.wide, buckets.tWide, buckets.outer)) halfLast(L);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), cCan = new THREE.Color();
       const trunkScale = (dbh) => {
         const r = clamp(dbh * 0.0127, 0.06, 0.55) / 0.28;
@@ -38836,6 +39133,7 @@ if (uOlLamp > 0.001) {
         if (canopy && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         mesh.castShadow = !!full;
         mesh.receiveShadow = false;
+        if (HALF) forestNote(mesh, idx);
         groupCity.add(mesh);
       };
       // core: trunks + faceted canopies + two extra lobes each, with shadows
@@ -38906,6 +39204,7 @@ if (uOlLamp > 0.001) {
         cones.instanceMatrix.needsUpdate = true;
         if (cones.instanceColor) cones.instanceColor.needsUpdate = true;
         cones.castShadow = true;
+        if (HALF) forestNote(cones, ki);
         groupCity.add(cones);
         if (cardG) paintCards(ki, false, cardWideG, true);
       }
@@ -38915,7 +39214,7 @@ if (uOlLamp > 0.001) {
     // it; the chunk grid was laid out for culling that never ran. Each mesh's sphere now encloses every instance as
     // drawn: a crown as its shader lumps and sways it (CROWN_GROW, CROWN_SLACK), a trunk as posed, 2 m of margin on
     // each. Drawn unculled once behind the veil (the first frame) so every one still uploads there (gotcha 12); the
-    // arrays stay, as they always have (nothing frees a tree's)
+    // crowns' arrays stay, as they always have; since Round 278 the cards' matrices and aLS go at upload (in lay, above)
     for (const im of treeMeshes) {
       const crown = im.material !== trunkMat && !im.userData.treeCard;
       fitInstSphere(im, crown ? CROWN_GROW : 1, crown ? CROWN_SLACK : 0, 2);
@@ -39077,9 +39376,13 @@ if (uOlLamp > 0.001) {
   // (sidewalkAt), each GRASS_KERB wider so no tuft stands in it (its blades still lean over the edge, as a lawn's do at a path). ?grasswalk=0 keeps the old test (GRASS_PAVE);
   // __dbg.grassCheck() counts the field's tufts on each kind of paving
   const GRASS_KERB = 0.1;   // a tuft's centre this far off the edge: its blades may lean over it, as grass does at a path (0.35 left a bare band)
-  const WALK = { cell: 24, segs: new Float32Array(5 * 4096), n: 0, grid: new Map() };
-  function walkSeg(ax, az, bx, bz, hw) {   // laid under ?grasswalk=0 too, for the probe's count
+  // Round 278 (people2): up, each walk's lift as the core's ribbon lays it (walkLift), NaN where the page does not know it
+  // (the outer tiers' footways ride their roads' own lift); walkTopY reads it for the walkers' feet. 4 bytes a walk, made
+  // wherever walkers walk with the feet on (FEET_ON: a LITE build too, or its walkers would stand under the core's walks)
+  const WALK = { cell: 24, segs: new Float32Array(5 * 4096), n: 0, grid: new Map(), up: FEET_ON ? new Float32Array(4096) : null };
+  function walkSeg(ax, az, bx, bz, hw, up) {   // laid under ?grasswalk=0 too, for the probe's count
     if (WALK.n * 5 + 5 > WALK.segs.length) { const b = new Float32Array(WALK.segs.length * 2); b.set(WALK.segs); WALK.segs = b; }
+    if (WALK.up) { if (WALK.n >= WALK.up.length) { const b = new Float32Array(WALK.up.length * 2); b.set(WALK.up); WALK.up = b; } WALK.up[WALK.n] = up === undefined ? NaN : up; }
     const o = WALK.n * 5, C = WALK.cell, p = hw + GRASS_KERB;
     WALK.segs[o] = ax; WALK.segs[o + 1] = az; WALK.segs[o + 2] = bx; WALK.segs[o + 3] = bz; WALK.segs[o + 4] = hw;
     for (let gx = Math.floor((Math.min(ax, bx) - p) / C); gx <= Math.floor((Math.max(ax, bx) + p) / C); gx++) for (let gz = Math.floor((Math.min(az, bz) - p) / C); gz <= Math.floor((Math.max(az, bz) + p) / C); gz++) {
@@ -39087,16 +39390,18 @@ if (uOlLamp > 0.001) {
     }
     WALK.n++;
   }
-  function walkNote(run, hw) {   // a drawn walk's centreline, its collinear points merged (the core densifies its walks to 1.5 m)
+  function walkNote(run, hw, up) {   // a drawn walk's centreline, its collinear points merged (the core densifies its walks to 1.5 m)
     if (run.length < 2) return;
     let a = run[0], p = run[1];
     for (let i = 2; i < run.length; i++) {
       const q = run[i], ux = p[0] - a[0], uz = p[1] - a[1], L = Math.hypot(ux, uz);
-      if (L > 40 || (L > 1e-6 && Math.abs((q[0] - a[0]) * uz - (q[1] - a[1]) * ux) / L > 0.05)) { walkSeg(a[0], a[1], p[0], p[1], hw); a = p; }
+      if (L > 40 || (L > 1e-6 && Math.abs((q[0] - a[0]) * uz - (q[1] - a[1]) * ux) / L > 0.05)) { walkSeg(a[0], a[1], p[0], p[1], hw, up); a = p; }
       p = q;
     }
-    walkSeg(a[0], a[1], p[0], p[1], hw);
+    walkSeg(a[0], a[1], p[0], p[1], hw, up);
   }
+  // Round 278 (people2): the lift ribbon gives a walk laid at y with its default 6 cm jitter (its first point's hash: densify keeps it)
+  function walkLift(run, y) { return y + hash01(run[0][0] * 0.13 + run[0][1] * 0.71) * 0.06; }
   function walkAt(x, z, pad) {   // pad up to GRASS_KERB: every segment sits in each cell its padded box touches
     const a = WALK.grid.get(Math.floor(x / WALK.cell) * 100003 + Math.floor(z / WALK.cell));
     if (!a) return false;
@@ -39109,6 +39414,37 @@ if (uOlLamp > 0.001) {
     return false;
   }
   function grassPaved(x, z) { return !!streetInside(x, z, GRASS_KERB) || walkAt(x, z, GRASS_KERB) || sidewalkAt(x, z); }
+  // Round 278 (people2; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic on a
+  // phone"): the top of the core's walks at (x, z), NaN off them. A ribbon lays its walk at its lift over the higher of the
+  // drawn core ground and its own grade (drapeRouteQuad: the grade the site's road height at its 10 m points), so the
+  // highest walk holding the point answers that, at the point
+  function walkTopY(x, z) {
+    if (!WALK.up || !inCore(x, z)) return NaN;
+    const a = WALK.grid.get(Math.floor(x / WALK.cell) * 100003 + Math.floor(z / WALK.cell));
+    if (!a) return NaN;
+    const S = WALK.segs;
+    let up = -Infinity;
+    for (let q = 0; q < a.length; q++) {
+      const u = WALK.up[a[q]];
+      if (!(u > up)) continue;   // NaN (a lift the page does not know) or no higher than one found
+      const o = a[q] * 5, ax = S[o], az = S[o + 1], dx = S[o + 2] - ax, dz = S[o + 3] - az, L2 = dx * dx + dz * dz;
+      const t = L2 > 1e-9 ? clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1) : 0, ex = ax + dx * t - x, ez = az + dz * t - z, r = S[o + 4];
+      if (ex * ex + ez * ez < r * r) up = u;
+    }
+    return up > -Infinity ? up + Math.max(groundDrawnY(x, z), siteY(x, z, 'road')) : NaN;
+  }
+  // the top of whatever is drawn under (x, z) where a walker may stand: the drawn ground and the conformed flat on it (in
+  // the core, siteY's ground at least), an outer district's sidewalk ring, a core walk; the highest wins, as the depth test picks it
+  function surfTopY(x, z) {
+    let y = groundDrawnY(x, z) + flatUpAt(x, z);
+    if (inCore(x, z)) { const c = siteY(x, z, 'ground'); if (c > y) y = c; }   // the core's lawns and plazas lie on siteY over its ground mesh (the towers' plaza lift, the cap's deck)
+    const s = sidewalkTopY(x, z);
+    if (s > y) y = s;
+    const w = walkTopY(x, z);
+    return w > y ? w : y;
+  }
+  // __dbg.PERF.surfTop(x, z): what surfTopY read there, each part apart (a walker's feet stand PPL.feetUp over top)
+  PERF.surfTop = (x, z) => ({ top: surfTopY(x, z), ground: groundDrawnY(x, z), flat: flatUpAt(x, z), sidewalk: sidewalkTopY(x, z), walk: walkTopY(x, z), street: !!streetInside(x, z, 0), road: siteY(x, z, 'road'), flats: FLATS.n, walks: WALK.n, grid: { builds: FLATS.builds, ms: +FLATS.ms.toFixed(1), rings: FLATS.gn, at: FLATS.at } });   // grid: the review's flats grid, made behind the veil
   let grassMesh = null, grassAt = null, grassQueue = [], grassCursor = 0, grassBusy = false, grassNear = [], noSowNear = [];
   const grassPolyBB = [];
   function bareGroundAt(x, z) {
@@ -39597,6 +39933,117 @@ if (uOlLamp > 0.001) {
     const g = Math.max(siteY(fly.pos.x, fly.pos.z, 'ground'), TERRAIN.water);
     return clamp((fly.pos.y - g) / FLY_ALT_REF, 1, FLY_ALT_MAX);
   }
+  // ---- the street pace (Round 278: the phone plan's Batch 1 item 13, its verdict D11; Mike, Nov 30: "Plan a bunch of items
+  // that can make it look sharper and more realistic on a phone"). The flight had no slowdown near the ground and its floor
+  // was the DEM plus 2.5 m: a phone's slowest speed at the pavement was the stick's 0.3 floor times fly.speed 90, 27 m/s, and
+  // the eye could not come down to a person's height, so a street could not be read the way one walking it reads it.
+  //   THE LAW (streetPaceK, flyThrottle): with h the eye's height over the DRAWN ground (eyeGround, never the DEM), k =
+  // clamp(h / 12, 0.1, 1) scales ONLY the stick's 0.3 floor and the keyboard's base. A full stick, the shift boost, the
+  // wheel's 10 to 500 and flyAltK are as they were, so nothing above 12 m and nothing at full stick flies slower (Round 172:
+  // Mike called the flight sluggish). At the new floor k is 0.14: the keyboard flies at 12.8 m/s at the default 90 (1.4 at
+  // the wheel's 10, 41 with shift) and the lightest touch of the stick at 0.043 of fly.speed, 3.8 m/s, where it was 27.
+  //   THE FLOOR (flyFloorY): the drawn ground plus STREET_EYE 1.7 m, and the water's level plus 2 as before. The drawn ground
+  // is the mesh the street furniture stands on (groundMeshY; the core, which has no mesh, its siteY), with three things the
+  // old floor's 2.5 m over the DEM had covered without saying so: over the water, and on the mesh's last 2 m above it, it
+  // eases to siteY (the bulkhead's height on the Delaware, whose piers stand at the bulkhead plus 0.45 to 4 m, and the DEM on
+  // the Schuylkill), so the eye goes under no pier and never steps up at the shore; inside the Schuylkill's 40 m bank carve
+  // it stands on the bank roads' own height (groundMeshLandY: Kelly Drive reads the DEM, 3.5 m over the carved slope at the
+  // median); and a built floor that is neither ground nor a wall of the flight's (the Art Museum's terrace, court, pedestal
+  // and steps, every pier) is noted with its top (eyeDeckNote) and eased in over EYE_DECK_EASE outside its edge, so the eye
+  // rides up onto it, never through it and never in one step. The near plane is 0.75 m, its far corner 1.24 m off on a
+  // phone's screen: the ground under a 1.7 m eye clears it on every slope under 43 degrees, and a kerb by far.
+  //   THE CARS: a moving car that comes within reach of the eye dissolves (carEyeK) and a parked row lifts the floor
+  // (parkEyeLift, beside the parked cars). ?streetpace=0 keeps the old law, the old floor and no car rule; the
+  // beacon field (sl, measFrame) is sent either way. __dbg.PERF.streetPace() reads it all at the eye or at (x, z)
+  const STREET_PACE = !/[?&]streetpace=0\b/.test(location.search);
+  const STREET_EYE = 1.7, STREET_PACE_H = 12, STREET_PACE_MIN = 0.1, FLY_STICK_MIN = 0.3, FLY_STICK_MAX = 2.4;
+  // EYE_DECK_EASE: a deck's ramp outside its edge. STREET_LIFT_AIR: the parked lift is asked while the eye stands under the
+  // highest lifted eye the car table gives plus this (3.48 m at CAR_K 0.88, a van's lifted eye 3.13; the review: a fixed
+  // 3.5 let a ?carscale over 1.03 lift a van's eye past it, and the descend key then saw-toothed the eye over the van).
+  // PARK_LIFT_RATE: how fast the lift may rise with the eye still, in m/s (liftEase)
+  const EYE_DECK_EASE = 2.5, STREET_LIFT_AIR = 0.35, PARK_LIFT_RATE = 1.5;
+  // lift: the parked lift as applied; px, py, pz: where the floor was last read and the eye stood after it (px null: never,
+  // or a jump to come); gx, gz, gy: the last eyeGround read (eyeGroundAt); lim: parkLiftTop's { top, slope }, read once at
+  // the first floor
+  const STREET = { on: STREET_PACE, lift: 0, decks: [], px: null, py: -Infinity, pz: null, gx: NaN, gz: NaN, gy: 0, lim: null };
+  function streetPaceK(h) { return clamp(h / STREET_PACE_H, STREET_PACE_MIN, 1); }
+  // the stick's reach (joy's hypot) when it is held, else the keyboard's: the floor and the base scaled by k, nothing else
+  function flyThrottle(stick, active, k) { return active ? Math.max(FLY_STICK_MIN * k, Math.min(FLY_STICK_MAX, stick)) : k; }
+  // a built floor the eye stands on: its ring and its top, or its lift over siteY where it is laid on the ground (y null)
+  function eyeDeckNote(ring, y, lift = 0) {
+    if (!STREET_PACE || !ring || ring.length < 3) return;   // ?streetpace=0 notes nothing
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of ring) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
+    STREET.decks.push({ ring, y, lift, x0: x0 - EYE_DECK_EASE, x1: x1 + EYE_DECK_EASE, z0: z0 - EYE_DECK_EASE, z1: z1 + EYE_DECK_EASE });
+  }
+  // the highest of the decks near (x, z) over `base`: in full on a deck, eased from its edge to nothing EYE_DECK_EASE out
+  function eyeDeckY(x, z, base) {
+    let y = base;
+    for (const d of STREET.decks) {
+      if (x < d.x0 || x > d.x1 || z < d.z0 || z > d.z1) continue;
+      const top = d.y === null ? siteY(x, z, 'ground') + d.lift : d.y;
+      if (top <= y) continue;
+      let e = 0;
+      if (!pointInPoly(x, z, d.ring)) { e = Infinity; for (let i = 0, j = d.ring.length - 1; i < d.ring.length; j = i++) e = Math.min(e, segDist(x, z, d.ring[j][0], d.ring[j][1], d.ring[i][0], d.ring[i][1])); }
+      if (e < EYE_DECK_EASE) y = Math.max(y, base + (top - base) * (1 - smooth(0, EYE_DECK_EASE, e)));
+    }
+    return y;
+  }
+  // the ground the eye stands on (see THE FLOOR above)
+  function eyeGround(x, z) {
+    const s = siteY(x, z, 'ground'), g = groundMeshY(x, z);
+    if (g == null || !Number.isFinite(g)) return STREET.decks.length ? eyeDeckY(x, z, s) : s;
+    let y = g + Math.max(0, s - g) * (1 - smooth(TERRAIN.water + 0.85, TERRAIN.water + 2.85, g));   // the water, and the mesh's last 2 m down to it
+    // the Schuylkill's bank roads. schNear first (the review): where no river edge is in schEdges' reach groundMeshLandY
+    // answers the mesh, which y already stands on, so asking only near the river is the same answer without its second mesh
+    // read and schEdges' fresh array every frame
+    if (g > TERRAIN.water + 0.85 && schNear && schNear(x, z)) { const l = groundMeshLandY(x, z); y = Math.max(y, l === null ? s : l); }
+    return STREET.decks.length ? eyeDeckY(x, z, y) : y;
+  }
+  // eyeGround at (x, z), kept for the next ask at the same point (the review): applyFly reads it for k before the move and
+  // for the floor after, so a moving frame reads it once (k's point is the last frame's floor point) and a still one never
+  function eyeGroundAt(x, z) {
+    if (x !== STREET.gx || z !== STREET.gz) { STREET.gx = x; STREET.gz = z; STREET.gy = eyeGround(x, z); }
+    return STREET.gy;
+  }
+  // the parked lift as applied (the review: the lift was smooth across the street but not in time; PARKED_HIT is laid again
+  // at the hour, at a new game, on every hour a time-lapse crosses and, on a phone, as its cap drops or brings back cars near
+  // the eye, so a car could appear under a still eye and lift it 1.43 m in one frame). It falls at once; it rises at once as
+  // far as the eye stands or stood the frame before (room: a floor at either height lifts the eye over neither, so an eye
+  // coming down onto a car stops on its lifted floor without a push back up, whatever its step), and past that no faster
+  // than the eye's own move across the row explains (slope a metre walked, the hump's steepest) plus PARK_LIFT_RATE a
+  // second, so a moving eye rides the hump exactly as it lies and a car laid under a still one raises it over about a second
+  function liftEase(cur, want, room, moved, dt, slope) {
+    if (want <= cur) return want;
+    return Math.min(want, Math.max(cur + slope * moved + PARK_LIFT_RATE * dt, room));
+  }
+  // the eye's floor at (x, z) for an eye at y, dt after the last: Round 278's, or under ?streetpace=0 the DEM's 2.5 m as before
+  function flyFloorY(x, y, z, dt) {
+    if (!STREET_PACE) return Math.max(siteY(x, z, 'ground') + 2.5, TERRAIN.water + 2);
+    const g = eyeGroundAt(x, z), L = STREET.lim || (STREET.lim = parkLiftTop());
+    const want = y - g < STREET_EYE + L.top + STREET_LIFT_AIR ? parkEyeLift(x, z) : 0;
+    const moved = STREET.px === null ? Infinity : Math.hypot(x - STREET.px, z - STREET.pz);   // never read before: a jump, the lift as it lies
+    STREET.lift = liftEase(STREET.lift, want, Math.max(y, STREET.py) - g - STREET_EYE, moved, dt || 0, L.slope);
+    const floor = Math.max(g + STREET_EYE + STREET.lift, TERRAIN.water + 2);
+    STREET.px = x; STREET.pz = z; STREET.py = Math.max(y, floor);   // where applyFly's clamp leaves the eye
+    return floor;
+  }
+  // the probe: the reads the floor is made of at the eye, or at (x, z); ('runs', n) n traffic run vertices spread over the
+  // city as [x, z, the road's y, 1 on a deck], for a survey of where a street stands over the eye's floor
+  PERF.streetPace = (x, z) => {
+    const r2 = (v) => (v == null || !Number.isFinite(v) ? v : Math.round(v * 100) / 100);
+    if (x === 'runs') {
+      const out = [], tot = trafficRuns.reduce((a, r) => a + r.xs.length, 0), every = Math.max(1, Math.floor(tot / (z || 2000)));
+      let k = 0;
+      for (const r of trafficRuns) { const dk = trafficRunDeck(r); for (let j = 0; j < r.xs.length; j++, k++) if (k % every === 0) out.push([r2(r.xs[j]), r2(r.zs[j]), r2(r.ys[j]), dk[j] || 0]); }
+      return out;
+    }
+    const e = x == null, px = e ? camera.position.x : x, pz = e ? camera.position.z : z, g = eyeGround(px, pz), site = siteY(px, pz, 'ground');
+    const o = { on: STREET_PACE, mesh: r2(groundMeshY(px, pz)), site: r2(site), ground: r2(g), floor: r2(Math.max(g + STREET_EYE, TERRAIN.water + 2)), old: r2(Math.max(site + 2.5, TERRAIN.water + 2)),
+      lift: r2(parkEyeLift(px, pz)), col: r2(hitTop(Math.floor(px / HIT_CELL), Math.floor(pz / HIT_CELL))), decks: STREET.decks.length };
+    if (e) { const h = camera.position.y - Math.max(g, TERRAIN.water); Object.assign(o, { eye: r2(camera.position.y), h: r2(h), overMesh: r2(camera.position.y - (groundMeshY(px, pz) ?? site)), overSite: r2(camera.position.y - site), k: r2(STREET_PACE ? streetPaceK(h) : 1), speed: r2(Math.hypot(fly.vel.x, fly.vel.z)), applied: r2(STREET.lift) }); }   // applied: the parked lift as liftEase has it now
+    return o;
+  };
   function applyFly(dt) {
     const boost = walk.keys['shift'] ? 3.2 : 1;
     const cp0 = Math.cos(walk.pitch);
@@ -39612,8 +40059,10 @@ if (uOlLamp > 0.001) {
     if (joy.active) wish.add(_wtmp.copy(f).multiplyScalar(-joy.y)).add(_wtmp.copy(r).multiplyScalar(joy.x));
     if (wish.lengthSq() > 0) {
       // on touch the stick doubles as the throttle: past the ring it pushes to
-      // ~2.4x cruise, so mobile can actually cross the city (no scroll wheel)
-      const jm = joy.active ? Math.max(0.3, Math.min(2.4, Math.hypot(joy.x, joy.y))) : 1;
+      // ~2.4x cruise, so mobile can actually cross the city (no scroll wheel). Round 278: under 12 m over the drawn ground
+      // the street pace scales the stick's floor and the keyboard's base by k (flyThrottle; k is 1 under ?streetpace=0)
+      const k = STREET_PACE ? streetPaceK(fly.pos.y - Math.max(eyeGroundAt(fly.pos.x, fly.pos.z), TERRAIN.water)) : 1;
+      const jm = flyThrottle(Math.hypot(joy.x, joy.y), joy.active, k);
       wish.normalize().multiplyScalar(fly.speed * boost * jm * flyAltK());
       fly.vel.lerp(wish, 1 - Math.exp(-dt * 6));
     } else {
@@ -39623,7 +40072,7 @@ if (uOlLamp > 0.001) {
     fly.pos.x = clamp(fly.pos.x, bounds.minX - 400, bounds.maxX + 600);
     fly.pos.z = clamp(fly.pos.z, bounds.minZ - 400, bounds.maxZ + 400);
     limitV(fly.pos);
-    const floorY = Math.max(siteY(fly.pos.x, fly.pos.z, 'ground') + 2.5, TERRAIN.water + 2);
+    const floorY = flyFloorY(fly.pos.x, fly.pos.y, fly.pos.z, dt);   // Round 278: the street pace's floor (the old one under ?streetpace=0), its parked lift eased by dt
     fly.pos.y = clamp(fly.pos.y, floorY, 1600);
     camera.position.copy(fly.pos);
     const cp = Math.cos(walk.pitch);
@@ -40540,8 +40989,10 @@ if (uOlLamp > 0.001) {
     const deg = (Math.atan2(tmpV.x, -tmpV.z) * 180 / Math.PI + 360) % 360;
     const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
     sharePlaceEl.textContent = sharePlaceName(p.x, p.z);
+    // Round 278 (the pace's review): the height over the ground under the eye, never the model's y, which read "-3 m up"
+    // on Society Hill's streets once the eye could stand 1.7 m over them
     shareCoordEl.textContent = lat.toFixed(5) + ', ' + lon.toFixed(5) + ', '
-      + Math.round(p.y) + ' m up, facing ' + COMPASS[Math.round(deg / 22.5) % 16];
+      + Math.max(0, Math.round(p.y - eyeGround(p.x, p.z))) + ' m up, facing ' + COMPASS[Math.round(deg / 22.5) % 16];
     const u = shareLink();
     if (shareUrlEl.value !== u && document.activeElement !== shareUrlEl) shareUrlEl.value = u;
   }
@@ -41225,7 +41676,7 @@ if (uOlLamp > 0.001) {
           const cell = treePickGrid.get(ix + ':' + iz);
           if (!cell) continue;
           for (const ti of cell) {
-            if (treeInv.hid[ti]) continue;   // Round 226: a hidden tree is no tap's
+            if (treeInv.hid[ti] || (treeInv.cut && treeInv.cut[ti])) continue;   // Round 226: a hidden tree is no tap's; Round 278: nor one the cost trial's B arm leaves undrawn
             const dx = treeInv.x[ti] - px, dy2 = treeInv.cy[ti] - py, dz = treeInv.z[ti] - pz;
             const rr = Math.max(2.5, treeInv.cr[ti] + 0.6);
             if (dx * dx + dy2 * dy2 + dz * dz < rr * rr) { bestT = ti; break; }
@@ -41242,7 +41693,7 @@ if (uOlLamp > 0.001) {
             const cell = treePickGrid.get(ix + ':' + iz);
             if (!cell) continue;
             for (const ti of cell) {
-              if (treeInv.hid[ti]) continue;
+              if (treeInv.hid[ti] || (treeInv.cut && treeInv.cut[ti])) continue;
               const dx = treeInv.x[ti] - gp[0], dz = treeInv.z[ti] - gp[1];
               const d2 = dx * dx + dz * dz;
               const r = Math.max(3.5, treeInv.cr[ti] + 0.8);
@@ -49264,10 +49715,20 @@ float pinOccGate() {
   // string, and traces at most PEOPLE.traceMs of new faces a call. __dbg.people() reports, __dbg.people(false) stops it.
   const PEOPLE_ON = !/[?&]people=0\b/.test(location.search) && !TIER2;   // Round 265 (Mike, Nov 19: "Incorporate walkers"): on by default, ?people=0 refuses; ?people=1 and sharp (Round 227's twice-size atlas, since Round 242 the same) still read as on
   if (!PEOPLE_ON && typeof PEOPLE_WALK_B64 !== 'undefined') PEOPLE_WALK_B64 = null;   // nothing reads the walls: let the text go
+  // Round 278 (people2; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic on a phone"): a
+  // phone's walkers reach farther as the eye climbs (the fill's R: reachK times its height over the ground, between r and
+  // rMax), and where the cap bites the nearest win (a heap of the kept by distance; Round 227 kept the first come in the
+  // grid's order and let the circle draw in over the next frames). ?peoplereach=old keeps the fixed r and the first come
+  const PEOPLE_REACH = !/[?&]peoplereach=old\b/.test(location.search);
   const PEOPLE_T0 = Date.UTC(2026, 0, 1);   // t counts real seconds from here, so the same instant gives the same street on any device
   const PEOPLE = { live: PEOPLE_ON, ready: false, r: isTouch ? 80 : 150, cap: isTouch ? 150 : 600, stride: 8, figures: 120,   // a walker's figure id, taken modulo the drawn wardrobe's count (120: every count up to 6, and 8, 10 and 12, evenly)
    
     minWalk: 1.4, wallGap: 0.8, setMin: 0.7, setMax: 2.0, lat: 0.35, streetClear: 0.1, strip: [2.5, 5, 7], faceCap: 1600, faceMax: 64, medianW: 8, eyeMax: 60, ahead: 40, cell: 64,
+    // Round 278 (people2): a phone's reach, reachK times the eye's height over the ground between r and rMax (PEOPLE_REACH); the
+    // feet's reads along a trail (peopleKnots): every feetEvery m, halved where a middle leaves the line by feetBend, thinned to feetLo under and feetHi over.
+    // The review (rule 3: no bytes for the lighter tiers): a LITE build, whose only surface is the drawn ground's facets and the core's walks, thins to 1 cm
+    // under (a LITE build's feet stand 2 cm over the line, PPL.feetUp, so a sole keeps 1 cm over the ground) and 3 cm over: about 1.27 times Round 227's points a trail, not 1.72
+    reachK: 1.6, rMax: 220, lastR: 0, lastHigh: 0, lastIn: 0, feetEvery: 2, feetBend: 0.003, feetLo: LITE ? 0.01 : 0.002, feetHi: LITE ? 0.03 : 0.008, feetStat: { reads: 0, trails: 0, kept: 0, lines: 0, ms: 0 }, traceAvg: 0,
     traceMs: isTouch ? 1.0 : 1.5, keep: isTouch ? 2500 : 9000, t: null, rk: 1, frame: 0, ways: 0, boost: null, rec: null, trails: [], nPts: 0, nSlots: 0, flushes: 0, gen: 0, closedSig: 0, dowKey: 0, dow: 0,
     stat: { drawn: 0, present: 0, slots: 0, active: 0, pending: 0, traced: 0, dropped: 0, ms: 0, fills: 0 },
     // why a side or a corner was refused, counted (__dbg.people().why). sides: walked, no walk line (class, deck, closed, no room), under 3 m,
@@ -49354,7 +49815,7 @@ float pinOccGate() {
   // _plQ a piece's points; _plF a face's members while it is traced and cut into trails (the half edges, each walkable
   // member's walk line as points and the distance along it to each, where it is cut at either end, a corner's extra
   // points) and a trail's points while they are laid; _plA the point peopleAlong answers with
-  let _plX = null, _plN = null, _plQ = null, _plF = null, _plA = null;
+  let _plX = null, _plN = null, _plQ = null, _plF = null, _plA = null, _plK = null;   // _plK: Round 278's reads along a stretch (dt, dh) and a trail's kept points (x, z, y, s)
   function peopleInit() {
     const P = PEOPLE, runs = trafficRuns, N = runs.length, C = P.cell;
     P.ready = false;
@@ -49364,6 +49825,7 @@ float pinOccGate() {
       _plQ = { x: new Float64Array(256), z: new Float64Array(256), n: 0 };
       _plF = { ri: new Int32Array(80), k: new Int32Array(80), d: new Int8Array(80), nx: new Float64Array(80), nz: new Float64Array(80), ok: new Uint8Array(80), link: new Uint8Array(80), fs: new Int32Array(80), fc: new Int32Array(80), len: new Float64Array(80), ca: new Float64Array(80), cb: new Float64Array(80), jn: new Uint8Array(80), jx: new Float64Array(480), jz: new Float64Array(480), x: new Float64Array(2048), z: new Float64Array(2048), l: new Float64Array(2048), n: 0, ox: new Float64Array(2048), oz: new Float64Array(2048) };
       _plA = { x: 0, z: 0 };
+      _plK = !PEOPLE_FEET ? null : { dt: new Float64Array(128), dh: new Float64Array(128), dn: 0, x: new Float64Array(128), z: new Float64Array(128), y: new Float64Array(128), s: new Float64Array(128), n: 0 };   // the review: 6 KB to start (20 KB was), each grows as a trail needs
       P.sides = new Int32Array(7); P.corners = new Int32Array(8);
     }
     // the decoder tags every run with its way and its start's distance along it only under the flag; without them, or
@@ -49397,7 +49859,7 @@ float pinOccGate() {
     Object.assign(P, { arc0, bb, gx0, gz0, gw, gh, cellStart: start, cellRuns, runStamp: new Int32Array(N), xStamp: new Int32Array(N), xTick: 0,
       xOff: new Int32Array(N), xN: new Int32Array(N).fill(-1), pieceBase: new Int32Array(N), off: new Float32Array(N * 2), nPieces: 0, xLen: 0,
       xS: new Float32Array(4096), xQ: new Int32Array(4096), xSQ: new Float32Array(4096), sideTrail: new Int32Array(8192).fill(-1), act: new Int32Array(4096),
-      trails: [], nPts: 0, nSlots: 0 });
+      trails: [], nPts: 0, nSlots: 0, hD: PEOPLE_REACH ? new Float64Array(Math.max(600, P.cap)) : null, hI: PEOPLE_REACH ? new Int32Array(Math.max(600, P.cap)) : null });   // hD, hI: Round 278's heap of the kept walkers by distance (none under ?peoplereach=old)
     P.ready = true;
   }
   // the traces let go: a closure that changed (a closed block is walked by nobody) or a long flight's cache. The
@@ -49647,6 +50109,84 @@ float pinOccGate() {
     P.corners[7]++;
     return false;
   }
+  // Round 278 (people2; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic on a
+  // phone"). Round 227's trail took the drawn GROUND at its line's own points and the drawing lifted a walker 5 to 24 cm by
+  // a guess at what was laid over it, so the feet stood 10 to 17 cm over a sidewalk on the ground's facets and sank
+  // under one where the line ran off it. A trail now holds the top of whatever is drawn under it (surfTopY: the ground
+  // and its conformed flat, an outer district's sidewalk ring by its own triangles, a core walk by its lift): each stretch
+  // between the line's points read every feetEvery metres, the highest of the line and the walkers' spread either side
+  // of it (PEOPLE.lat), a read whose middle leaves the straight line by more than feetBend halved again (a facet's fold,
+  // a kerb, a ring's edge) down to 3 cm, a jump left there laid 2 mm wide on its LOW side so no sole sinks, then the
+  // reads thinned to the fewest points whose straight lines keep within feetLo under and feetHi over every read. The
+  // drawing lifts the feet PPL.feetUp over that (its contact shade keeps its own 3 cm). Into _plK; it allocates only to
+  // grow its scratch
+  function peopleSurf(x, z, nx, nz) {
+    const w = PEOPLE.lat;
+    PEOPLE.feetStat.reads += 3;
+    return Math.max(surfTopY(x, z), surfTopY(x + nx * w, z + nz * w), surfTopY(x - nx * w, z - nz * w));
+  }
+  function peopleDense(t, h) {   // a read onto the stretch's list
+    const K = _plK;
+    if (K.dn === K.dt.length) { const a = new Float64Array(K.dn * 2), b = new Float64Array(K.dn * 2); a.set(K.dt); b.set(K.dh); K.dt = a; K.dh = b; }
+    K.dt[K.dn] = t; K.dh[K.dn++] = h;
+  }
+  // the reads between t0 and t1 of the stretch (a, d, its unit normal, its length), t0's already on the list
+  function peopleRefine(ax, az, dx, dz, nx, nz, L, t0, h0, t1, h1, depth) {
+    const P = PEOPLE;
+    if ((t1 - t0) * L > 0.03 && depth < 9) {
+      const tm = (t0 + t1) / 2, hm = peopleSurf(ax + dx * tm, az + dz * tm, nx, nz);
+      if (Math.abs(hm - (h0 + h1) / 2) > P.feetBend) {
+        peopleRefine(ax, az, dx, dz, nx, nz, L, t0, h0, tm, hm, depth + 1);
+        peopleRefine(ax, az, dx, dz, nx, nz, L, tm, hm, t1, h1, depth + 1);
+        return;
+      }
+    } else if (Math.abs(h1 - h0) > P.feetBend * 4) {   // a jump, found to 3 cm: on its low side
+      const e = 0.002 / L;
+      if (h1 > h0) peopleDense(t0 + e, h1); else peopleDense(t1 - e, h0);
+    }
+    peopleDense(t1, h1);
+  }
+  // the trail's points (X, Z, n of them) as kept: _plK's x, z, y and s (the distance along), n of them
+  function peopleKnots(X, Z, n) {
+    const P = PEOPLE, K = _plK, t0 = performance.now(), lo = P.feetLo, hi = P.feetHi;
+    K.n = 0;
+    let s0 = 0;
+    for (let j = 0; j + 1 < n; j++) {
+      const ax = X[j], az = Z[j], dx = X[j + 1] - ax, dz = Z[j + 1] - az, L = Math.hypot(dx, dz) || 1e-6, nx = -dz / L, nz = dx / L, m = Math.max(1, Math.ceil(L / P.feetEvery));
+      K.dn = 0;
+      let h = peopleSurf(ax, az, nx, nz);
+      if (j) { if (h > K.y[K.n - 1]) K.y[K.n - 1] = h; else h = K.y[K.n - 1]; }   // a corner: the higher of its two stretches' reads
+      peopleDense(0, h);
+      for (let k = 1; k <= m; k++) {
+        const t = k / m, h1 = peopleSurf(ax + dx * t, az + dz * t, nx, nz);
+        peopleRefine(ax, az, dx, dz, nx, nz, L, (k - 1) / m, h, t, h1, 0);
+        h = h1;
+      }
+      // thinned: from each kept read, on to the farthest whose straight line keeps every read between within lo under and hi over
+      const dt = K.dt, dh = K.dh, last = K.dn - 1;
+      let a = 0;
+      if (!j) peopleKeep(ax, az, dx, dz, s0, L, 0, dh[0]);
+      while (a < last) {
+        let b = a + 1;
+        for (let c = a + 2; c <= last && c - a <= 64; c++) {
+          let ok = true;
+          for (let q = a + 1; q < c && ok; q++) { const ch = dh[a] + (dh[c] - dh[a]) * (dt[q] - dt[a]) / (dt[c] - dt[a]) - dh[q]; ok = ch >= -lo && ch <= hi; }
+          if (ok) b = c; else break;
+        }
+        peopleKeep(ax, az, dx, dz, s0, L, dt[b], dh[b]);
+        a = b;
+      }
+      s0 += Math.hypot(dx, dz);
+    }
+    if (K.n > 1 && Math.abs(K.x[0] - K.x[K.n - 1]) < 1e-9 && Math.abs(K.z[0] - K.z[K.n - 1]) < 1e-9) { const y = Math.max(K.y[0], K.y[K.n - 1]); K.y[0] = y; K.y[K.n - 1] = y; }   // a loop's two ends, one point
+    P.feetStat.trails++; P.feetStat.kept += K.n; P.feetStat.lines += n; P.feetStat.ms += performance.now() - t0;
+    return K;
+  }
+  function peopleKeep(ax, az, dx, dz, s0, L, t, y) {
+    const K = _plK;
+    if (K.n === K.x.length) { for (const key of ['x', 'z', 'y', 's']) { const a = new Float64Array(K.n * 2); a.set(K[key]); K[key] = a; } }
+    K.x[K.n] = ax + dx * t; K.z[K.n] = az + dz * t; K.y[K.n] = y; K.s[K.n++] = s0 + t * L;
+  }
   // members i0 to i1 (round the face) as one trail: the walk line's points on the drawn ground, then its slots
   function peopleTrail(i0, count, closed, nFace) {
     const P = PEOPLE, F = _plF;
@@ -49670,13 +50210,19 @@ float pinOccGate() {
     // the last word: a trail with a point on a drawn street is nobody's (the checks above sample a line every 8 m and leave
     // out its ends; 86 points of 522,122 on the whole network slipped between them)
     for (let j = 0; j < n; j++) if (streetInside(X[j], Z[j], 0)) { P.stat.dropped++; return -2; }
-    const xs = new Float32Array(n), ys = new Float32Array(n), zs = new Float32Array(n), cum = new Float32Array(n);
-    let L = 0;
-    for (let j = 0; j < n; j++) {
-      if (j) L += Math.hypot(X[j] - X[j - 1], Z[j] - Z[j - 1]);
-      xs[j] = X[j]; zs[j] = Z[j]; cum[j] = L; ys[j] = furnY(X[j], Z[j]);
+    let xs, ys, zs, cum, L = 0;
+    if (!PEOPLE_FEET) {   // ?peoplefeet=old: the drawn ground at the line's own points, as Round 227 laid them
+      xs = new Float32Array(n); ys = new Float32Array(n); zs = new Float32Array(n); cum = new Float32Array(n);
+      for (let j = 0; j < n; j++) {
+        if (j) L += Math.hypot(X[j] - X[j - 1], Z[j] - Z[j - 1]);
+        xs[j] = X[j]; zs[j] = Z[j]; cum[j] = L; ys[j] = furnY(X[j], Z[j]);
+      }
+    } else {   // Round 278 (people2): the surface drawn under the line, read along it (peopleKnots)
+      const K = peopleKnots(X, Z, n), nk = K.n;
+      xs = new Float32Array(nk); ys = new Float32Array(nk); zs = new Float32Array(nk); cum = new Float32Array(nk);
+      for (let j = 0; j < nk; j++) { xs[j] = K.x[j]; ys[j] = K.y[j]; zs[j] = K.z[j]; cum[j] = K.s[j]; }
     }
-    L = cum[n - 1];
+    L = cum[cum.length - 1];
     if (L < 6) return -2;
     // the trail's seed: its first member, by run, piece and side (the same on every load: a piece's own index is not)
     const seed = (F.ri[i0] * 512 + F.k[i0] * 2 + (F.d[i0] > 0 ? 0 : 1)) | 0;
@@ -49688,7 +50234,7 @@ float pinOccGate() {
       T.v[k] = (1.1 + 0.5 * (h2 & 0xffff) / 65536) * (closed && (h2 >>> 16 & 1) ? -1 : 1);
       T.lat[k] = h2 >>> 24; T.pu[k] = h3 & 255; T.fig[k] = (h3 >>> 8 & 0xffff) % P.figures; T.ph[k] = h3 >>> 24;
     }
-    P.trails.push(T); P.nPts += n; P.nSlots += ns;
+    P.trails.push(T); P.nPts += xs.length; P.nSlots += ns;   // Round 278 (people2): its points as kept (n under ?peoplefeet=old)
     return P.trails.length - 1;
   }
   // the face's nf members (in _plF) cut into trails, and every member's side told which trail is its own (-2: none)
@@ -49759,10 +50305,12 @@ float pinOccGate() {
     const high = ey - furnY(ex, ez);
     if (!(high < P.eyeMax)) { S.ms = performance.now() - t0; return 0; }
     if (P.trails.length > P.keep) { peopleReset(); P.flushes++; }   // a long flight's cache let go (about 2 KB a trail)
-    R = R || P.r; cap = Math.min(cap || P.cap, Math.floor(out.length / P.stride));
+    R = R || (PEOPLE_REACH && isTouch ? Math.min(P.rMax, Math.max(P.r, P.reachK * high)) : P.r); cap = Math.min(cap || P.cap, Math.floor(out.length / P.stride));   // Round 278 (people2): a phone's reach by the eye's height
+    if (PEOPLE_REACH && cap > P.hD.length) cap = P.hD.length;
+    P.lastR = R; P.lastHigh = high;
     const Re = R * P.rk, Rc = Re + P.ahead, Rc2 = Rc * Rc, C = P.cell, gh = P.gh, bb = P.bb, stamp = ++P.frame, act = P.act;
     const kh = 1 - smooth(P.eyeMax - 12, P.eyeMax, high), t = P.t !== null ? P.t : (Date.now() - PEOPLE_T0) / 1000, shareQ = Math.round(peopleShare() * 256);
-    let nAct = 0, budget = true;
+    let nAct = 0, budget = true, nTr = 0;
     const xa = Math.max(0, Math.floor((ex - Rc) / C) - P.gx0), xb = Math.min(P.gw - 1, Math.floor((ex + Rc) / C) - P.gx0), za = Math.max(0, Math.floor((ez - Rc) / C) - P.gz0), zb = Math.min(gh - 1, Math.floor((ez + Rc) / C) - P.gz0);
     for (let x = xa; x <= xb; x++) for (let z = za; z <= zb; z++) for (let q = P.cellStart[x * gh + z], q1 = P.cellStart[x * gh + z + 1]; q < q1; q++) {
       const ri = P.cellRuns[q];
@@ -49775,8 +50323,15 @@ float pinOccGate() {
         let tid = P.sideTrail[(P.pieceBase[ri] + k) * 2 + b];
         if (tid === -1) {
           if (!budget) { S.pending++; continue; }
+          // Round 278 (people2; Mike, Nov 30, sharper and more realistic on a phone): a trace reads the surface along its
+          // lines now, so one that would carry the fill past traceMs by its running mean waits for the next fill (the
+          // fill's first trace always runs); ?peoplefeet=old keeps Round 227's check after the trace alone. The review: a trace
+          // that made the flats grid (flatGrid's fallback, a ring laid after the build) keeps that one-off out of the mean
+          const tq = PEOPLE_FEET ? performance.now() : 0, fb = FLATS.builds;
+          if (PEOPLE_FEET && nTr && tq - t0 + P.traceAvg > P.traceMs) { budget = false; S.pending++; continue; }
           peopleTrace(ri, k, b);
           tid = P.sideTrail[(P.pieceBase[ri] + k) * 2 + b];
+          if (PEOPLE_FEET) { if (FLATS.builds === fb) P.traceAvg += (performance.now() - tq - P.traceAvg) * 0.1; nTr++; }
           if (performance.now() - t0 > P.traceMs) budget = false;
         }
         if (tid < 0) continue;
@@ -49786,8 +50341,8 @@ float pinOccGate() {
         if (nAct < act.length) act[nAct++] = tid;
       }
     }
-    let n = 0, present = 0, slots = 0, view = false;
-    const R2 = Re * Re, f0 = Re * 0.8, latK = P.lat / 255;
+    let n = 0, present = 0, slots = 0, view = false, inR = 0;
+    const R2 = Re * Re, f0 = Re * 0.8, latK = P.lat / 255, hD = P.hD, hI = P.hI;
     for (let a = 0; a < nAct; a++) {
       const T = P.trails[act[a]], per = T.P, L = T.len, cum = T.cum, xs = T.xs, ys = T.ys, zs = T.zs, last = cum.length - 1, on = T.on, fresh = T.seen !== stamp - 1;
       T.seen = stamp;
@@ -49814,16 +50369,30 @@ float pinOccGate() {
         present++;
         const dx = x - ex, dy = y - ey, dz = z - ez, d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > R2) continue;
-        if (n >= cap) continue;
-        const dd = Math.sqrt(d2), o = n * 8, ph = T.ph[k] / 256 + Math.abs(v) * t / 1.5;
+        inR++;
+        let o;
+        if (n < cap) {   // Round 278 (people2): each kept walker on a max heap by distance, the farthest at its top
+          o = n * 8;
+          if (PEOPLE_REACH) { let c = n; while (c > 0) { const p = (c - 1) >> 1; if (hD[p] >= d2) break; hD[c] = hD[p]; hI[c] = hI[p]; c = p; } hD[c] = d2; hI[c] = n; }
+          n++;
+        } else {
+          if (!PEOPLE_REACH || !(d2 < hD[0])) continue;   // the first come (?peoplereach=old), or no nearer than the farthest kept
+          const slot = hI[0];
+          o = slot * 8;
+          let c = 0;
+          for (;;) { let m = 2 * c + 1; if (m >= cap) break; if (m + 1 < cap && hD[m + 1] > hD[m]) m++; if (hD[m] <= d2) break; hD[c] = hD[m]; hI[c] = hI[m]; c = m; }
+          hD[c] = d2; hI[c] = slot;
+        }
+        const dd = Math.sqrt(d2), ph = T.ph[k] / 256 + Math.abs(v) * t / 1.5;
         out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = hx; out[o + 4] = hz; out[o + 5] = T.fig[k];
         out[o + 6] = ph - Math.floor(ph);
         out[o + 7] = (1 - smooth(f0, Re, dd)) * smooth(1.5, 4, dd) * kh;
-        n++;
       }
     }
-    // over the cap the circle draws in a little each call, and lets out again when there is room: no walker pops
-    if (n >= cap) P.rk = Math.max(0.4, P.rk * 0.94); else if (n < cap * 0.8 && P.rk < 1) P.rk = Math.min(1, P.rk * 1.02);
+    // over the cap the circle draws in a little each call, and lets out again when there is room: no walker pops (inR, all
+    // the walkers inside the circle, is n wherever n is under the cap)
+    if (inR >= cap) P.rk = Math.max(0.4, P.rk * 0.94); else if (inR < cap * 0.8 && P.rk < 1) P.rk = Math.min(1, P.rk * 1.02);
+    P.lastIn = inR;
     S.drawn = n; S.present = present; S.slots = slots; S.active = nAct; S.ms = performance.now() - t0;
     return n;
   }
@@ -49832,7 +50401,10 @@ float pinOccGate() {
     const P = PEOPLE, S = P.stat;
     if (on !== undefined && PEOPLE_ON) P.live = !!on && (P.ready || !!trafficRuns.length);
     const o = { on: PEOPLE_ON, live: P.live, ready: P.ready, t: P.t, loops: 0, shuttles: 0, trails: P.trails.length, slots: P.nSlots, points: P.nPts, pieces: P.nPieces || 0, traced: S.traced, dropped: S.dropped, flushes: P.flushes,
-      share: PEOPLE_ON ? +peopleShare().toFixed(3) : 0, why: P.sides ? { sides: Array.from(P.sides), corners: Array.from(P.corners) } : null, radiusK: +P.rk.toFixed(2), fill: { drawn: S.drawn, present: S.present, slots: S.slots, trails: S.active, pending: S.pending, ms: +S.ms.toFixed(3), fills: S.fills } };
+      share: PEOPLE_ON ? +peopleShare().toFixed(3) : 0, why: P.sides ? { sides: Array.from(P.sides), corners: Array.from(P.corners) } : null, radiusK: +P.rk.toFixed(2), fill: { drawn: S.drawn, present: S.present, slots: S.slots, trails: S.active, pending: S.pending, ms: +S.ms.toFixed(3), fills: S.fills },
+      // Round 278 (people2): the last fill's reach (r, the eye's height over the ground, the walkers inside it) and the feet's reads so far
+      reach: { law: PEOPLE_REACH && isTouch, nearest: PEOPLE_REACH, r: +P.lastR.toFixed(1), high: +P.lastHigh.toFixed(1), inside: P.lastIn, k: P.reachK, max: P.rMax },
+      feet: { on: PEOPLE_FEET, trails: P.feetStat.trails, lines: P.feetStat.lines, kept: P.feetStat.kept, reads: P.feetStat.reads, ms: +P.feetStat.ms.toFixed(2), msTrail: P.feetStat.trails ? +(P.feetStat.ms / P.feetStat.trails).toFixed(3) : 0, traceAvg: +P.traceAvg.toFixed(3) } };
     for (const T of P.trails) if (T.closed) o.loops++; else o.shuttles++;
     if (PEOPLE_ON && typeof peopleDrawDbg === 'function') o.draw = peopleDrawDbg();   // the drawing's own count (typeof: this section also runs under Node, alone)
     if (P.ready) {
@@ -49857,6 +50429,10 @@ float pinOccGate() {
     return o;
   }
   function peoplePin(t) { PEOPLE.t = t == null ? null : +t; return PEOPLE.t; }   // __dbg.peopleAt(t): t pinned, in seconds; nothing lets it go
+  // Round 278 (people2): __dbg.PERF.peopleReach(k, max): a phone's reach law at run time (k times the eye's height, up to
+  // max metres), for a capture of what a larger factor would show; no argument reads it, (null) puts 1.6 and 220 back. The
+  // review: typeof, because tests/vehicles_checks.js and tests/traffic_recon_checks.js cut this section into Node with no PERF
+  if (typeof PERF !== 'undefined') PERF.peopleReach = (k, max) => { const P = PEOPLE; if (k === null) { P.reachK = 1.6; P.rMax = 220; } else if (k !== undefined) { P.reachK = +k; if (max != null) P.rMax = +max; } return { law: PEOPLE_REACH && isTouch, k: P.reachK, max: P.rMax, r: P.lastR, high: P.lastHigh, inside: P.lastIn }; };
   // __dbg.peopleProbe(x, y, z, R, cap): one fill at that eye (the camera's by default) into a buffer of its own, for a
   // look at the numbers before anything draws them: how many, the fill's own milliseconds, and the walkers as rows
   let _plProbe = null;
@@ -50482,6 +51058,47 @@ float pinOccGate() {
     let a = G.get(k); if (!a) G.set(k, a = []);
     a.push(x, z, Math.cos(yaw), -Math.sin(yaw), kind);
   }
+  // Round 278 (the street pace; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic on a
+  // phone"): the eye's floor over a parked row (parkEyeLift, read by flyFloorY). At 1.7 m the eye stands under a van's
+  // roof (2.18 m at CAR_K) and 0.06 to 0.44 m over a car's, where the near plane (0.75 m, its far corner 1.24 m off on a
+  // phone) would cut the car open and show its hollow inside. So each drawn parked car (this lay's PARKED_HIT, the cars as
+  // drawn, the lots' and South Broad's median rows among them) lifts the floor to its roof plus PARK_EYE_CLR: in full while
+  // the eye is within PARK_EYE_IN of its body, eased to nothing at PARK_EYE_OUT, a smooth hump the eye rides over and never a
+  // step. Chosen over keeping the eye off the row (a push like the walls'): the walls already hold the eye HIT_R off the
+  // fronts, and a second push off the kerb's row would leave the eye of a narrow street nowhere to stand. An eye in a
+  // street's middle passes a row 1.5 to 2.5 m off and rides part of a car's 0.5 m lift there (a van's 1.4), none of it past
+  // 2.5 m. Nothing where the cars are not drawn (the Traffic layer off, a cost trial's B window, ?parked=0, tier 2), though
+  // the grid still holds the last lay's cars
+  // Round 278's review: parkEyeLift is the lift as it lies at a point; flyFloorY eases it in time (liftEase: a car laid
+  // under a still eye raises it over about a second). The constants cover r149's 0.75 m near plane (log depth and reversed Z, every device
+  // as shipped); under ?logdepth=0 on a context without reversed Z the near plane is 1.0 m, its far corner 1.66 m off on a
+  // phone and its deepest point 1.14 m under the eye, and a car that close can still be cut open: that hatch is left so
+  const PARK_EYE_CLR = 0.95, PARK_EYE_IN = 1.3, PARK_EYE_OUT = 2.5;   // CLR over the near plane's deepest reach under the eye, 0.86 m; IN its farthest corner, as CAR_EYE_IN
+  // the largest lift the car table gives (top: a van's, 1.43 m at CAR_K 0.88) and the most the lift climbs a metre walked
+  // (slope: the smoothstep's steepest, 1.5 over its 1.2 m, times top; a gap to a box grows by at most the metre walked), so
+  // flyFloorY's threshold and ease follow ?carscale with the cars
+  function parkLiftTop() {
+    let top = 0;
+    for (const M of CAR_MODELS) top = Math.max(top, M.h + PARK_EYE_CLR - STREET_EYE);
+    return { top, slope: top * 1.5 / (PARK_EYE_OUT - PARK_EYE_IN) };
+  }
+  function parkEyeLift(x, z) {
+    if (!PARKED.on || !PARKED.ready || !TRAFFIC.on || TRAFFIC.hold || !PARKED_HIT.size) return 0;
+    let lift = 0;
+    const gx = Math.floor(x / PARKED_HIT_CELL), gz = Math.floor(z / PARKED_HIT_CELL);
+    for (let i = gx - 1; i <= gx + 1; i++) for (let j = gz - 1; j <= gz + 1; j++) {
+      const a = PARKED_HIT.get(i * 100003 + j);
+      if (a) for (let q = 0; q < a.length; q += 5) {
+        const dx = x - a[q], dz = z - a[q + 1];
+        if (dx * dx + dz * dz > 64) continue;   // past any car's reach (half a van's length and PARK_EYE_OUT)
+        const M = CAR_MODELS[a[q + 4]], want = M.h + PARK_EYE_CLR - STREET_EYE;
+        if (want <= lift) continue;
+        const hx = a[q + 2], hz = a[q + 3], u = Math.max(0, Math.abs(dx * hx + dz * hz) - M.l / 2), v = Math.max(0, Math.abs(dz * hx - dx * hz) - M.w / 2);
+        lift = Math.max(lift, want * (1 - smooth(PARK_EYE_IN, PARK_EYE_OUT, Math.hypot(u, v))));
+      }
+    }
+    return lift;
+  }
   // the widest gap between a box (centre, unit heading, half length and width) and every car in grid G within reach,
   // under 0 where it overlaps one; busParkedGap.near the nearest car's place and kind
   function busParkedGap(G, x, z, hx, hz, hl, hw) {
@@ -50634,7 +51251,7 @@ float pinOccGate() {
   }
   function trafficAdvance(now,dt) {
     trafficLeaders();trafficFrame++;
-    const busR2 = BUS_OB.n ? (NEAR_R + 60) ** 2 : 0, cpx = camera.position.x, cpz = camera.position.z;
+    const busR2 = BUS_OB.n ? (NEAR_R + 60) ** 2 : 0, cpx = camera.position.x, cpz = camera.position.z, cpy = camera.position.y;
     BUS_OB.held = 0;
     trafficBusySort();   // Round 225: the runs holding cars, in run order: the full walk's order exactly, without the 46,000 empty runs
     for(let q=0,nq=trafficBusy.length;q<nq;q++)for(let r=trafficBusy[q],i=r.cars.length-1;i>=0;i--) {
@@ -50670,8 +51287,11 @@ float pinOccGate() {
       const un=trafficRunUnder(rr);let under=false;
       if(un){const j=Math.min(car.seg||0,un.length-1),n=un.length-1;under=!!(un[j]&&un[Math.min(n,j+1)]&&un[car.dir>0?Math.min(n,j+2):Math.max(0,j-1)]);}
       const life=car.die?Math.max(0,1-(now-car.die)/CAR_FADE_MS):under?0:1;
-      car.alpha+=clamp(life-car.alpha,-dt,car.un?dt*3:dt*.85);
+      const ek=STREET_PACE?carEyeK(car,cpx,cpy,cpz):1;   // Round 278: a car at the eye dissolves (carEyeK; 1 under ?streetpace=0, which leaves these lines as they were)
+      if(ek<car.alpha)car.alpha=ek;
+      car.alpha+=clamp(Math.min(life,ek)-car.alpha,-dt,car.un||car.eye?dt*3:dt*.85);
       car.un=under||(car.un&&car.alpha<1);
+      if(STREET_PACE)car.eye=ek<1||(car.eye&&car.alpha<1);
     }
   }
   // per vertex of a run: 1 where it runs in a tunnel with mouths (ovpSunkY's covered answer), once; null for every other run
@@ -50680,6 +51300,23 @@ float pinOccGate() {
     let a=null;
     if(r.cls<=1)for(let j=0;j<r.xs.length;j++){const su=ovpSunkY(r.xs[j],r.zs[j]);if(su&&su[1]){if(!a)a=new Uint8Array(r.xs.length);a[j]=1;}}
     return (r.un=a);
+  }
+  // Round 278 (the street pace; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic on a
+  // phone"): with the eye at a person's height a car drives through the space the eye stands in, and the near plane (0.75 m,
+  // its far corner 1.24 m off on a phone) would cut it open and show its hollow inside before it passed out of the back. So
+  // a moving car whose box (its body as drawn, the road's height to its roof) comes within CAR_EYE_OUT of the eye fades by
+  // the screen door the traffic already has (car.alpha, carFadePatch), wholly gone within CAR_EYE_IN, and comes back at the
+  // tunnel's quick rate (car.eye) once it has passed. The gap counts the height too, so an eye 2.5 m or more over a car's
+  // roof never dissolves it and nothing changes for any eye over the street. The SEPTA buses and trolleys have no fade (their
+  // material takes none, and the street pace adds no shader text): one that drives through a low eye is cut by the near
+  // plane for a moment and then gone from inside, as at the old floor, and the eye is never put inside a parked one
+  const CAR_EYE_IN=1.3,CAR_EYE_OUT=2.5;   // IN: the near plane's farthest corner, 1.24 m off at a phone's 2.17 to 1 and 1.29 at 21 to 9 (0.75 m; the 1.0 m plane of ?logdepth=0 without reversed Z reaches 1.66: that hatch is left so)
+  function carEyeK(car,ex,ey,ez){
+    const dx=ex-car.px,dz=ez-car.pz;
+    if(dx*dx+dz*dz>64)return 1;   // past any car's reach (half a van's length and CAR_EYE_OUT)
+    const M=CAR_MODELS[car.kind],hx=Math.cos(car.heading),hz=-Math.sin(car.heading);
+    const u=Math.max(0,Math.abs(dx*hx+dz*hz)-M.l/2),v=Math.max(0,Math.abs(dz*hx-dx*hz)-M.w/2),w=Math.max(0,ey-car.py-M.h,car.py-ey);
+    return smooth(CAR_EYE_IN,CAR_EYE_OUT,Math.hypot(u,v,w));
   }
   // the realism pass: past CAR_LOD_D a car is its far copy (trafficFarGroup), and the cars past CAR_SHADE_D, where their
   // shades have faded out, are written after the rest so the shades stop short of them (shadeN: most of a computer's 3,000
@@ -50798,7 +51435,7 @@ float pinOccGate() {
   const PEOPLE_SHARP = PEOPLE_ON && !isTouch && /[?&]people=sharp\b/.test(location.search);   // since Round 242 no sharper atlas exists: reported, nothing else
   const PPL = { made: false, card: null, shade: null, blob: null, out: null, iv: null, ivb: null, fade: null, figs: null, n: 0, atlas: null, loading: false, retryAt: 0, failed: 0,
     ward: null, want: null, wardAt: -1e9, wardPin: null, temp: null,
-    hand: 3, bob: 0.03, xfade: 0, up0: 0.05, up1: 0.24, warm: { frames: 0, initMs: 0, makeMs: 0, cardMs: 0, shadeMs: 0, blobMs: 0, p0: 0, p1: 0 }, stepMs: 0,
+    hand: 3, bob: 0.03, xfade: 0, up0: 0.05, up1: 0.24, feetUp: LITE ? 0.02 : 0.01, warm: { frames: 0, initMs: 0, makeMs: 0, cardMs: 0, shadeMs: 0, blobMs: 0, p0: 0, p1: 0 }, stepMs: 0,
     uTex: { value: null }, uPK: { value: new THREE.Vector4(0.03, 900, 256, 0.0) }, uPL: { value: new THREE.Vector4(0.42, 0.9, 0, 0) }, uPS: { value: new THREE.Vector4(0, 0.035, 0, 0) } };
   const PEOPLE_BAYER = 'float pBay(vec2 p) { vec2 cp = mod(floor(p), 4.0); float low = mod(mod(cp.x, 2.0) * 2.0 + mod(cp.y, 2.0) * 3.0, 4.0); float high = mod(floor(cp.x / 2.0) * 2.0 + floor(cp.y / 2.0) * 3.0, 4.0); return (low * 4.0 + high + 0.5) / 16.0; }';
   // every figure's cells as the shader reads them: view (front, back, side) by frame (the manifest's, a step's moments in
@@ -50988,22 +51625,37 @@ float pinOccGate() {
   function peopleAtlasLoad(ward) {
     const D = PPL, A = PEOPLE_ART.wardrobes[ward].atlas;
     D.loading = true;
-    // the record's own half beside it, so a phone can only ever be handed the half
-    artImage(artSrc(A.img, A.imgHalf)).then((im) => {
+    // the record's own half beside it, so a phone can only ever be handed the half.
+    // Round 278 (the phone plan's C8; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic
+    // on a phone"): or its 4x4 ASTC twin through artPic where a phone takes twins (bake_astc.py: the half atlas with every
+    // level baked, the colour premultiplied by alpha at each, as GL mips the premultiplied upload), 3.1 MB on the GPU
+    // against 12.5. A twin carries its own mips and its own premultiplied colour, so neither premultiplyAlpha nor
+    // generateMipmaps is set on it; it keeps the anisotropy and the linear encoding, and its size is the half picture's, so
+    // the cells land on the same texels. ?astc=0 keeps the webp
+    artPic(artSrc(A.img, A.imgHalf)).then((im) => {
       D.loading = false;
       if (!im) { D.failed++; D.retryAt = performance.now() + 30000; return; }
-      const t = new THREE.Texture(im), mips = renderer.capabilities.isWebGL2 === true;   // its size is no power of two: WebGL 2 mips it as it is
-      t.premultiplyAlpha = true;   // gotcha 16: unpremultiplied, the clear texels' colour mixes into every edge's mips
-      t.generateMipmaps = mips; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+      const tw = im.isTexture === true, t = tw ? im : new THREE.Texture(im), pic = tw ? t.image : im, mips = tw || renderer.capabilities.isWebGL2 === true;   // its size is no power of two: WebGL 2 mips it as it is
+      if (!tw) {
+        t.premultiplyAlpha = true;   // gotcha 16: unpremultiplied, the clear texels' colour mixes into every edge's mips
+        t.generateMipmaps = mips; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+      }
       t.anisotropy = anisoOf(4); t.needsUpdate = true;   // left linear: the card's shader decodes it, as the trees' does
+      // the bytes on the GPU: a twin's own blocks, every level (read before the upload lets them go), else RGBA8 with mips
+      const bytes = tw ? t.mipmaps.reduce((s, m) => s + m.data.byteLength, 0) : Math.round(pic.width * pic.height * 4 * (mips ? 4 / 3 : 1));
       const old = D.uTex.value;
       D.uTex.value = freeTexOnUpload(t);
       if (old) old.dispose();
       D.figs = peopleCells(ward); D.ward = ward;   // the cells change with the picture, in the same frame
-      D.uPK.value.z = Math.round(im.height * PEOPLE_ART.wardrobes[ward].figures[0].cells[0][0][3] / A.h);
-      D.atlas = { ward, w: im.width, h: im.height, bytes: Math.round(im.width * im.height * 4 * (mips ? 4 / 3 : 1)), sharp: PEOPLE_SHARP, half: im.width < A.w };
+      D.uPK.value.z = Math.round(pic.height * PEOPLE_ART.wardrobes[ward].figures[0].cells[0][0][3] / A.h);
+      D.atlas = { ward, w: pic.width, h: pic.height, bytes, sharp: PEOPLE_SHARP, half: pic.width < A.w, astc: tw };
     });
   }
+  // Round 278 (people2): the fill's height is now the top of what is drawn under the walker (peopleKnots, surfTopY) and the
+  // feet stand PPL.feetUp over it: 1 cm, and on a LITE build 2 cm (the review: its line is thinned to lie up to 1 cm under the
+  // ground, PEOPLE.feetLo, and it keeps no flats registry, so a sheet laid on the ground is the walker's to clear unaided:
+  // measured on the phone path, a far-ring park sheet stood 2.1 cm over a sole at 1 cm); what follows is Round 227's lift,
+  // kept for ?peoplefeet=old.
   // The fill's height is the drawn GROUND at the walker's line; what the walker stands on is whatever is laid over it: an
   // outer district's sidewalk (SIDEWALK_UP over the ground at its ring's points, and by the cut of its triangles 0.07 to
   // 0.32 over it between them: measured through pickAt under 30 walkers, the median 0.195), the core's own sidewalks
@@ -51035,7 +51687,7 @@ float pinOccGate() {
     let sx = sunDir.x, sz = sunDir.z; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
     for (let i = 0; i < show; i++) {
       const o = i * 8, x = out[o], z = out[o + 2], hx = out[o + 3], hz = out[o + 4], F = figs[out[o + 5] % nf], ph = out[o + 6], C = F.c, q = i * 16;
-      me[q + 12] = x; me[q + 13] = out[o + 1] + peopleUp(x, z, hx, hz); me[q + 14] = z;
+      me[q + 12] = x; me[q + 13] = out[o + 1] + (PEOPLE_FEET ? D.feetUp : peopleUp(x, z, hx, hz)); me[q + 14] = z;   // Round 278 (people2): the fill's height is the drawn surface's own, so 1 cm over it (?peoplefeet=old: Round 227's guess)
       fd[i] = out[o + 7];
       // the step: the frames in order twice a cycle; the second step mirrored where the figure allows (of two frames, only
       // its stride, as Round 227 drew it)
@@ -51082,7 +51734,7 @@ float pinOccGate() {
     return { made: D.made, drawn: D.n, sharp: PEOPLE_SHARP, ward: D.ward, want: D.want, temp: D.temp == null ? null : +D.temp.toFixed(1), pin: D.wardPin, atlas: D.atlas ? { ...D.atlas } : null, loading: D.loading, failed: D.failed, figures: D.figs ? D.figs.length : 0,
       programs: { card: has('people-card'), shade: has('people-shade'), total: P.length }, shades: { sun: !!(D.shade && D.shade.visible), contact: !!(D.blob && D.blob.visible) },
       receive: D.card ? { card: D.card.receiveShadow, shade: !!(D.shade && D.shade.receiveShadow) } : null,
-      warm: { ...D.warm, programs: D.warm.p1 - D.warm.p0 }, stepMs: +D.stepMs.toFixed(3), tune: { bob: D.bob, hand: D.hand, xfade: D.xfade, lamp: D.uPL.value.x, tone: D.uPL.value.y, lift: D.uPK.value.w, shade: D.uPS.value.x, up: [D.up0, D.up1] } };
+      warm: { ...D.warm, programs: D.warm.p1 - D.warm.p0 }, stepMs: +D.stepMs.toFixed(3), tune: { bob: D.bob, hand: D.hand, xfade: D.xfade, lamp: D.uPL.value.x, tone: D.uPL.value.y, lift: D.uPK.value.w, shade: D.uPS.value.x, up: [D.up0, D.up1], feet: PEOPLE_FEET ? D.feetUp : null } };
   }
   // __dbg.peopleTune({ bob, hand, xfade, lamp, tone, lift, shade, ward }): the look's numbers at run time, for the review
   function peopleTune(o) {
@@ -51090,7 +51742,7 @@ float pinOccGate() {
     if (o) {
       if (o.bob != null) D.bob = +o.bob; if (o.hand != null) D.hand = clamp(+o.hand, 0.5, 40); if (o.xfade != null) D.xfade = clamp(+o.xfade, 0, 0.9);
       if (o.ward !== undefined) { D.wardPin = o.ward || null; D.wardAt = -1e9; }   // 'cold', 'cool', 'warm', or null to follow the temperature again
-      if (o.lamp != null) D.uPL.value.x = +o.lamp; if (o.tone != null) D.uPL.value.y = +o.tone; if (o.lift != null) D.uPK.value.w = +o.lift; if (o.shade != null) D.uPS.value.x = +o.shade; if (o.up) { D.up0 = +o.up[0]; D.up1 = +o.up[1]; }
+      if (o.lamp != null) D.uPL.value.x = +o.lamp; if (o.tone != null) D.uPL.value.y = +o.tone; if (o.lift != null) D.uPK.value.w = +o.lift; if (o.shade != null) D.uPS.value.x = +o.shade; if (o.up) { D.up0 = +o.up[0]; D.up1 = +o.up[1]; } if (o.feet != null) D.feetUp = +o.feet;
     }
     return peopleDrawDbg().tune;
   }
@@ -51677,6 +52329,7 @@ float pinOccGate() {
       let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(i);
     }
     ROOFKIT.cells = new Map([...cells].map(([k, a]) => [k, Int32Array.from(a)]));
+    roofLipTrim();   // Round 278: the notes are all in, so the lips' store is cut to what it holds (a full-tier phone's alone)
     const lin = (hex) => new THREE.Color(hex);
     const part = (g, hex) => ({ geom: g, color: lin(hex) });
     const cyl = (r0, r1, h, y, seg) => new THREE.CylinderGeometry(r0, r1, h, seg || 10).translate(0, y, 0);
@@ -51718,6 +52371,15 @@ float pinOccGate() {
       const cope = [part(new THREE.BoxGeometry(1, 0.32, 0.22).translate(0, 0.11, 0), 0x381c14)];
       if (!isTouch) cope.push(part(new THREE.BoxGeometry(1, 0.05, 0.26).translate(0, 0.295, 0), 0x353533));
       kinds.push({ cap: isTouch ? 3000 : 14000, parts: cope });
+      // Round 278 (Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more realistic on a phone"; the
+      // plan's Batch 1 item 7): a phone's big flat roofs were bare lids from the air, since the parapet lip roofClutter
+      // bakes into a computer's chunks is never built on a touch device. Kind 8 is that lip as kit: a metre of neutral dark
+      // grey 0.45 m high and 0.25 m thick, its foot 2 cm into the roof (no crack at the wall's top and no face in the
+      // roof's plane), stretched along the wall it runs (putL), laid along each wall of a big flat roof a computer would
+      // lip (roofLipTake, roofLipSegs, roofKitLay). It draws no detail of its own, so kitDetailShared adds no branch for it and the shared
+      // program's text and key are what they were. A full-tier phone's alone (ROOF_LIPS: 2,500 instances, 0.16 MB, and
+      // the lips' plan in LIPS), and ?roofkit=old builds none
+      if (ROOF_LIPS) kinds.push({ cap: ROOF_LIP_CAP, parts: [part(new THREE.BoxGeometry(1, 0.45, 0.25).translate(0, 0.205, 0), ROOF_LIP_HEX)] });
     }
     const kitDetail = (k) => REAL ? [
       '{ vec3 kp = vKL, kn = normalize(vKN); float kfw = max(fwidth(kp.y), max(fwidth(kp.x), fwidth(kp.z))); float kd = 1.0 - smoothstep(0.012, 0.05, kfw);',
@@ -52648,25 +53310,213 @@ float pinOccGate() {
   // the realism pass: where the roof decks crowd (South Philadelphia, Graduate Hospital, Fishtown, Northern Liberties)
   const DECK_AREAS = [[-4200, 600, 400, 4200], [-3600, -1500, 150, 900], [-200, 2400, -4200, -1500]];
   const deckArea = (x, z) => DECK_AREAS.some((b) => x > b[0] && x < b[1] && z > b[2] && z < b[3]);
+  // Round 278 (Mike, Nov 30: sharper and more realistic on a phone; the plan's Batch 1 item 7, verdict D2 a and c). Two
+  // changes to the kit, both behind ?roofkit=old, read once here, which keeps today's kit exactly on every device:
+  //   the lips: a full-tier phone's big flat roofs take a parapet lip along each wall (kind 8, made in 'Fitting out the
+  //   rooftops'; a computer bakes its own into the chunks, roofClutter, on a roof 5 m up or more whose footprint is over
+  //   400 m2, in the core and the outer districts at every tier and never in the far ring or the towns; a phone's take the
+  //   same roofs and those of the far ring and the towns too, within the kit's ring). Under REAL on a touch device at tier
+  //   0 only, since it adds instances and the lighter tiers take no new megabytes;
+  //   the growing in: every unit of the kit, on every device, is laid at 1 - smoothstep(0.85 R, R, d) of its size, d its
+  //   own distance from the eye across the ground (the ring's own measure: a height in it would shrink a whole kit seen
+  //   from above), so a unit comes in small at the ring's edge and reaches its size 15% inside it where it used to pop in
+  //   whole. put scales the whole unit, putL a coping's or a lip's height and thickness (its length is the wall's). A
+  //   unit under a hundredth of its size is not laid at all (it would draw nothing and hold a slot of the cap);
+  //   and each lay sends the GPU only the instances it laid (the review: flushInst, in roofKitLay)
+  const ROOFKIT_OLD = /[?&]roofkit=old\b/.test(location.search);
+  const ROOF_LIPS = REAL && isTouch && !LITE && !ROOFKIT_OLD, ROOF_LIP = 8, ROOF_LIP_CAP = 2500, ROOF_LIP_HEX = 0x2c2c2a;
+  const ROOF_LIP_AREA = 400, ROOF_LIP_IN = 0.13;   // m2, of the note's box and of the footprint; the lip's centre line inside its wall (its outer face 5 mm in)
+  const KIT_GROW = !ROOFKIT_OLD, KIT_GROW_IN = 0.85, KIT_GROW_MIN = 0.01;
+  // The lips' plan, worked out as each roof is noted (roofClutter calls roofLipTake right after roofKitNote, on a full-tier
+  // phone). A note holds the roof's oriented box and a 48-cell mask, and the box is not the roof: the mask's outermost
+  // samples stand a sixteenth of the length and a twelfth of the depth inside the box, and nearly every footprint the rule
+  // takes is a rectangle only to its packer's grid (city.b64's 0.7 m: a corner off by up to 0.35 m), so lips on the box's
+  // edges stood outside a wall on nine roofs in ten, by 10 cm to 5 m. So the lips follow the walls of the footprint itself.
+  // The review (Round 278): the mask decides nothing. The full-mask rule was there because the box was all a note held;
+  // with the lips on the walls an L, a notch or a block round a courtyard is lipped as a computer lips it, where under the
+  // old rule about nine big roofs in ten stood bare, a lipped one beside a bare one of its own height. The rule is a
+  // computer's own (roofClutter's parapet lip: at least 5 m up, its own footprint over 400 m2, no more than 24 corners)
+  // with the lay's (no row, a box over 400 m2, the bigger-roof branch). A footprint that is not its box can carry a notch
+  // narrower than a lip, a jog under half a metre or a ring that touches itself, so every lip is held clear of EVERY wall
+  // of the ring and its holes, not only its two neighbours' (roofLipClear), once, as the roof is taken.
+  // What is kept is the ring, not the lips (four times as many roofs as the full-mask rule took): each corner as two
+  // floats from the note's own centre (micrometres off the footprint, where the scene's frame in a float is a millimetre),
+  // with the walls whose lip stood clear as a bit each (LIPS.keep); the lay draws a roof's lips from it again
+  // (roofLipRing: a few dozen roofs a lay, a tenth of a millisecond), half the bytes of keeping four floats a lip. The
+  // lip roofs are listed in note order (LIPS.ni the note's index, LIPS.at its first corner times 32 plus its corners)
+  // and found by halving (roofLipFind), 12 bytes a roof where a Map cost several times that; the store is cut to its
+  // use once the notes are all in (roofLipTrim, in 'Fitting out the rooftops').
+  // Its outer face stands 5 mm inside the wall's plane, not the 2.5 cm first tried: from the air the roof's own strip
+  // between the wall and the lip, a centimetre or two on the screen's scale, came and went pixel by pixel as a dotted
+  // line along every lip. At 5 mm the strip is gone, the wall still covers the lip's foot and nothing shares its plane
+  const LIPS = { ring: new Float32Array(ROOF_LIPS ? 2 * 32768 : 0), nv: 0, roofs: 0, ni: new Int32Array(ROOF_LIPS ? 4096 : 0), at: new Int32Array(ROOF_LIPS ? 4096 : 0), keep: new Int32Array(ROOF_LIPS ? 4096 : 0),
+    lips: 0, far: 0, skipped: 0, cut: 0, ms: 0 };
+  const LIP_OUT = ROOF_LIP_IN - 0.125, LIP_INNER = ROOF_LIP_IN + 0.125;   // the lip's outer and inner faces' depths inside the wall (0.005 and 0.255 m)
+  const LIP_GUARD = 0.003;   // how near any wall a lip may come (its trims keep 5 mm at its own corners; 3 mm grown square reaches 4.2 at a corner)
+  // the lips along a ring's walls (x, z pairs, either winding): each wall's lip runs from end to end less its trims, its
+  // line ROOF_LIP_IN inside the wall. At a corner of interior angle th the trim keeps both of the lip's faces LIP_OUT clear
+  // of the wall across it: (LIP_OUT + d cos th) / sin th at the face d that binds (the inner one at an acute corner, the
+  // outer at an obtuse one); within 5 degrees of straight the two lips just meet; at a reflex corner each runs on past
+  // it by the lip's inner depth, inside the roof there, so the two cover the corner between them. A wall too short for
+  // its trims takes none, and a lip that comes within LIP_GUARD of any wall or stands outside the ring is left out
+  // (roofLipClear; LIPS.cut counts them). Returns [x, z, turn, length] per lip, and as .keep the walls that took one, a
+  // bit each; given keep (the lay, from the store), only those walls, and no guard (it was asked as the roof was taken).
+  // A ring of more than 24 corners takes none (roofClutter's own limit for a computer's lip)
+  function roofLipSegs(poly, holes, keep) {
+    const n = poly.length, out = [];
+    out.keep = 0;
+    if (n < 3 || n > 24) return out;
+    let a2 = 0;
+    for (let i = 0; i < n; i++) a2 += poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1];
+    const sg = a2 > 0 ? 1 : -1, ST = 5 * Math.PI / 180;
+    // the interior angle at corner i, between the wall into it and the wall out of it
+    const angle = (i) => {
+      const p0 = poly[(i + n - 1) % n], p1 = poly[i], p2 = poly[(i + 1) % n];
+      const ax = p1[0] - p0[0], az = p1[1] - p0[1], bx = p2[0] - p1[0], bz = p2[1] - p1[1];
+      return Math.PI - Math.atan2((ax * bz - az * bx) * sg, ax * bx + az * bz);   // a turn toward the inside is a convex corner
+    };
+    const trim = (th) => {
+      if (Math.abs(th - Math.PI) <= ST) return 0;
+      if (th > Math.PI) return -LIP_INNER;
+      const s = Math.sin(th), c = Math.cos(th);
+      return Math.max(0, (LIP_OUT + Math.max(LIP_OUT * c, LIP_INNER * c)) / s);
+    };
+    for (let i = 0; i < n; i++) {
+      if (keep !== undefined && !(keep & (1 << i))) continue;
+      const p = poly[i], q = poly[(i + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz);
+      if (L < 0.5) continue;
+      const ux = dx / L, uz = dz / L, nx = -uz * sg, nz = ux * sg;   // along the wall, and in toward the roof (insetRing's normal)
+      const t0 = trim(angle(i)), t1 = trim(angle((i + 1) % n)), len = L - t0 - t1;
+      if (len < 0.5) continue;
+      const m = t0 + len / 2, cx = p[0] + ux * m + nx * ROOF_LIP_IN, cz = p[1] + uz * m + nz * ROOF_LIP_IN;
+      if (keep === undefined && !roofLipClear(cx, cz, ux, uz, len / 2, poly, holes, i)) { LIPS.cut++; continue; }
+      out.push([cx, cz, Math.atan2(-uz, ux), len]);
+      out.keep |= 1 << i;
+    }
+    return out;
+  }
+  // a lip (its centre, its direction along, its half length) stands clear: its centre inside the ring and in no hole, and
+  // no wall of the ring (its own, own, excepted) or of a hole comes into its plan grown LIP_GUARD all round (each wall
+  // clipped to that rectangle in the lip's own frame, Liang and Barsky)
+  function roofLipClear(cx, cz, ux, uz, hl, poly, holes, own) {
+    if (!pointInPoly(cx, cz, poly)) return false;
+    const hu = hl + LIP_GUARD, hv = 0.125 + LIP_GUARD, nx = -uz, nz = ux;
+    for (let r = -1, nr = holes ? holes.length : 0; r < nr; r++) {
+      const ring = r < 0 ? poly : holes[r];
+      if (!ring || ring.length < 3) continue;
+      if (r >= 0 && pointInPoly(cx, cz, ring)) return false;
+      for (let i = 0, n = ring.length; i < n; i++) {
+        if (r < 0 && i === own) continue;
+        const a = ring[i], b = ring[(i + 1) % n], ax = a[0] - cx, az = a[1] - cz, bx = b[0] - cx, bz = b[1] - cz;
+        const u0 = ax * ux + az * uz, v0 = ax * nx + az * nz, u1 = bx * ux + bz * uz, v1 = bx * nx + bz * nz;
+        if ((u0 > hu && u1 > hu) || (u0 < -hu && u1 < -hu) || (v0 > hv && v1 > hv) || (v0 < -hv && v1 < -hv)) continue;
+        const du = u1 - u0, dv = v1 - v0;
+        let t0 = 0, t1 = 1, hit = true;
+        for (let k = 0; k < 4 && hit; k++) {
+          const p = k === 0 ? -du : k === 1 ? du : k === 2 ? -dv : dv, q = k === 0 ? u0 + hu : k === 1 ? hu - u0 : k === 2 ? v0 + hv : hv - v0;
+          if (p === 0) { if (q < 0) hit = false; continue; }
+          const t = q / p;
+          if (p < 0) { if (t > t1) hit = false; else if (t > t0) t0 = t; } else if (t < t0) hit = false; else if (t < t1) t1 = t;
+        }
+        if (hit && t0 <= t1) return false;
+      }
+    }
+    return true;
+  }
+  // the note just taken (ROOF_KIT's ni) is a lip roof when a computer would lip its footprint (h at least 5 m, its own
+  // area over ROOF_LIP_AREA) and the lay would take it into its bigger-roof branch (neither a strip of rows nor a single
+  // house), not a row, its box over ROOF_LIP_AREA, and a lip stands clear on one wall at least; its ring and the walls
+  // that carry a lip go into LIPS. Its mask is not asked (the review, above). far (the far ring's and the towns' loop)
+  // takes none, as a computer bakes none there (roofClutter's !far): the merge, since 83,026 of the 102,698 lips stood
+  // there and the store fell from 916 KB to 180 KB; LIPS.far counts the roofs so left out
+  function roofLipTake(ni, ax, poly, h, area, holes, far) {
+    const S = ROOF_KIT_STRIDE, B = ROOF_KIT.buf, o = ni * S, hl = ax.hl, hs = ax.hs;
+    if (B[o + 10] > 0.5 || h < 5 || !(area > ROOF_LIP_AREA) || 4 * hl * hs <= ROOF_LIP_AREA) return;
+    if ((2 * hl > 14 && hs >= 3 && hs <= 9) || hl * hs * 4 < 220) return;
+    if (far) { LIPS.far++; return; }
+    const t0 = performance.now(), segs = roofLipSegs(poly, holes);
+    LIPS.ms += performance.now() - t0;
+    if (!segs.length) { LIPS.skipped++; return; }
+    const n = poly.length, cx = B[o], cz = B[o + 1];
+    if ((LIPS.nv + n) * 2 > LIPS.ring.length) { const nb = new Float32Array(LIPS.ring.length * 2); nb.set(LIPS.ring); LIPS.ring = nb; }
+    if (LIPS.roofs >= LIPS.ni.length) for (const k of ['ni', 'at', 'keep']) { const nb = new Int32Array(LIPS[k].length * 2); nb.set(LIPS[k]); LIPS[k] = nb; }
+    LIPS.ni[LIPS.roofs] = ni; LIPS.at[LIPS.roofs] = LIPS.nv * 32 + n; LIPS.keep[LIPS.roofs] = segs.keep;
+    for (const p of poly) { LIPS.ring[LIPS.nv * 2] = p[0] - cx; LIPS.ring[LIPS.nv * 2 + 1] = p[1] - cz; LIPS.nv++; }
+    LIPS.roofs++; LIPS.lips += segs.length;
+  }
+  // a note's slot among the lip roofs, or -1: LIPS.ni rises with the notes (each roof is taken as it is noted)
+  function roofLipFind(ni) {
+    let lo = 0, hi = LIPS.roofs - 1;
+    while (lo <= hi) { const m = (lo + hi) >> 1, v = LIPS.ni[m]; if (v === ni) return m; if (v < ni) lo = m + 1; else hi = m - 1; }
+    return -1;
+  }
+  // a lip roof's lips again (the lay): its ring from the note's centre, only the walls that took a lip as it was taken
+  function roofLipRing(r) {
+    const v0 = LIPS.at[r] >> 5, n = LIPS.at[r] & 31, o = LIPS.ni[r] * ROOF_KIT_STRIDE, cx = ROOF_KIT.buf[o], cz = ROOF_KIT.buf[o + 1], ring = new Array(n);
+    for (let j = 0; j < n; j++) ring[j] = [cx + LIPS.ring[(v0 + j) * 2], cz + LIPS.ring[(v0 + j) * 2 + 1]];
+    return roofLipSegs(ring, null, LIPS.keep[r]);
+  }
+  // the notes are all in ('Fitting out the rooftops'): the lips' store cut to what it holds
+  function roofLipTrim() {
+    if (!ROOF_LIPS) return;
+    LIPS.ring = LIPS.ring.slice(0, LIPS.nv * 2);
+    for (const k of ['ni', 'at', 'keep']) LIPS[k] = LIPS[k].slice(0, LIPS.roofs);
+  }
+  // the last lay's counts: units laid smaller than whole, units left out as too small, lips laid; the lays so far and the
+  // last one's ms. __dbg.PERF.roofLips() reads them with the switches and the lip mesh's state
+  const KIT_STAT = { grown: 0, skip: 0, lips: 0, lays: 0, ms: 0 };
+  // with (x, z, r) it lists the lip roofs within r metres instead, the nearest first: the note's centre, roof height, box and lips
+  PERF.roofLips = (x, z, r = 200) => {
+    if (x != null && ROOF_KIT.buf) {
+      const o = [];
+      for (let i = 0; i < LIPS.roofs; i++) { const ni = LIPS.ni[i], B = ROOF_KIT.buf, k = ni * ROOF_KIT_STRIDE, d = Math.hypot(B[k] - x, B[k + 1] - z); if (d <= r) o.push({ d: Math.round(d), c: [+B[k].toFixed(1), +B[k + 1].toFixed(1)], y: +B[k + 2].toFixed(2), box: [+(2 * B[k + 5]).toFixed(1), +(2 * B[k + 6]).toFixed(1)], corners: LIPS.at[i] & 31, lips: roofLipRing(i).length }); }
+      return o.sort((p, q) => p.d - q.d);
+    }
+    return { old: ROOFKIT_OLD, on: ROOF_LIPS, grow: KIT_GROW, r: ROOFKIT.r, band: [KIT_GROW_IN * ROOFKIT.r, ROOFKIT.r], ...KIT_STAT,
+      store: { roofs: LIPS.roofs, lips: LIPS.lips, corners: LIPS.nv, far: LIPS.far, skipped: LIPS.skipped, cut: LIPS.cut, ms: Math.round(LIPS.ms),
+        kb: Math.round((LIPS.ring.byteLength + LIPS.ni.byteLength + LIPS.at.byteLength + LIPS.keep.byteLength) / 1024) },
+      mesh: ROOFKIT.meshes.length > ROOF_LIP && ROOF_LIPS ? { count: ROOFKIT.meshes[ROOF_LIP].count, cap: ROOFKIT.meshes[ROOF_LIP].instanceMatrix.count, visible: ROOFKIT.meshes[ROOF_LIP].visible } : null, kinds: ROOFKIT.meshes.length };
+  };
+  // the share of a unit's size at d metres from the eye on a ring of R (1 inside 0.85 R, 0 at R and past it)
+  function kitGrowAt(d, R) {
+    const r0 = KIT_GROW_IN * R;
+    if (d <= r0) return 1;
+    const t = Math.min(1, (d - r0) / (R - r0));
+    return 1 - t * t * (3 - 2 * t);
+  }
+  // the cost trial's switch (Round 278: ABTRIAL, the lips' price on a phone): B hides the lip mesh, on() shows it again;
+  // live only where the lips exist and some are laid. Registered here, after the boot's ?abtrial arm has read the
+  // registry (abArm keeps only the names it finds), so a link that names it is armed again here with the whole list
+  AB_SWITCH.lips = { live: () => ROOF_LIPS && ROOFKIT.meshes.length > ROOF_LIP && ROOFKIT.meshes[ROOF_LIP].count > 0, off() { ROOFKIT.meshes[ROOF_LIP].visible = false; }, on() { ROOFKIT.meshes[ROOF_LIP].visible = true; } };
+  if (ABTRIAL_ON && AB_ASK && AB_ASK[1] && ABTRIAL.st !== 2 && (ABTRIAL.st === 0 || ABTRIAL.by === 'url') && AB_ASK[1].split(',').includes('lips')) abArm(AB_ASK[1].split(','), 'url');
   function roofKitLay() {
     const cx = camera.position.x, cz = camera.position.z, R = ROOFKIT.r, C = ROOFKIT.cell, M = ROOFKIT.meshes, B = ROOF_KIT.buf;
     const cnt = M.map(() => 0), caps = M.map((m) => m.instanceMatrix.count);
+    // Round 278: a unit's share of its size by its own distance across the ground (kitGrowAt; never asked under
+    // ?roofkit=old), and the lay's counts of what came in smaller and what was too small to lay (KIT_STAT)
+    const grow = (x, z) => { const g = kitGrowAt(Math.hypot(x - cx, z - cz), R); if (g < 1) { if (g < KIT_GROW_MIN) KIT_STAT.skip++; else KIT_STAT.grown++; } return g; };
+    KIT_STAT.skip = 0; KIT_STAT.grown = 0; const tLay = performance.now();
     const put = (kind, x, y, z, rot, s = 1) => {
       const n = cnt[kind]; if (n >= caps[kind]) return;
+      if (KIT_GROW) { const g = grow(x, z); if (g < KIT_GROW_MIN) return; s *= g; }   // Round 278: comes in small at the ring's edge
       const e = M[kind].instanceMatrix.array, o = n * 16, c = Math.cos(rot) * s, sn = Math.sin(rot) * s;
       e[o] = c; e[o + 1] = 0; e[o + 2] = -sn; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = s; e[o + 6] = 0; e[o + 7] = 0;
       e[o + 8] = sn; e[o + 9] = 0; e[o + 10] = c; e[o + 11] = 0; e[o + 12] = x; e[o + 13] = y; e[o + 14] = z; e[o + 15] = 1;
       cnt[kind] = n + 1;
     };
-    // a part a metre long along its own x, stretched to len (the copings)
+    // a part a metre long along its own x, stretched to len (the copings, and since Round 278 the lips); growing in, it
+    // keeps its length and takes the share in its height and thickness
     const putL = (kind, x, y, z, rot, len) => {
       const n = cnt[kind]; if (n >= caps[kind]) return;
+      let g = 1;
+      if (KIT_GROW) { g = grow(x, z); if (g < KIT_GROW_MIN) return; }
       const e = M[kind].instanceMatrix.array, o = n * 16, c = Math.cos(rot), sn = Math.sin(rot);
-      e[o] = c * len; e[o + 1] = 0; e[o + 2] = -sn * len; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = 1; e[o + 6] = 0; e[o + 7] = 0;
-      e[o + 8] = sn; e[o + 9] = 0; e[o + 10] = c; e[o + 11] = 0; e[o + 12] = x; e[o + 13] = y; e[o + 14] = z; e[o + 15] = 1;
+      e[o] = c * len; e[o + 1] = 0; e[o + 2] = -sn * len; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = g; e[o + 6] = 0; e[o + 7] = 0;
+      e[o + 8] = sn * g; e[o + 9] = 0; e[o + 10] = c * g; e[o + 11] = 0; e[o + 12] = x; e[o + 13] = y; e[o + 14] = z; e[o + 15] = 1;
       cnt[kind] = n + 1;
     };
     const COPE = M.length > 7 ? 7 : -1;
+    const LIP = ROOF_LIPS && M.length > ROOF_LIP ? ROOF_LIP : -1;   // Round 278: the lips' kind, where there is one
     if (camera.position.y < 1500) {
       const list = [], gx0 = Math.floor(cx / C), gz0 = Math.floor(cz / C), cr = Math.ceil(R / C);
       for (let gx = gx0 - cr; gx <= gx0 + cr; gx++) for (let gz = gz0 - cr; gz <= gz0 + cr; gz++) {
@@ -52742,12 +53592,22 @@ float pinOccGate() {
           if (area > 1500) item(2, (H(82) - 0.5) * hl * 1.2, (H(83) - 0.5) * hs * 1.2, rot);
           for (let k = 0; k < 2 + Math.floor(H(84) * 3); k++) item(3, (H(85 + k) - 0.5) * hl * 1.6, (H(90 + k) - 0.5) * hs * 1.6, rot);
           if (area < 900) for (let k = 0; k < 1 + Math.floor(H(95) * 3); k++) item(0, (H(96 + k) - 0.5) * hl * 1.4, (H(100 + k) - 0.5) * hs * 1.4, rot);
+          // Round 278: a phone's parapet lips (ROOF_LIPS), on a big roof that is not a row's: one along each wall of its
+          // own footprint, taken as the note was (roofLipTake, which also decides which roofs; the note's box is not the roof)
+          if (LIP >= 0 && !row && area > ROOF_LIP_AREA) {
+            const lr = roofLipFind(a[q]);
+            if (lr >= 0) for (const g of roofLipRing(lr)) putL(LIP, g[0], y, g[1], g[2], g[3]);
+          }
         }
         if (cnt[0] >= caps[0] && cnt[1] >= caps[1] && cnt[3] >= caps[3]) break;
       }
     }
-    for (let k = 0; k < M.length; k++) { M[k].count = cnt[k]; M[k].instanceMatrix.needsUpdate = true; }
+    // Round 278 (the review): each kind sends only the instances this lay laid (flushInst, the fleets' own helper: three
+    // sent the whole buffer, every slot of every cap, at every lay; the lips' 2,500 alone are 160 KB, and a kind with none
+    // laid draws nothing and sends nothing). Nothing drawn changes; ?roofkit=old keeps the whole buffers' upload
+    for (let k = 0; k < M.length; k++) { M[k].count = cnt[k]; if (ROOFKIT_OLD) M[k].instanceMatrix.needsUpdate = true; else flushInst(M[k], -1); }
     ROOFKIT.laid = cnt.reduce((a, b) => a + b, 0);
+    KIT_STAT.lips = LIP >= 0 ? cnt[LIP] : 0; KIT_STAT.lays++; KIT_STAT.ms = +(performance.now() - tLay).toFixed(2);
   }
   function updateRoofKit(now) {
     if (!ROOFKIT.meshes.length) return;
@@ -57169,7 +58029,7 @@ float pinOccGate() {
     wxWetU.uRainNow.value = reducedMotion ? 0 : F.rain;
     wxWetU.uWxSunK.value = smooth(0.15, 0.7, glintK);   // the deck's own glint term: a closed deck (0.1) leaves no disc to mirror
     if (wxSurfU.uWet.value > 0.003) {   // the sky the film mirrors, as the eye sees the dome: the pre-image of its display colour
-      pUndoColor(wxWetU.uWxSkyH.value.copy(skyMat.uniforms.cHorizon.value), postU.uExposure.value);
+      pUndoColor(wxWetU.uWxSkyH.value.copy(AIRG.live ? AIRG.h : skyMat.uniforms.cHorizon.value), postU.uExposure.value);   // (Round 278: the raw horizon, the street grades its mirror)
       pUndoColor(wxWetU.uWxSkyZ.value.copy(skyMat.uniforms.cZenith.value), postU.uExposure.value);
       wxWetU.uWxSkyK.value = WXT.sky;
     }
@@ -57585,9 +58445,9 @@ float pinOccGate() {
     // dome's own term); and toward the sun its glow and aureole, as strong as the dome's and gone under a deck
     const fogD = scene.fog.color;
     fogD.add(_apG.copy(U.uGlow.value));
-    fogD.lerp(_apY.setRGB(0.55, 0.58, 0.61).multiplyScalar(0.15 + 0.85 * dayF), 0.35 * F.rain);   // rain's air is a mid grey, a fog's is milk
+    fogD.lerp(_apY.setRGB(0.55, 0.58, 0.61).multiplyScalar(0.15 + 0.85 * dayF), AIRG.r = 0.35 * F.rain);   // rain's air is a mid grey, a fog's is milk (Round 278: the share kept for airGradeFrame)
     _apX.copy(cz).multiplyScalar(0.65).add(_apY.setRGB(0.12, 0.095, 0.13));
-    _apA.copy(fogD).lerp(_apX, U.uTwilight.value * 0.65);
+    _apA.copy(fogD).lerp(_apX, AIRG.t = U.uTwilight.value * 0.65);   // (Round 278: and the twilight's)
     const sv = U.uSunVis.value * (1 - 0.85 * smooth(0.3, 1, cover)) * (1 - 0.8 * F.fog) * (1 - 0.6 * F.gloom);
     _apS.copy(fogD).add(_apX.copy(U.cSun.value).multiplyScalar(0.56 * sv));
     // the city's light in the low air by night (night#9): a veil of the lamps' warmth near the ground, thick in fog and rain
@@ -57610,6 +58470,48 @@ float pinOccGate() {
     U.uSkyFog.value.set(bx * H * Math.exp(-Math.max(ye, 0) / H) + bl * 55 * Math.exp(-Math.max(ye - 8, 0) / 55), (b + bl) * 60 * Math.exp(-Math.max(ye - 8, 0) / 60), 0, 0);
     U.uSkyFogC.value.copy(fogD);
     U.uSkyGlowC.value.copy(glowD);
+  }
+  // Round 278: the air in the city's grade (AIRG, beside the tone chunk), on a frame's raw colours. airBase, as the weather's
+  // greys and the smoke's tan have gone into the fog's colour and before realSky takes it up, keeps what grading that base
+  // changes (AIRG.d); airGradeFrame, after realSky, keeps the raw colours the probes and the wet streets read, grades the
+  // dome's horizon, the skyglow and the lamps' light in the air where they stand, and carries the base's grade (with the
+  // skyglow's, which realSky adds to the fog) through realSky's own mixes by the shares it mixed with (AIRG.r, the rain's
+  // grey; AIRG.t, the twilight's shift), so the fog, the air away from the sun and toward it and the dome's weather veil are
+  // each what realSky makes of a graded base. The twilight's shift and the sun's glow, which the dome draws from its own
+  // colours (cZenith, cSun), stay as they are in both, so the dome and the air still meet. The rain's grey is left ungraded
+  // by choice, not by need (review of Round 278): the dome has no grey of its own, it reaches the dome only through uSkyFogC,
+  // which is F, so grading its share too (AIRG.r of the grey's own grade, in F, A and S alike) would keep the two together,
+  // as a computer's composite grades it; that is a possible follow-up worth a level at most (0.97, a downpour's 0.35 share)
+  // (a delta by its channels: three's Color.sub stops each at 0, and the grade takes some channels down)
+  function airBase() { const D = airGrade(AIRG.d.copy(scene.fog.color)), F = scene.fog.color; D.r -= F.r; D.g -= F.g; D.b -= F.b; }
+  function airGradeFrame() {
+    const U = skyMat.uniforms, D = AIRG.d, F = scene.fog.color, A = apU.fogAPAnti.value, S = apU.fogAPSunC.value;
+    AIRG.h.copy(U.cHorizon.value); AIRG.f.copy(F); AIRG.a.copy(A); AIRG.s.copy(S);
+    AIRG.k.copy(U.uSkyFogC.value); AIRG.q.copy(U.uSkyGlowC.value); AIRG.g.copy(U.uGlow.value);
+    airGrade(U.cHorizon.value);
+    airGradeAdd(U.uGlow.value);
+    if (AP.on) {
+      const W = U.uGlow.value, W0 = AIRG.g;   // the skyglow's own grade, in the fog as in the dome
+      D.r += W.r - W0.r; D.g += W.g - W0.g; D.b += W.b - W0.b;
+      const k = 1 - AIRG.r, ka = k * (1 - AIRG.t);
+      F.r += k * D.r; F.g += k * D.g; F.b += k * D.b;
+      A.r += ka * D.r; A.g += ka * D.g; A.b += ka * D.b;
+      S.r += k * D.r; S.g += k * D.g; S.b += k * D.b;
+      U.uSkyFogC.value.copy(F);
+      airGradeAdd(U.uSkyGlowC.value);
+      const G = apU.fogAPGlow.value, L = 0.2126 * G.x + 0.7152 * G.y + 0.0722 * G.z;
+      G.x = L + AIR_SAT * (G.x - L); G.y = L + AIR_SAT * (G.y - L); G.z = L + AIR_SAT * (G.z - L);
+    } else F.add(D);
+    AIRG.live = true; AIRG.n++;
+    if (window.__dbg && !window.__dbg.airGrade) window.__dbg.airGrade = airProbe;
+  }
+  // dev (?dev=1): __dbg.airGrade() reports the gate, the frames graded and each colour raw and as drawn
+  function airProbe() {
+    const U = skyMat.uniforms, hx = (c) => '#' + c.getHexString(), G = apU.fogAPGlow.value;
+    return { on: AIRG.on, live: AIRG.live, n: AIRG.n, sat: AIR_SAT, ap: AP.on, rain: +AIRG.r.toFixed(4), twi: +AIRG.t.toFixed(4),
+      raw: { horizon: hx(AIRG.h), fog: hx(AIRG.f), anti: hx(AIRG.a), sun: hx(AIRG.s), veil: hx(AIRG.k), glow: AIRG.g.toArray().map((v) => +v.toFixed(4)), lamps: AIRG.q.toArray().map((v) => +v.toFixed(4)) },
+      drawn: { horizon: hx(U.cHorizon.value), fog: hx(scene.fog.color), anti: hx(apU.fogAPAnti.value), sun: hx(apU.fogAPSunC.value), veil: hx(U.uSkyFogC.value),
+        glow: U.uGlow.value.toArray().map((v) => +v.toFixed(4)), lamps: [G.x, G.y, G.z].map((v) => +v.toFixed(4)), zenith: hx(U.cZenith.value) } };
   }
   function applyLighting() {
     const ms = clockUtcMs(clock, clock.minutes);
@@ -57743,6 +58645,7 @@ float pinOccGate() {
     const murk = Math.max(WXFX.rain * 0.4, WXFX.snow * 0.6, WXFX.gloom * 0.5);
     scene.fog.color.lerp(_c2.set(0xbfc6cc).multiplyScalar(0.12 + 0.88 * dayF), Math.max(WXFX.fog * 0.9, WXFX.snow * 0.4, WXFX.snowFall * 0.3));
     scene.fog.color.lerp(_c2.set(0xa88a62).multiplyScalar(0.12 + 0.88 * dayF), WXFX.hazeTint * 0.7);   // smoke browns the air itself
+    if (AIRG.on) airBase();   // Round 278: the air's base graded after the weather's greys and the smoke's tan (applied below)
     // night air is shorter: the clear-air 16 km let the far ring's lit windows mass into a
     // white band on the horizon (the post target resolves its edges in linear light, where a
     // half-covered 1.3 window averages to white, not grey); by night the haze closes to 2.5..9 km
@@ -57772,6 +58675,7 @@ float pinOccGate() {
     renderer.toneMappingExposure = (0.94 + 0.11 * dayF) * keyWeather(dayF, sunDeckK);   // the realism pass: the key under the weather, and the camera's exposure with it
     postU.uExposure.value = renderer.toneMappingExposure;
     if (REAL) realSky(el, dayF, night, twi, ch, cz);   // the realism pass: the air, the skyglow, the rain deck (before the fog colour's pre-image)
+    if (AIRG.on) airGradeFrame();   // Round 278: the air in the grade where the tone chunk grades (no post pipeline: none takes a pre-image)
     if (POST.on) pUndoColor(scene.fog.color, postU.uExposure.value);   // the fog mixes in the linear target: its colour goes in as the pre-image
     // the bright pass sees linear light: by day only the sun, the glints and the cloud rims clear
     // it (a sunlit white wall or snow cover sits near 2), by night the lamps and the lit windows do

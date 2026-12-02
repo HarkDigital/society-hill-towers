@@ -82,21 +82,42 @@ console.log(JSON.stringify({ runs: N, crossings: cross / 2, pieces: P.nPieces, d
 '''
 
 ROUGH = r'''
-const A = make({ rough: true }); A.boot(); A.peopleInit();
-const P = A.PEOPLE, runs = A.runs, N = runs.length;
-const tally = () => { let onDeck = 0, deckRuns = 0, on01 = 0, onClosed = 0, untraced = 0, walked = 0, inStreet = 0;
+// Round 278 (people2), the review: run on both paths (SEARCH). Under ?peoplefeet=old a trail holds its walk line's own points, and
+// no point of them lies on a drawn street (peopleTrail's last word drops such a trail). By default a trail also holds the points
+// the feet read between them (on the same line: tests/test_people_feet.py); one of those inside a street marks a stretch of the
+// line that crosses a street's edge BETWEEN its own points, which the hatch's walkers cross too (Round 227's), so it is counted
+// apart: inStreet, the line's own points, which must stay 0 on both paths, and between, the feet's added points (a hatch page B
+// is traced in step to tell them apart: its trail of the same seed and length holds the line's own points). Under the hatch
+// every stretch is also walked every 0.5 m (cross: the samples, the trails and about the metres inside a drawn street), the
+// measure of that crossing
+const FEET = !/peoplefeet=old/.test(SEARCH);
+const A = make({ rough: true, search: SEARCH }); A.boot(); A.peopleInit();
+const B = FEET ? make({ rough: true, search: '?people=1&peoplefeet=old' }) : null; if (B) { B.boot(); B.peopleInit(); }
+const P = A.PEOPLE, runs = A.runs, N = runs.length, pages = B ? [A, B] : [A];
+const tally = () => { let onDeck = 0, deckRuns = 0, on01 = 0, onClosed = 0, untraced = 0, walked = 0, inStreet = 0, between = 0, betweenTrails = 0, cross = 0, crossTrails = 0, unmatched = 0;
   for (let i = 0; i < N; i++) { const r = runs[i], deck = !A.parkedRunOK(r); if (deck) deckRuns++; for (let k = 0; k <= P.xN[i]; k++) for (let b = 0; b < 2; b++) { const tid = P.sideTrail[(P.pieceBase[i] + k) * 2 + b]; if (tid === -1) untraced++; if (tid >= 0) { walked++; if (deck) onDeck++; if (r.cls < 2) on01++; if (r.closed) onClosed++; } } }
-  for (const T of P.trails) for (let j = 0; j < T.xs.length; j++) if (A.streetInside(T.xs[j], T.zs[j], 0)) inStreet++;
-  return { onDeck, deckRuns, on01, onClosed, untraced, walked, inStreet, trails: P.trails.length }; };
-traceAll(A); const open = tally();
+  const lines = new Map(); if (B) for (const T of B.PEOPLE.trails) lines.set(T.seed + ':' + T.len.toFixed(2), T);
+  for (const T of P.trails) {
+    const U = B ? lines.get(T.seed + ':' + T.len.toFixed(2)) : T; let bt = 0;
+    if (!U) { unmatched++; continue; }
+    for (let j = 0; j < T.xs.length; j++) {
+      if (!A.streetInside(T.xs[j], T.zs[j], 0)) continue;
+      let own = U === T; for (let q = 0; q < U.cum.length && !own; q++) own = Math.abs(U.cum[q] - T.cum[j]) < 0.002 && Math.hypot(U.xs[q] - T.xs[j], U.zs[q] - T.zs[j]) < 0.002;
+      if (own) inStreet++; else { between++; bt++; }
+    }
+    if (bt) betweenTrails++;
+  }
+  if (!B) for (const T of P.trails) { let c = 0; for (let j = 0; j + 1 < T.xs.length; j++) { const L = T.cum[j + 1] - T.cum[j], m = Math.max(1, Math.ceil(L / 0.5)); for (let q = 1; q < m; q++) if (A.streetInside(T.xs[j] + (T.xs[j + 1] - T.xs[j]) * q / m, T.zs[j] + (T.zs[j + 1] - T.zs[j]) * q / m, 0)) c++; } cross += c; if (c) crossTrails++; }
+  return { onDeck, deckRuns, on01, onClosed, untraced, walked, inStreet, between, betweenTrails, cross, crossTrails, crossM: cross * 0.5, unmatched, trails: P.trails.length, trailsB: B ? B.PEOPLE.trails.length : P.trails.length }; };
+for (const X of pages) traceAll(X); const open = tally();
 // close every seventh walked run, as a closures file would
-let closed = 0; for (let i = 0; i < N; i += 7) if (runs[i].cls >= 2) { runs[i].closed = true; closed++; }
-const gen0 = P.gen; A.peopleClosed(); const reset = P.gen - gen0, cleared = P.trails.length;
-traceAll(A); const shut = tally();
-A.peopleClosed(); const same = P.gen - gen0;   // the same closures again: nothing is thrown away
-for (let i = 0; i < N; i++) runs[i].closed = false;
-A.peopleClosed(); traceAll(A); const again = tally();
-console.log(JSON.stringify({ runs: N, open, closed, reset, cleared, shut, same, reopened: P.gen - gen0, again }));
+let closed = 0; for (const X of pages) for (let i = 0; i < N; i += 7) if (X.runs[i].cls >= 2) { X.runs[i].closed = true; if (X === A) closed++; }
+const gen0 = P.gen; for (const X of pages) X.peopleClosed(); const reset = P.gen - gen0, cleared = P.trails.length;
+for (const X of pages) traceAll(X); const shut = tally();
+for (const X of pages) X.peopleClosed(); const same = P.gen - gen0;   // the same closures again: nothing is thrown away
+for (const X of pages) for (let i = 0; i < N; i++) X.runs[i].closed = false;
+for (const X of pages) { X.peopleClosed(); traceAll(X); } const again = tally();
+console.log(JSON.stringify({ runs: N, feet: FEET, open, closed, reset, cleared, shut, same, reopened: P.gen - gen0, again }));
 '''
 
 FILL = r'''
@@ -318,16 +339,32 @@ class Graph(unittest.TestCase):
 
 @unittest.skipUnless(pn.have(), 'Node.js, traffic.b64 or people_walk.b64 unavailable')
 class Rough(unittest.TestCase):
+    SEARCH = '?people=1'   # Round 278 (people2), the review: the default path, the feet's points read along the lines
+
     @classmethod
     def setUpClass(cls):
-        cls.o = pn.node(ROUGH)
+        cls.o = pn.node("const SEARCH = '%s';\n" % cls.SEARCH + ROUGH)
 
     def test_nobody_on_a_deck_a_highway_or_a_street(self):
         for name in ('open', 'shut', 'again'):
             t = self.o[name]
             self.assertGreater(t['deckRuns'], 300, name)
-            self.assertEqual((t['onDeck'], t['on01'], t['untraced'], t['inStreet']), (0, 0, 0, 0), name)
+            self.assertEqual((t['onDeck'], t['on01'], t['untraced'], t['inStreet']), (0, 0, 0, 0), name)   # the line's own points
             self.assertGreater(t['walked'], 50000, name)
+            self.assertEqual((t['trails'], t['unmatched']), (t['trailsB'], 0), name)   # by default the hatch's trails, one for one
+
+    def test_the_feet_points_inside_a_street_are_the_lines_own_crossing(self):
+        # Round 278, the review: a point the feet add inside a drawn street lies on a stretch of the line that crosses the street's
+        # edge between the line's own points (Round 227's; RoughOld.test_the_lines_cross_between_their_points measures it): not
+        # a walker the feet moved, but one that stands there on the ground under the asphalt. Few, and pinned so that more shows
+        t = self.o['open']
+        print('\n  rough ground, %s: %d of the feet\'s points inside a drawn street, on %d of %d trails'
+              % (self.SEARCH, t['between'], t['betweenTrails'], t['trails']))
+        if self.o['feet']:
+            self.assertLess(t['between'], 60)
+            self.assertLess(t['betweenTrails'], 40)
+        else:
+            self.assertEqual(t['between'], 0)
 
     def test_a_closed_block_is_walked_by_nobody(self):
         o = self.o
@@ -340,6 +377,19 @@ class Rough(unittest.TestCase):
         self.assertEqual(o['reopened'], 2)
         self.assertEqual(o['again']['walked'], o['open']['walked'])
         self.assertEqual(o['again']['trails'], o['open']['trails'])
+
+
+class RoughOld(Rough):
+    SEARCH = '?people=1&peoplefeet=old'   # ?peoplefeet=old: the line's own points, as Round 227 kept them
+
+    def test_the_lines_cross_between_their_points(self):
+        # Round 227's walk lines, sampled every 0.5 m between their own points: the stretches that cross a drawn street's edge
+        # (the last word checks only the points, and the 8 m checks before it leave out a line's ends). Reported to the lead
+        # in Round 278's review; pinned so that more shows
+        t = self.o['open']
+        print('\n  rough ground, the walk lines between their points: %d samples (about %.0f m) inside a drawn street, on %d of %d trails'
+              % (t['cross'], t['crossM'], t['crossTrails'], t['trails']))
+        self.assertLess(t['crossTrails'], 0.01 * t['trails'])
 
 
 @unittest.skipUnless(pn.have(), 'Node.js, traffic.b64 or people_walk.b64 unavailable')

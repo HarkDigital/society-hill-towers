@@ -17,10 +17,12 @@
 // for them, which is a change to artSrc's call for that kind and to the test beside it.
 export const KEEP_FULL = new Set([]);
 
-// Round 256 (Stage 4, the ASTC twins, bake_astc.py): the GPU-ready twins live in their own kinds, art/astc-<kind>/, and the
-// app carries none of them until Mike picks a version from the side by side (the page reads them only under ?astc=, which
-// no app launch can carry). A kind named here goes into the bundle.
-export const KEEP_ASTC = new Set(['astc-bridges', 'astc-cityhall', 'astc-floors', 'astc-fronts', 'astc-ground', 'astc-indhall', 'astc-liberty', 'astc-moshulu', 'astc-nj', 'astc-olympia', 'astc-sht', 'astc-stadiums', 'astc-storefronts', 'astc-streets', 'astc-tavern', 'astc-tiles', 'astc-towers', 'astc-vehicles', 'astc-water']);   // Round 257: the house fronts at 4x4, Mike's pick (Nov 18); Rounds 259 and 260: every kind artPic and artInto read; Round 265: the lit street floors
+// Round 256 (Stage 4, the ASTC twins, bake_astc.py): the GPU-ready twins live in their own kinds, art/astc-<kind>/. Since
+// Mike's pick (Round 257, Nov 18: "4x4, half size") the app carries the kinds named here, and since Round 278 the page reads
+// them on every touch device on WebGL 2 with the extension, the website as the app (a website phone fetches them, all but the
+// storefronts' pair, ASTC_SF in app.js; ?astc=0 refuses them anywhere). A kind named here goes into the bundle; a kind left
+// out stays on the server alone.
+export const KEEP_ASTC = new Set(['astc-bridges', 'astc-cityhall', 'astc-floors', 'astc-fronts', 'astc-ground', 'astc-indhall', 'astc-liberty', 'astc-moshulu', 'astc-nj', 'astc-olympia', 'astc-people', 'astc-sht', 'astc-stadiums', 'astc-storefronts', 'astc-streets', 'astc-tavern', 'astc-tiles', 'astc-towers', 'astc-vehicles', 'astc-water']);   // Round 257: the house fronts at 4x4, Mike's pick (Nov 18); Rounds 259 and 260: every kind artPic and artInto read; Round 265: the lit street floors; Round 278: the walking people's three half atlases (9,403,860 bytes more in the bundle)
 // 'art/<kind>/<name>.<hash>.<ext>': the kind, and the folder and name without the hash, which is what a twin shares
 const artKind = (p) => p.split('/')[1];
 const artStem = (p) => { const cut = p.lastIndexOf('/') + 1; return p.slice(0, cut) + p.slice(cut).split('.')[0]; };

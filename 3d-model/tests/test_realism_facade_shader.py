@@ -394,7 +394,10 @@ class Copings(unittest.TestCase):
         self.assertIn('const COPE = M.length > 7 ? 7 : -1;', lay)
         # a coping is a metre long and stretched along its own x only
         self.assertIn("e[o] = c * len; e[o + 1] = 0; e[o + 2] = -sn * len;", lay)
-        self.assertIn("e[o + 8] = sn; e[o + 9] = 0; e[o + 10] = c;", lay)
+        # Round 278: growing in at the ring's edge, it keeps its length and takes the share g in its height and thickness
+        # (g is 1 under ?roofkit=old and inside 0.85 R, so the matrix is the old one there)
+        self.assertIn("e[o + 4] = 0; e[o + 5] = g; e[o + 6] = 0;", lay)
+        self.assertIn("e[o + 8] = sn * g; e[o + 9] = 0; e[o + 10] = c * g;", lay)
         # wholly on the roof, a row's depth, a rowhouse's width
         self.assertIn('roofKitOn(mlo, mhi, u + t * len, v, hl, hs)', lay)
         self.assertIn('if (hs <= 7.5) for (let k = 0; k <= n; k++) cope(', lay)

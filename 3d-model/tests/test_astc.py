@@ -1,18 +1,29 @@
 """Round 256 (Stage 4, the ASTC art): the house fronts' GPU-ready twins (bake_astc.py, astc_art.json) and the page's
 loader behind ?astc=h4|h8|f8. Every twin is the page's own container with a whole mip chain of the right block counts, of
 the picture it stands for at the size it says; the loader is a phone's only, off unless asked for, and falls back to the
-webp; the GPU byte table knows the two block sizes."""
+webp; the GPU byte table knows the two block sizes.
+
+Round 278 (the phone plan's C8 and C9; Mike, Nov 30: "Plan a bunch of items that can make it look sharper and more
+realistic on a phone"): the walking people's three half atlases take twins too, their colour premultiplied at every
+level (the container's flag 2), and the page draws a twin wherever astcOn can answer yes, a website phone as well as the
+app; ?astc=0 still refuses, a computer and a phone without the extension are as before."""
 import json
 from pathlib import Path
 import re
+import shutil
 import struct
+import subprocess
+import sys
 import unittest
 
+import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 MAN = json.loads((ROOT / 'astc_art.json').read_text())
 FRONTS = json.loads((ROOT / 'fronts.json').read_text())
+PEOPLE = json.loads((ROOT / 'people_art.json').read_text())
+NODE = shutil.which('node')
 
 
 def read(rel):
@@ -26,7 +37,17 @@ def read(rel):
         o += 4
         levels.append(ln)
         o += ln
-    return {'bw': bw, 'bh': bh, 'n': n, 'srgb': flags & 1, 'w': w, 'h': h, 'levels': levels, 'end': o, 'size': len(b)}
+    return {'bw': bw, 'bh': bh, 'n': n, 'srgb': flags & 1, 'premul': flags & 2, 'w': w, 'h': h, 'levels': levels, 'end': o, 'size': len(b)}
+
+
+def gl_chain(w, h, blk):
+    """GL's chain: each side halved (at least 1) down to 1 by 1, each level ceil(w/b) * ceil(h/b) blocks of 16 bytes."""
+    want = []
+    while True:
+        want.append(-(-w // blk) * -(-h // blk) * 16)
+        if w == 1 and h == 1:
+            return want
+        w, h = max(1, w // 2), max(1, h // 2)
 
 
 class Twins(unittest.TestCase):
@@ -65,15 +86,236 @@ class Twins(unittest.TestCase):
         self.assertAlmostEqual(gpu('h4', 'm4') / rgba, 0.25, delta=0.01)
 
 
+class People(unittest.TestCase):
+    """Round 278 (C8): the people's half atlases, one twin a wardrobe, keyed by the path the page asks for on a phone."""
+
+    def test_each_wardrobe_has_its_twin(self):
+        self.assertEqual(sorted(PEOPLE['wardrobes']), ['cold', 'cool', 'warm'])
+        for ward, W in PEOPLE['wardrobes'].items():
+            A = W['atlas']
+            rel = MAN['twins'][A['imgHalf']]   # keyed by artSrc(A.img, A.imgHalf)'s answer on a phone, the half
+            self.assertRegex(rel, r'^art/astc-people/people-%s-half\.[0-9a-f]{10}\.astc$' % ward)
+            self.assertNotIn(A['img'], MAN['twins'], 'a computer draws the full picture, which has no twin')
+            t = read(rel)
+            w, h = Image.open(ROOT / A['imgHalf']).size
+            # the half picture's own size, so the cells (peopleCells, uPK.z) land on the same texels; linear (the card's
+            # shader decodes the colour itself) and premultiplied (the page premultiplies the webp as it uploads it)
+            self.assertEqual((t['bw'], t['bh'], t['w'], t['h'], t['srgb'], t['premul']), (4, 4, w, h, 0, 2), rel)
+            self.assertEqual((w, h), (A['w'] // 2, A['h'] // 2))
+            self.assertEqual(t['levels'], gl_chain(w, h, 4), rel)
+            self.assertEqual(t['end'], t['size'], rel)
+            # a quarter of the RGBA8 atlas with mips: 3.1 MB on the GPU against 12.5
+            self.assertAlmostEqual(sum(t['levels']) / (w * h * 4 * 4 / 3), 0.25, delta=0.002)
+
+    def test_only_the_people_are_premultiplied(self):
+        mine = {MAN['twins'][W['atlas']['imgHalf']] for W in PEOPLE['wardrobes'].values()}
+        every = set(MAN['twins'].values()) | {p for r in MAN['fronts'].values() for p in r.values()}
+        self.assertGreater(len(every), 150)
+        for rel in every:
+            self.assertEqual(read(rel)['premul'], 2 if rel in mine else 0, rel)
+
+    def test_the_bake_premultiplies_every_level(self):
+        # bake_astc.chain with premul: the base is the colour times alpha (the browser's premultiplied upload) and every
+        # level the mean of premultiplied values (GL's mips of that upload), never the straight colour's mean; an sRGB
+        # picture cannot be premultiplied here
+        sys.path.insert(0, str(ROOT))
+        try:
+            import bake_astc
+        finally:
+            sys.path.remove(str(ROOT))
+        a = np.zeros((4, 8, 4), np.uint8)
+        a[..., :3] = (200, 100, 50)
+        a[:, 4:, :3] = (10, 220, 90)
+        a[..., 3] = np.array([0, 255, 64, 191, 255, 0, 128, 32], np.uint8)[None, :]
+        im = Image.fromarray(a)
+        straight, pre = bake_astc.chain(im, False), bake_astc.chain(im, False, True)
+        self.assertEqual([lv.shape[:2] for lv in pre], [(4, 8), (2, 4), (1, 2), (1, 1)])
+        p0 = np.round(a[..., :3].astype(np.float64) * a[..., 3:4] / 255)
+        self.assertTrue(np.array_equal(pre[0][..., :3], p0.astype(np.uint8)))
+        self.assertTrue(np.array_equal(pre[0][..., 3], a[..., 3]))
+        f = a.astype(np.float64) / 255
+        f[..., :3] *= f[..., 3:4]
+        m1 = (f[0::2, 0::2] + f[0::2, 1::2] + f[1::2, 0::2] + f[1::2, 1::2]) / 4
+        self.assertTrue(np.array_equal(pre[1], np.round(m1 * 255).astype(np.uint8)))
+        self.assertTrue(np.array_equal(pre[1][..., 3], straight[1][..., 3]), 'the alpha is averaged as it always was')
+        self.assertFalse(np.array_equal(pre[1][..., :3], straight[1][..., :3]))
+        # the first 2 by 2: a clear column beside a solid one. Premultiplied, the mean is half the solid colour at half
+        # coverage, which the card's shader divides back to the solid colour (tx.rgb / tx.a); the straight chain keeps the
+        # colour whole at half coverage, which that division would draw twice as bright
+        self.assertEqual(pre[1][0, 0].tolist(), [100, 50, 25, 128])
+        self.assertEqual(straight[1][0, 0].tolist(), [200, 100, 50, 128])
+        with self.assertRaises(SystemExit):
+            bake_astc.chain(im, True, True)
+        with self.assertRaises(SystemExit):
+            bake_astc.chain(im.convert('RGB'), False, True)
+
+    def test_the_app_carries_them(self):
+        self.assertIn("'astc-people'", (ROOT.parent / 'app' / 'scripts' / 'art-touch.mjs').read_text())
+
+
+def cut(s, a, b):
+    i = s.index(a)
+    return s[i:s.index(b, i)]
+
+
+@unittest.skipUnless(NODE, 'node is not installed')
+class Pick(unittest.TestCase):
+    """Round 278 (C9): the page's own ASTC_PICK, ASTC_SF and astcOn lines, cut out and run under Node for every kind of device."""
+
+    @classmethod
+    def setUpClass(cls):
+        s = (ROOT / 'app.js').read_text()
+        body = cut(s, '  const ASTC_PICK = ', '  const ASTC = { loads')
+        js = r'''
+const IN = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const out = {};
+for (const [name, c] of Object.entries(IN.cases)) {
+  let asked = 0;
+  const gl = { getExtension: (n) => { asked++; return n === 'WEBGL_compressed_texture_astc' && c.ext ? {} : null; } };
+  const renderer = { capabilities: { isWebGL2: c.gl2 }, getContext: () => gl };
+  const f = new Function('location', 'IN_APP', 'isTouch', 'ASTC_ART', 'renderer', IN.body + '\n  return [ASTC_PICK, astcOn(), astcOn(), ASTC_SF];');
+  const [pick, on, again, sf] = f({ search: c.q }, c.app, c.touch, c.art ? { twins: {} } : null, renderer);
+  out[name] = { pick, on, again, asked, sf: sf && on };
+}
+console.log(JSON.stringify(out));
+'''
+        base = {'q': '', 'app': False, 'touch': True, 'gl2': True, 'ext': True, 'art': True}
+        cls.cases = {
+            'website phone': {},
+            'website phone ?astc=0': {'q': '?astc=0'},
+            'website phone ?astc=1': {'q': '?dev=1&astc=1'},
+            'website phone ?astc=h4': {'q': '?astc=h4'},
+            'app': {'app': True},
+            'app ?astc=0': {'app': True, 'q': '?astc=0'},
+            'computer': {'touch': False},
+            'computer ?astc=1': {'touch': False, 'q': '?astc=1'},
+            'phone on WebGL 1': {'gl2': False},
+            'phone without the extension': {'ext': False},
+            'no manifest': {'art': False},
+        }
+        r = subprocess.run([NODE, '-e', js], input=json.dumps({'body': body, 'cases': {k: {**base, **v} for k, v in cls.cases.items()}}),
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        cls.r = json.loads(r.stdout)
+
+    def test_every_phone_that_can_takes_the_twins(self):
+        r = self.r
+        for k in ('website phone', 'website phone ?astc=1', 'website phone ?astc=h4', 'app'):
+            self.assertEqual((r[k]['pick'], r[k]['on'], r[k]['again']), ('h4', True, True), k)
+            self.assertEqual(r[k]['asked'], 1, 'the extension is asked for once: ' + k)
+
+    def test_the_storefronts_pair_only_where_it_is_local_or_asked_for(self):
+        # the review of C9: the one pair a build step waits for with a deadline (the storefronts', SF_ART_WAIT) is a twin in
+        # the app and under ?astc=1 or h4 (the app's path on the website); a website phone keeps the webp there, measured at
+        # 1 Mbps: the 3.5 MB of twins came 41.5 s after the request and the step dressed the old boxes
+        r = self.r
+        for k in ('app', 'website phone ?astc=1', 'website phone ?astc=h4'):
+            self.assertTrue(r[k]['sf'], k)
+        for k in ('website phone', 'website phone ?astc=0', 'app ?astc=0', 'computer', 'computer ?astc=1', 'phone on WebGL 1',
+                  'phone without the extension', 'no manifest'):
+            self.assertFalse(r[k]['sf'], k)
+        s = (ROOT / 'app.js').read_text()
+        pre = cut(s, '  function sfArtPrefetch() {', '  function sfArtLoad() {')
+        self.assertIn("    const tw = (src) => (ASTC_SF && astcOn() && ASTC_ART.twins ? ASTC_ART.twins[src] : '');", pre)
+        self.assertEqual(s.count('ASTC_SF'), 3)   # made once, read only by the storefronts' prefetch (and named in its comment)
+
+    def test_the_rest_are_as_before(self):
+        r = self.r
+        for k in ('website phone ?astc=0', 'app ?astc=0'):
+            self.assertEqual((r[k]['pick'], r[k]['on'], r[k]['asked']), ('', False, 0), k)
+        # a computer, a phone on WebGL 1 and a page without the manifest never ask for the extension; a phone without it asks once
+        for k in ('computer', 'computer ?astc=1', 'phone on WebGL 1', 'no manifest'):
+            self.assertEqual((r[k]['on'], r[k]['again'], r[k]['asked']), (False, False, 0), k)
+        self.assertEqual((r['phone without the extension']['on'], r['phone without the extension']['asked']), (False, 1))
+
+
+@unittest.skipUnless(NODE, 'node is not installed')
+class PeopleLoad(unittest.TestCase):
+    """Round 278 (C8): the page's own peopleAtlasLoad, cut out and run under Node, handed a twin as artAstc fills one and the
+    half picture as artImage answers it: the twin keeps its own mips and colour, the picture is set up as before, and both
+    put the cells on the same texels."""
+
+    @classmethod
+    def setUpClass(cls):
+        s = (ROOT / 'app.js').read_text()
+        cls.fn = s[s.index('  function peopleAtlasLoad(ward) {'):]
+        cls.fn = cls.fn[:cls.fn.index('\n  }\n') + 4]
+        js = r'''
+const IN = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const THREE = { LinearMipmapLinearFilter: 1008, LinearFilter: 1006, Texture: class {
+  constructor(image) { this.isTexture = true; this.image = image; this.premultiplyAlpha = false; this.generateMipmaps = true; this.minFilter = 1008; this.anisotropy = 1; this.disposed = 0; }
+  dispose() { this.disposed++; } } };
+// artAstc's own fill of a twin (the half atlas's 4x4 chain), and the decoded half picture
+const twin = () => { const t = new THREE.Texture(); t.isCompressedTexture = true; t.image = { width: 1728, height: 1360 }; t.mipmaps = IN.levels.map((n) => ({ data: { byteLength: n } }));
+  t.generateMipmaps = false; t.minFilter = 1008; t.flipY = false; t.needsUpdate = true; return t; };
+(async () => {
+  const out = {};
+  for (const arm of ['twin', 'picture', 'none']) {
+    const old = new THREE.Texture({ width: 1, height: 1 });
+    const PPL = { uTex: { value: old }, uPK: { value: { z: 0 } }, loading: false, failed: 0, retryAt: 0 };
+    const asked = [];
+    const artPic = (src) => { asked.push(src); return Promise.resolve(arm === 'twin' ? twin() : arm === 'picture' ? { width: 1728, height: 1360 } : null); };
+    const isTouch = true, artSrc = (full, half) => (isTouch && half ? half : full);
+    const f = new Function('THREE', 'PPL', 'PEOPLE_ART', 'artPic', 'artSrc', 'renderer', 'anisoOf', 'freeTexOnUpload', 'peopleCells', 'PEOPLE_SHARP', 'performance',
+      IN.fn + '\n  return peopleAtlasLoad;')(THREE, PPL, IN.art, artPic, artSrc, { capabilities: { isWebGL2: true } }, (n) => n, (t) => { t.freed = true; return t; }, (w) => 'cells ' + w, false, { now: () => 0 });
+    f('cool');
+    await new Promise((r) => setTimeout(r, 0));
+    const t = PPL.uTex.value;
+    out[arm] = { asked, loading: PPL.loading, failed: PPL.failed, oldDisposed: old.disposed, same: t === old, figs: PPL.figs || null, z: PPL.uPK.value.z, atlas: PPL.atlas || null,
+      tex: t === old ? null : { premul: t.premultiplyAlpha, gen: t.generateMipmaps, min: t.minFilter, aniso: t.anisotropy, freed: !!t.freed, compressed: !!t.isCompressedTexture } };
+  }
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });
+'''
+        tw = read(MAN['twins'][PEOPLE['wardrobes']['cool']['atlas']['imgHalf']])
+        r = subprocess.run([NODE, '-e', js], input=json.dumps({'fn': cls.fn, 'art': PEOPLE, 'levels': tw['levels']}), capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        cls.r = json.loads(r.stdout)
+        cls.levels = tw['levels']
+
+    def test_the_twin_keeps_its_own_mips_and_colour(self):
+        T = self.r['twin']
+        self.assertEqual(T['asked'], [PEOPLE['wardrobes']['cool']['atlas']['imgHalf']], 'a phone asks for the half, whose twin artPic finds')
+        self.assertEqual(T['tex'], {'premul': False, 'gen': False, 'min': 1008, 'aniso': 4, 'freed': True, 'compressed': True})
+        self.assertEqual(T['atlas'], {'ward': 'cool', 'w': 1728, 'h': 1360, 'bytes': sum(self.levels), 'sharp': False, 'half': True, 'astc': True})
+        self.assertEqual((T['oldDisposed'], T['loading'], T['failed'], T['figs']), (1, False, 0, 'cells cool'))
+
+    def test_the_picture_is_set_up_as_before(self):
+        P = self.r['picture']
+        self.assertEqual(P['tex'], {'premul': True, 'gen': True, 'min': 1008, 'aniso': 4, 'freed': True, 'compressed': False})
+        self.assertEqual(P['atlas'], {'ward': 'cool', 'w': 1728, 'h': 1360, 'bytes': round(1728 * 1360 * 4 * 4 / 3), 'sharp': False, 'half': True, 'astc': False})
+        self.assertEqual(P['oldDisposed'], 1)
+
+    def test_the_cells_land_on_the_same_texels(self):
+        self.assertEqual(self.r['twin']['z'], self.r['picture']['z'])
+        self.assertGreater(self.r['twin']['z'], 100)
+
+    def test_nothing_came(self):
+        N = self.r['none']
+        self.assertEqual((N['same'], N['oldDisposed'], N['failed'], N['atlas']), (True, 0, 1, None))
+
+    def test_the_source(self):
+        f = self.fn
+        self.assertIn('    artPic(artSrc(A.img, A.imgHalf)).then((im) => {\n', f)
+        self.assertNotIn('artImage(', f)
+        # premultiplyAlpha and generateMipmaps are the picture's alone (a twin brings its own premultiplied colour and mips)
+        pic = f[f.index('      if (!tw) {\n'):]
+        pic = pic[:pic.index('\n      }\n')]
+        for t in ('t.premultiplyAlpha = true;', 't.generateMipmaps = mips;'):
+            self.assertIn(t, pic)
+            self.assertEqual(f.count(t), 1)
+
+
 class Page(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.src = (ROOT / 'app.js').read_text()
 
-    def test_the_app_by_default_a_phone_only(self):
+    def test_every_phone_with_the_extension_a_phone_only(self):
         s = self.src
-        # Round 257 (Mike's pick, "4x4, half size"): on in the app, a website phone only with ?astc=1, ?astc=0 refuses
-        self.assertIn("const ASTC_PICK = /[?&]astc=0\\b/.test(location.search) ? '' : IN_APP || /[?&]astc=(1|h4)\\b/.test(location.search) ? 'h4' : '';", s)
+        # Round 257 (Mike's pick, "4x4, half size"): on in the app, a website phone only with ?astc=1, ?astc=0 refuses.
+        # Round 278 (the phone plan's C9, the Dec 2 plan's F3): h4 wherever astcOn can answer yes, the website too
+        self.assertIn("const ASTC_PICK = /[?&]astc=0\\b/.test(location.search) ? '' : 'h4';", s)
         on = s[s.index('  const astcOn = () => {'):s.index('  const ASTC = { loads')]
         self.assertIn("if (!ASTC_PICK || !isTouch || typeof ASTC_ART === 'undefined' || !ASTC_ART || !renderer.capabilities.isWebGL2) return false;", on)
         self.assertIn("getExtension('WEBGL_compressed_texture_astc')", on)

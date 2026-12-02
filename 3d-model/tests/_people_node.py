@@ -45,11 +45,14 @@ const ovpSunkY = () => null, trafficBridge = () => {};   // Round 226: no tunnel
 function make(opt) {
   opt = opt || {};
   const body = helpers + `
-const location = { search: OPT.search === undefined ? '?people=1' : OPT.search }, TIER2 = !!OPT.tier2, isTouch = !!OPT.touch;
+const location = { search: OPT.search === undefined ? '?people=1' : OPT.search }, TIER2 = !!OPT.tier2, isTouch = !!OPT.touch, LITE = !!OPT.lite || TIER2;   // LITE: Round 278's looser thinning
 const TERRAIN = { water: -7.34 }, LAYER = { road: 0.06 };
 ${opt.rough ? ROUGH : FLAT}
 const bankFloor = () => -Infinity, roadHalfW = () => 4.5, trenchLaneY = (x, z, b) => b, brLaneFit = (p) => p;
+const PEOPLE_FEET = !/[?&]peoplefeet=old\\b/.test(location.search), PERF = {};   // Round 278 (people2): the feet's switch (app.js reads it beside the ground) and the probes' hook
 const furnY = OPT.furnY || ((x, z) => siteY(x, z)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const surfTopY = OPT.surfY || furnY;   // Round 278: the drawn surface the feet read (the ground the harness stands on, unless a test lays its own)
+const FLATS = OPT.flats || { builds: 0 };   // Round 278, the review: the flats grid's count of builds (a trace that made it keeps out of traceAvg)
 const clock = { y: 2026, m: 11, d: 10, minutes: 17 * 60 }, WXFX = { rain: 0, hail: 0, snow: 0 };
 const VIEW = { rank: 2, calls: 0, refresh: 0 }, carSpotRank = (x, y, z) => { VIEW.calls++; return typeof VIEW.rank === 'function' ? VIEW.rank(x, y, z) : VIEW.rank; }, carRefreshView = () => { VIEW.refresh++; };
 const camera = { position: { x: 0, y: 2, z: 0 } };
@@ -68,7 +71,7 @@ function boot() {
   trafficReady = true; return pre;
 }
 return { boot, runs: trafficRuns, PEOPLE, PEOPLE_ON, PEOPLE_DENS, VIEW, camera, clock, WXFX, PARK_HW, streetInside, parkedRunOK, peopleInit, peopleCross, peopleNext, peopleTrace, peopleFill, peopleOff, peopleClearCode, peopleDbg, peoplePin,
-  peopleReset, peopleClosed, peopleShare, peopleHash, peoplePiece, next: () => _plN, piece: () => _plQ, walkB64: () => PEOPLE_WALK_B64 };`;
+  peopleReset, peopleClosed, peopleShare, peopleHash, peoplePiece, next: () => _plN, piece: () => _plQ, walkB64: () => PEOPLE_WALK_B64, PERF };`;
   const walk = opt.walk === undefined ? fs.readFileSync(path.join(ROOT, 'people_walk.b64'), 'utf8').trim() : opt.walk;
   return new Function('B64', 'WALK', 'atob', 'OPT', body)(fs.readFileSync(path.join(ROOT, 'traffic.b64'), 'utf8').trim(), walk, atob, opt);
 }

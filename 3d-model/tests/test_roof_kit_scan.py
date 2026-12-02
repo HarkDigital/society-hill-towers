@@ -453,14 +453,23 @@ class Wiring(unittest.TestCase):
         # forced to tier 2 still bakes its boxes: only a phone returns at the head
         self.assertLess(body.index('roofKitNote(ob, ax, base + h, area, seed, poly, holes, '), body.index('if (isTouch || h < 5) return;'))
         self.assertLess(body.index('if (!ROOF_KIT_ON && isTouch) return;'), body.index('orientedBox(poly)'))
-        # the only readers of the notes are that step and the lay it sets up
-        self.assertEqual(len(re.findall(r'\bROOF_KIT\.buf\b', s[s.index("  step('Fitting out the rooftops',"):])), 3)
+        # the only readers of the notes are that step and the lay it sets up, and since Round 278 the lips' block: roofLipTake
+        # reads the note roofClutter has just taken (a full-tier phone's), roofLipRing a lip roof's centre (its ring is kept
+        # from it) and PERF.roofLips lists the lip roofs (one test and one read)
+        rd = lambda t: len(re.findall(r'\bROOF_KIT\.buf\b', t))
+        r278 = cut(s, '  const ROOFKIT_OLD = ', '  function roofKitLay() {')
+        self.assertEqual(rd(s[s.index("  step('Fitting out the rooftops',"):]) - rd(r278), 3)
+        self.assertEqual(rd(r278), 5)
+        self.assertEqual(rd(cut(s, '  function roofLipTake(', '\n  }\n')), 1)
+        self.assertEqual(rd(cut(s, '  function roofLipRing(', '\n  }\n')), 2)
 
 
 CLUTTER = r'''
 const calls = { box: 0 };
 function hash01(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
 const ST_COPING = 3, REAL = true;
+const lipCalls = [];   // Round 278: the notes roofClutter hands to the lips' take (a full-tier phone's, ROOF_LIPS)
+function roofLipTake(ni, ax, poly, h, area, holes, far) { lipCalls.push([ni, +(2 * ax.hl).toFixed(2), +(2 * ax.hs).toFixed(2), poly.length, h, area, holes || null, far]); }
 %(page)s
 const orientedBox0 = orientedBox;
 orientedBox = function (poly) { calls.box++; return orientedBox0(poly); };
@@ -473,7 +482,7 @@ const add = (pg, y0, y1, hex, st, holes) => added.push([pg, y0, y1, hex, st, hol
 roofClutter(add, office, 3, 20, 960, 3, [1, 0, 2, 0], 7, wall, false);
 roofClutter(add, house, 3, 9, 70, 1, [0, 0, 0, 0], 11, wall, false);
 roofClutter(add, house, 3, 2, 70, 1, [0, 0, 0, 0], 12, wall, false);   // under 3 m: nothing, as ever
-console.log(JSON.stringify({ notes: ROOF_KIT.n, calls: RK_STAT.calls, masks: RK_SCAN.masks, boxes: calls.box, added,
+console.log(JSON.stringify({ notes: ROOF_KIT.n, calls: RK_STAT.calls, masks: RK_SCAN.masks, boxes: calls.box, added, lipCalls,
   note0: Array.from(ROOF_KIT.buf.subarray(0, ROOF_KIT.n ? ROOF_KIT_STRIDE : 0)), rows: ROOF_KIT.n > 1 ? [ROOF_KIT.buf[10], ROOF_KIT.buf[ROOF_KIT_STRIDE + 10]] : [] }));
 '''
 
@@ -488,8 +497,8 @@ class TheFlagInRoofClutter(unittest.TestCase):
         page = page_functions(src).replace('  function orientedBox(poly) {', '  let orientedBox = function (poly) {', 1)
         cls.body = CLUTTER % {'page': page, 'clutter': cut(src, '  function roofClutter(', '  // ---- pitched roofs for the packed tiers')}
 
-    def run_js(self, on, touch):
-        js = 'const ROOF_KIT_ON = %s, isTouch = %s;\n' % ('true' if on else 'false', 'true' if touch else 'false') + self.body
+    def run_js(self, on, touch, lips=False):
+        js = 'const ROOF_KIT_ON = %s, isTouch = %s, ROOF_LIPS = %s;\n' % ('true' if on else 'false', 'true' if touch else 'false', 'true' if lips else 'false') + self.body
         r = subprocess.run(['node', '-e', js], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr[-1200:])
         return json.loads(r.stdout)
@@ -511,7 +520,20 @@ class TheFlagInRoofClutter(unittest.TestCase):
         self.assertEqual(off_pc['boxes'], 2)
         self.assertEqual(off_pc['added'], on_pc['added'])
         # the flag off on a phone (tier 2): nothing at all, not the oriented box either
-        self.assertEqual(off_phone, {'notes': 0, 'calls': 0, 'masks': 0, 'boxes': 0, 'added': [], 'note0': [], 'rows': []})
+        self.assertEqual(off_phone, {'notes': 0, 'calls': 0, 'masks': 0, 'boxes': 0, 'added': [], 'note0': [], 'rows': [], 'lipCalls': []})
+        # Round 278: without the lips (a computer, a lighter phone, ?roofkit=old) roofClutter never hands a note on
+        for o in (on_pc, on_phone, off_pc):
+            self.assertEqual(o['lipCalls'], [])
+
+    def test_the_lips_take_each_note_just_taken(self):
+        # Round 278: with ROOF_LIPS (a full-tier phone) every note roofClutter takes goes to roofLipTake at once, its own
+        # index, its axis, its footprint, its height, its own area, its holes and whether it is the far ring's (the take
+        # decides which are lip roofs: a computer's rule, h at least 5 and the area over 400), and nothing else changes
+        on_phone, lips = self.run_js(True, True), self.run_js(True, True, lips=True)
+        self.assertEqual(lips['lipCalls'], [[0, 40, 24, 4, 20, 960, None, False], [1, 14, 5, 4, 9, 70, None, False]])
+        self.assertEqual({k: v for k, v in lips.items() if k != 'lipCalls'}, {k: v for k, v in on_phone.items() if k != 'lipCalls'})
+        # a phone at tier 2 takes no note, so no lip either; a note left out (under 25 m2, or nowhere a unit stands) is not handed on
+        self.assertEqual(self.run_js(False, True, lips=True)['lipCalls'], [])
 
 
 if __name__ == '__main__':

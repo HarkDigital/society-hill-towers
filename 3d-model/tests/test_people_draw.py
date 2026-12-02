@@ -8,8 +8,9 @@ page's text and not a copy of it:
     collapsed instance (the programs' warm-up) and calls peopleInit beside it;
   - the static rules: every instance stream is 4-byte floats (WebKit pads a 1- or 3-byte stream), every mesh carries
     reflK 0, casts nothing and has no depth material, no program of the section writes gl_FragDepth, and the art is
-    asked for through artImage(artSrc(...)) alone, the wardrobe's full picture with its half beside it (Round 242: no
-    sharp copy any more);
+    asked for through artPic(artSrc(...)) alone, the wardrobe's full picture with its half beside it (Round 242: no
+    sharp copy any more; Round 278: artPic hands a phone that takes twins the half's 4x4 ASTC twin, which keeps its own
+    mips and premultiplied colour, and the picture's set-up is for the webp alone);
   - the view: the front inside 45 degrees of walking at the eye, the back inside 45 of walking away, the side between,
     mirrored when the walker's way is toward the viewer's left, and both cells with a share between them across the
     hand-over; the step: eight frames in order, the second step mirrored from the front and behind (every figure is
@@ -42,10 +43,11 @@ const lamp = cut('  function lampLightPatch(shader, worldExpr, mode) {', '  // -
 const cloud = cut('  function cloudShadowPatch(shader, worldExpr) {', '  function wxSurfacePatch(shader) {');
 const ART = JSON.parse(fs.readFileSync(path.join(ROOT, 'people_art.json'), 'utf8'));
 function make(OPT) {
-  const made = [], asked = [], added = [], log = { init: 0, fills: 0 };
+  const made = [], asked = [], added = [], log = { init: 0, fills: 0, disposed: [] };
   const THREE = new Proxy(REALTHREE, { get(t, k) { const v = t[k]; return typeof v === 'function' && /^[A-Z]/.test(String(k)) ? new Proxy(v, { construct(T, a) { made.push(k); return new T(...a); } }) : v; } });
   const body = `
-const PEOPLE_ON = !!OPT.on, isTouch = !!OPT.touch, REAL = OPT.real !== false, location = { search: OPT.search || '' };
+const PEOPLE_ON = !!OPT.on, isTouch = !!OPT.touch, REAL = OPT.real !== false, location = { search: OPT.search || '' }, LITE = !!OPT.lite;   // LITE: Round 278's feet lift
+const PEOPLE_FEET = !/[?&]peoplefeet=old\\b/.test(location.search);   // Round 278 (people2): beside the ground in app.js
 const PEOPLE = { cap: isTouch ? 150 : 600, stride: 8, ready: false }, PEOPLE_ART = OPT.art === undefined ? ART : OPT.art, PERF = { ready: undefined };
 const clock = { y: 2026, m: 11, d: 12, minutes: 720, live: OPT.live !== false }, WX = { temp: OPT.temp === undefined ? 60 : OPT.temp }, tzOffsetMin = () => -300;
 const performance = { now: () => 0 }, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -63,7 +65,12 @@ const peopleFill = (out) => { log.fills++; for (let i = 0; i < ROWS.length; i++)
 const inCore = (x, z) => !!OPT.core, sidewalkAt = (x, z) => x > 1000;
 const artSrc = (full, half) => { asked.push([full, half]); return isTouch && half ? half : full; };
 const atOf = (s) => Object.values(ART.wardrobes).map((w) => w.atlas).find((a) => a.img === s || a.imgHalf === s), sz = (s, k) => atOf(s)[k] / (atOf(s).img === s ? 1 : 2);
-const artImage = (s) => ({ then: (f) => { PENDING.push(() => f(OPT.noArt ? null : { width: OPT.imW || sz(s, 'w'), height: OPT.imH || sz(s, 'h'), src: s })); } });
+// Round 278: the page's artPic, which answers the decoded picture, or under OPT.twin a Texture filled as artAstc fills one
+// (compressed, the twin's own levels in 4x4 blocks, its mips never generated), whose dispose is counted
+const twinOf = (s) => { const t = new REALTHREE.Texture(); let w = sz(s, 'w'), h = sz(s, 'h'); t.isCompressedTexture = true; t.image = { width: w, height: h, src: s }; t.mipmaps = [];
+  for (;;) { t.mipmaps.push({ data: { byteLength: Math.ceil(w / 4) * Math.ceil(h / 4) * 16 }, width: w, height: h }); if (w === 1 && h === 1) break; w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); }
+  t.flipY = false; t.generateMipmaps = false; t.minFilter = REALTHREE.LinearMipmapLinearFilter; t.dispose = () => { log.disposed.push(s); }; return t; };
+const artPic = (s) => ({ then: (f) => { PENDING.push(() => f(OPT.noArt ? null : OPT.twin ? twinOf(s) : { width: OPT.imW || sz(s, 'w'), height: OPT.imH || sz(s, 'h'), src: s })); } });
 const PENDING = [], anisoOf = (n) => n, freeTexOnUpload = (t) => t;
 const lampMapU = { uLampMap: { value: null }, uLampBox: { value: null }, uLampOn: { value: 0 }, uLampFade: { value: null }, uLampNear: { value: null }, uLampNearBox: { value: null }, uLampNearFade: { value: null }, uLampReal: { value: null } };
 const LAMP_SHOULDER = 0.5, LAMP_WX_DECL = 'uniform sampler2D uLampMap; uniform vec4 uLampBox;';
@@ -138,6 +145,13 @@ A.rows([row(5, -10, 1, 0, 0, 0.1, 0.5, 3), row(2000, -10, 1, 0, 0, 0.1, 1, 3), r
 A.peopleStep(112);
 const me = P.card.instanceMatrix.array;
 o.place = [[me[12], +me[13].toFixed(4), me[14]], +me[16 + 13].toFixed(4), +me[32 + 13].toFixed(4)]; o.up = [P.up0, P.up1]; o.fade = [P.fade[0], P.fade[1]];
+// Round 278 (people2): the fill's height is the drawn surface's own, so every walker stands PPL.feetUp over it; ?peoplefeet=old keeps Round 227's lift
+o.feetUp = P.feetUp;
+{ const F = make({ on: true, search: '?people=1&peoplefeet=old' }); warm(F); F.rows([row(5, -10, 1, 0, 0, 0.1)]); F.peopleStep(32); land(F);
+  F.rows([row(5, -10, 1, 0, 0, 0.1, 0.5, 3), row(2000, -10, 1, 0, 0, 0.1, 1, 3), row(1000.2, -10, 1, 0, 0, 0.1, 1, 3)]); F.peopleStep(112);
+  const fm = F.PPL.card.instanceMatrix.array; o.placeOld = [[fm[12], +fm[13].toFixed(4), fm[14]], +fm[16 + 13].toFixed(4), +fm[32 + 13].toFixed(4)]; o.tuneOld = F.peopleTune().feet; }
+o.tuneFeet = A.peopleTune().feet;
+{ const L = make({ on: true, lite: true, touch: true }); o.feetLite = L.PPL.feetUp; }   // the review: a LITE build's thinned line may lie 1 cm under, its feet 2 cm over it
 o.ranges = [P.card.instanceMatrix.updateRange.count, P.ivb.updateRange.count, P.card.geometry.attributes.aCarFade.updateRange.count];
 A.rows([]); A.peopleStep(128); o.empty = [P.card.count, P.card.visible, P.shade.visible, P.blob.visible];
 // the hand-over's width and the cross-dissolve of the poses are the review's knobs
@@ -161,6 +175,16 @@ X.WX.temp = 85; X.peopleStep(3000);
 o.swap = { was: was[0], want: X.PPL.want, during: [X.PPL.ward, X.PPL.figs === was[1], X.PPL.card.count, X.PPL.loading], asked: X.asked.map((q) => q[0]) };
 land(X); X.peopleStep(3016);
 o.swap.after = [X.PPL.ward, X.PPL.figs !== was[1], X.PPL.uTex.value !== was[2], X.PPL.atlas.ward];
+// Round 278: a phone that takes twins. The twin as it came (no premultiply and no generated mips set on it, its own levels,
+// linear, the anisotropy kept), the cells on the half picture's texels, its blocks counted; then a hand-over that swaps
+// twins, the old clothes drawn until the new twin lands, and the old twin let go
+const Y = make({ on: true, touch: true, twin: true }); warm(Y); Y.rows([row(0, -10, 0, 1, 0, 0.1)]); Y.peopleStep(32); land(Y); Y.peopleStep(48);
+const tw0 = Y.PPL.uTex.value;
+o.twin = { atlas: Y.PPL.atlas, cellPx: Y.PPL.uPK.value.z, count: Y.PPL.card.count, asked: Y.asked.slice(), disposed: Y.log.disposed.slice(),
+  set: [tw0.premultiplyAlpha, tw0.generateMipmaps, tw0.minFilter === REALTHREE.LinearMipmapLinearFilter, tw0.anisotropy, tw0.encoding === REALTHREE.LinearEncoding, tw0.isCompressedTexture === true, tw0.flipY] };
+Y.WX.temp = 85; Y.peopleStep(3000); o.twin.during = [Y.PPL.ward, Y.PPL.uTex.value === tw0, Y.log.disposed.length, Y.PPL.card.count];
+land(Y); Y.peopleStep(3016);
+o.twin.after = { ward: Y.PPL.ward, swapped: Y.PPL.uTex.value !== tw0, compressed: Y.PPL.uTex.value.isCompressedTexture === true, src: Y.PPL.uTex.value.image.src, disposed: Y.log.disposed.slice(), atlas: Y.PPL.atlas };
 console.log(JSON.stringify(o));
 '''
 
@@ -250,7 +274,7 @@ class Text(unittest.TestCase):
                 top.append(ln)
         top = '\n'.join(top)
         self.assertEqual(re.findall(r'new THREE\.(\w+)', top), ['Vector4', 'Vector4', 'Vector4'])
-        self.assertNotRegex(top, r'\b(artImage|groupCity|renderer|peopleDrawMake|scene)\b')
+        self.assertNotRegex(top, r'\b(artImage|artPic|groupCity|renderer|peopleDrawMake|scene)\b')
 
     def test_the_two_programs_are_the_sections_own(self):
         s = self.src
@@ -282,10 +306,18 @@ class Text(unittest.TestCase):
         # no tap, no pin: nothing of the picking or the pins is named
         for word in ('pinMesh', 'pinTexture', 'bldgPick', 'pickOccluded', 'addEventListener', 'vehinfo'):
             self.assertNotIn(word, c, word)
-        # the art: one request a wardrobe, its full picture with the record's half beside it
-        self.assertEqual(len(re.findall(r'\bartImage\(', c)), 1)
-        self.assertIn('    artImage(artSrc(A.img, A.imgHalf)).then((im) => {', c)
+        # the art: one request a wardrobe, its full picture with the record's half beside it, through artPic (Round 278: the
+        # half's ASTC twin where a phone takes twins, else the picture); the picture alone is premultiplied and mipped by GL
+        self.assertEqual(len(re.findall(r'\bartPic\(', c)), 1)
+        self.assertEqual(len(re.findall(r'\bartImage\(', c)), 0)
+        self.assertIn('    artPic(artSrc(A.img, A.imgHalf)).then((im) => {', c)
         self.assertIn('t.premultiplyAlpha = true;', c)
+        pic = c[c.index('      if (!tw) {'):]
+        pic = pic[:pic.index('\n      }\n')]
+        self.assertIn('t.premultiplyAlpha = true;', pic)
+        self.assertIn('t.generateMipmaps = mips;', pic)
+        self.assertEqual(c.count('premultiplyAlpha'), 1)
+        self.assertEqual(c.count('generateMipmaps'), 1)
 
     def test_no_dashes_or_middots(self):
         self.assertNotIn('—', self.sec)
@@ -366,7 +398,7 @@ class View(unittest.TestCase):
         self.assertEqual(o['askedOnce'], 1)
         self.assertEqual(o['count'], [16, 16, 16])
         self.assertEqual(o['vis'], [True, True, True])
-        self.assertEqual(o['atlas'], {'ward': 'cool', 'w': A['w'], 'h': A['h'], 'bytes': round(A['w'] * A['h'] * 4 * 4 / 3), 'sharp': False, 'half': False})
+        self.assertEqual(o['atlas'], {'ward': 'cool', 'w': A['w'], 'h': A['h'], 'bytes': round(A['w'] * A['h'] * 4 * 4 / 3), 'sharp': False, 'half': False, 'astc': False})
         self.assertEqual(o['cellPx'], 256)
         self.assertEqual(o['empty'], [0, False, False, False])
 
@@ -417,10 +449,20 @@ class View(unittest.TestCase):
 
     def test_the_place_the_lift_and_the_fade(self):
         o = self.o
+        # Round 278 (people2): the fill's height is the top of the drawn surface, so the feet stand PPL.feetUp over it
+        # wherever they are: on bare ground, on a sidewalk, at a ring's edge
+        f = o['feetUp']
+        self.assertEqual(f, 0.01)
+        self.assertEqual(o['place'][0], [5, round(3 + f, 4), -10])
+        self.assertAlmostEqual(o['place'][1], 3 + f, places=4)
+        self.assertAlmostEqual(o['place'][2], 3 + f, places=4)
+        self.assertEqual((o['tuneFeet'], o['tuneOld']), (0.01, None))
+        self.assertEqual(o['feetLite'], 0.02)
+        # ?peoplefeet=old: Round 227's lift by a guess at what lay over the ground
         up0, up1 = o['up']
-        self.assertEqual(o['place'][0], [5, round(3 + up0, 4), -10])          # bare ground
-        self.assertAlmostEqual(o['place'][1], 3 + up1, places=4)              # on a sidewalk
-        self.assertAlmostEqual(o['place'][2], 3 + up0 + (up1 - up0) * 2 / 3, places=4)   # a ring's edge, a third at a time
+        self.assertEqual(o['placeOld'][0], [5, round(3 + up0, 4), -10])          # bare ground
+        self.assertAlmostEqual(o['placeOld'][1], 3 + up1, places=4)              # on a sidewalk
+        self.assertAlmostEqual(o['placeOld'][2], 3 + up0 + (up1 - up0) * 2 / 3, places=4)   # a ring's edge, a third at a time
         self.assertEqual(o['fade'], [0.5, 1])
         self.assertEqual(o['ranges'], [48, 48, 3])             # only the walkers drawn go up
 
@@ -458,6 +500,41 @@ class View(unittest.TestCase):
         self.assertEqual(s['during'], ['cool', True, 1, True])    # the cool clothes stay drawn while the warm load
         self.assertEqual(s['asked'], [A['cool']['atlas']['img'], A['warm']['atlas']['img']])
         self.assertEqual(s['after'], ['warm', True, True, 'warm'])
+
+    def test_a_phone_on_the_twins(self):
+        """Round 278 (C8): the twin is used as it came, on the half picture's texels, its blocks counted; a hand-over swaps
+        twins and lets the old one go once the new one has landed."""
+        t, W = self.o['twin'], self.art['wardrobes']
+        cool, warm = W['cool']['atlas'], W['warm']['atlas']
+        w, h = cool['w'] // 2, cool['h'] // 2
+        # the twin's bytes: every level of 4x4 blocks, 16 bytes a block, down to 1 by 1
+        blocks, lw, lh, n = 0, w, h, 0
+        while True:
+            blocks += -(-lw // 4) * -(-lh // 4) * 16
+            n += 1
+            if lw == 1 and lh == 1:
+                break
+            lw, lh = max(1, lw >> 1), max(1, lh >> 1)
+        self.assertEqual(t['asked'], [[cool['img'], cool['imgHalf']]])
+        self.assertEqual(t['atlas'], {'ward': 'cool', 'w': w, 'h': h, 'bytes': blocks, 'sharp': False, 'half': True, 'astc': True})
+        # what the page sets on it: no premultiply, no generated mips, the twin's own mip filter, anisotropy 4, linear,
+        # still compressed, and never flipped (the bake's rows are already bottom first)
+        self.assertEqual(t['set'], [False, False, True, 4, True, True, False])
+        self.assertEqual(t['cellPx'], 128)          # the half picture's cell: the same texels as the half webp
+        self.assertEqual(t['count'], 1)
+        self.assertEqual(t['disposed'], [])
+        # the cool twin drawn while the warm one loads, nothing let go yet; then the swap, and the cool twin disposed once
+        self.assertEqual(t['during'], ['cool', True, 0, 1])
+        a = t['after']
+        self.assertEqual((a['ward'], a['swapped'], a['compressed'], a['src']), ('warm', True, True, warm['imgHalf']))
+        self.assertEqual(a['disposed'], [cool['imgHalf']])
+        self.assertEqual((a['atlas']['ward'], a['atlas']['bytes'], a['atlas']['astc']), ('warm', blocks, True))
+        # the harness's blocks are the shipped files' bytes: the container's 16-byte head and a 4-byte length a level
+        astc = json.loads((ROOT / 'astc_art.json').read_text())['twins']
+        for k in ('cold', 'cool', 'warm'):
+            f = ROOT / astc[W[k]['atlas']['imgHalf']]
+            if f.exists():
+                self.assertEqual(f.stat().st_size, 16 + 4 * n + blocks, k)
 
 
 @unittest.skipUnless(have(), 'needs node and three.min.js')
