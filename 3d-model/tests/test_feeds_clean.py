@@ -3,8 +3,10 @@ contacts a feed whose terms bind the product to non-commercial use, and nothing 
 
 - Lightning: no Blitzortung.org strike feed, no lightning.json; the bolts come from the live weather's own thunderstorm
   (WMO 95 to 99, or the Weather Service's TS or thunderstorm alert), as ?wx=storm draws them.
-- Ships: no aisstream.io socket, no ais.json, no key anywhere in the source or the page; the layer is out of the panel,
-  the first-run picker and the keys, and comes back only through ONE source constant (SHIP_FEED), never a URL flag.
+- Ships: no aisstream.io socket and no key anywhere in the source or the page; the layer reads ONE source constant
+  (SHIP_FEED), never a URL flag. Round 279 emptied it (the layer out of the panel, the first-run picker and the keys);
+  Round 280 (Mike, Dec 3: not removed until something else is in place) points it at our own relay's ais.json again,
+  the key on the server alone, until a licensed source replaces it.
 - The vehicles' badge is a bus or a trolley the page draws, never SEPTA's logo (and the El stations' signs the same).
 - The score card draws no ESPN team logo; the ESPN scoreboard fetch stays (its paid swap is another round).
 - No public CORS proxy (allorigins, codetabs, corsproxy).
@@ -27,7 +29,7 @@ except ImportError:
 
 # sha256 of the aisstream.io key Rounds 30 to 278 carried in app.js: the test names its hash, never the key
 OLD_AIS_KEY_SHA = 'cfe3360d4044d59094dd7c763373a6038de56e167302a5ce38136fb9e03d001c'
-GONE = ('blitzortung', 'aisstream', 'ais.json', 'lightning.json', 'espncdn', 'allorigins', 'codetabs', 'corsproxy',
+GONE = ('blitzortung', 'aisstream', 'lightning.json', 'espncdn', 'allorigins', 'codetabs', 'corsproxy',
         'websocket', 'wss:', 'thingproxy', 'cors-anywhere')
 
 
@@ -127,7 +129,7 @@ class FeedsClean(unittest.TestCase):
         self.lacks('new WebSocket', self.app)
         self.lacks('APIKey', self.app)
         if self.page is not None:
-            for word in ('philly3d.com/ais.json', 'philly3d.com/lightning.json', 'stream.aisstream.io', 'api.allorigins.win',
+            for word in ('philly3d.com/lightning.json', 'stream.aisstream.io', 'api.allorigins.win',
                          'api.codetabs.com', 'corsproxy.io', 'a.espncdn.com', 'new WebSocket'):
                 self.assertFalse(word in self.page, word + ' in the built page: run build.py')   # never print the page
 
@@ -139,7 +141,8 @@ class FeedsClean(unittest.TestCase):
 
     def test_ships_behind_one_source_constant(self):
         s = self.app
-        self.has("  const SHIP_FEED = '';\n", s, 'the live ships stay off until a licensed source is named here')
+        # Round 280: our own relay (the key on the server alone) until a licensed source replaces it; '' hides the layer
+        self.has("  const SHIP_FEED = 'https://philly3d.com/ais.json';\n", s, 'the ships read our own relay, never aisstream itself')
         self.has('  const SHIPS_LIVE = !!SHIP_FEED;\n', s)
         self.assertEqual(len(re.findall(r'\bSHIP_FEED\s*=', s)), 1, 'SHIP_FEED is set in one place, never from the URL')
         self.assertIsNone(re.search(r'[?&]ships=|ships=\\b|\[\?&\]ships', s), 'no URL flag turns the ships on')
@@ -159,10 +162,10 @@ class FeedsClean(unittest.TestCase):
         # the guide's copy names no ships while they are hidden
         guide = region(s, '  const GUIDE_SLIDES', '\n  ];')
         self.has("SHIPS_LIVE ? ['Flights and ships'", guide)
-        # the About panel and the privacy policy name no ships feed
-        self.lacks('aisstream', self.about.lower())
-        self.lacks('ship tracking', self.privacy)
-        self.lacks('flights and ships', self.privacy)
+        # with the relay named, the About panel credits the ships' feed and the privacy policy names them (Round 280)
+        self.has('Live ships: AIS via aisstream.io.', self.about)
+        self.has('flight and ship tracking', self.privacy)
+        self.has('flights and ships', self.privacy)
 
     def test_lightning_from_the_weather(self):
         s = self.app

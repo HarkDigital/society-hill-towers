@@ -1884,7 +1884,7 @@ button { -webkit-tap-highlight-color: transparent; }
     over moderate or heavier rain, drizzle or showers as Open-Meteo reports them. Each bolt falls where the
     model puts it, not where a strike landed. Air quality: the Philadelphia Department of Public Health's Air
     Management Services core-site readings (PM2.5 and ozone, hourly), which set the haze and the
-    time panel's air quality line. Address search: OpenStreetMap Nominatim. Live flights: adsb.fi community ADS-B data. Concerts: the Ticketmaster Discovery API's listings for the city's music venues, read every fifteen minutes and shown as a placard over the venue from 9 AM on the day of the show, with a link to the tickets on Ticketmaster. Skyline lights: after dark the researched crowns, City Hall's tower and the Ben Franklin Bridge glow in the night's colour, a Philadelphia team's on its game day (ESPN's public scoreboards, Eagles before Phillies before Flyers before Sixers; the Comcast crowns and the FMC Tower stripe the team's pair) and otherwise the cause listed for the date on BOMA Philadelphia's Building Illumination Calendar, read from the calendar's public listing at each build and twice a day; only the dates, colours and cause names are kept. Wall colours in the outer districts: Mapillary street-level imagery, CC BY-SA 4.0.
+    time panel's air quality line. Address search: OpenStreetMap Nominatim. Live flights: adsb.fi community ADS-B data. Live ships: AIS via aisstream.io. Concerts: the Ticketmaster Discovery API's listings for the city's music venues, read every fifteen minutes and shown as a placard over the venue from 9 AM on the day of the show, with a link to the tickets on Ticketmaster. Skyline lights: after dark the researched crowns, City Hall's tower and the Ben Franklin Bridge glow in the night's colour, a Philadelphia team's on its game day (ESPN's public scoreboards, Eagles before Phillies before Flyers before Sixers; the Comcast crowns and the FMC Tower stripe the team's pair) and otherwise the cause listed for the date on BOMA Philadelphia's Building Illumination Calendar, read from the calendar's public listing at each build and twice a day; only the dates, colours and cause names are kept. Wall colours in the outer districts: Mapillary street-level imagery, CC BY-SA 4.0.
     SEPTA is a trademark of the Southeastern Pennsylvania
     Transportation Authority, Amtrak is a registered service mark of the National Railroad
     Passenger Corporation, PATCO is a service of the Delaware River Port Authority, and Indego is a service of the City of Philadelphia;
@@ -2781,7 +2781,7 @@ let SIDEWALKS_B64 = "V1dIU6AvAAABAAAAAAAAAAQABQC8t8GrjAC//BQAAABg/7oDDgAFANu4b67
 </script>
 <script data-blob>PG(28934514, 28934551)</script>
 <script data-blob>
-const BUILD_ID = "8e4bb0adbbd9752e";
+const BUILD_ID = "5bec4705288b563c";
 </script>
 <script data-blob>PG(28934551, 28934551)</script>
 <script>
@@ -7713,14 +7713,15 @@ RB.add({
   const ON_SITE = !IN_APP && /(^|\.)philly3d\.com$/.test(location.hostname);
   const DEV_LOCAL = !IN_APP && location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const BEACON = ON_SITE ? '/b' : IN_APP ? 'https://philly3d.com/b' : null;
-  // Round 279 (the phone-and-profit plan's F1, Mike on Dec 2: "swap and keep every layer", the whole product on data and
-  // marks a business may use): the live ships are hidden. aisstream.io publishes no terms a commercial product can rely
-  // on and ais.json was its relay, so the page opens no AIS socket, fetches no ships file and carries no key. SHIP_FEED is
-  // the ONE switch that brings the layer back: the URL of a licensed relay writing ais.json's records ({ t, src, ships:
-  // [{ mmsi, lat, lon, sog, cog, hdg, nav, type, len, beam, name, dest, t }] }). Empty, the layer is out of the Layers panel,
-  // the first-run picker, the H key and the defaults, and a link's ships bit is read and does nothing. Never a URL flag:
-  // a flag would let anyone switch an unlicensed feed back on
-  const SHIP_FEED = '';
+  // The live ships' source, the ONE switch for the layer. Round 279 (the phone-and-profit plan's F1) emptied it, because
+  // aisstream.io publishes no terms a commercial product can rely on; Round 280 (Mike, Dec 3: "I do not want them removed
+  // unless something else is already in place for them") points it at our own relay again, ops/ais_relay.py's ais.json
+  // ({ t, src, ships: [{ mmsi, lat, lon, sog, cog, hdg, nav, type, len, beam, name, dest, t }] }), whose aisstream.io key
+  // lives on the server alone: the page still opens no AIS socket and carries no key. It stays until a licensed source
+  // (our own receiver feeding AISHub) writes the same record, and before anything is sold the ships either have that
+  // source or this goes empty again. Empty, the layer is out of the Layers panel, the first-run picker, the H key and the
+  // defaults, and a link's ships bit is read and does nothing. Never a URL flag: a flag would let anyone choose the feed
+  const SHIP_FEED = 'https://philly3d.com/ais.json';
   const SHIPS_LIVE = !!SHIP_FEED;
   // ---- Google Analytics (Round 164, Mike: "I am going to be adding google analytics"): the website only (ON_SITE), never
   // inside the app, whose privacy manifest and App Store labels declare no analytics, and never on a dev or scratch host.
@@ -53491,12 +53492,12 @@ float pinOccGate() {
 
 
   // ---------------------------------------------------------------- live ships
-  // Real AIS traffic on the rivers from a relay's file of fixes (SHIP_FEED, near the top: empty since Round 279, which
-  // hides the layer). Ships dead-reckon between reports (they are slow, so a few-second cadence renders glassy smooth),
-  // moored and anchored vessels hold station, and the card knows a tug from a tanker. Rounds 30 to 278 read aisstream.io,
-  // first over its WebSocket with a key in this file and from Round 154 through ops/ais_relay.py's ais.json; Round 279
-  // took the socket, the key and the relay's address out (no terms a commercial product can rely on). The museum ships
-  // are models and stay
+  // Real AIS traffic on the rivers from a relay's file of fixes (SHIP_FEED, near the top; empty, it hides the layer).
+  // Ships dead-reckon between reports (they are slow, so a few-second cadence renders glassy smooth), moored and anchored
+  // vessels hold station, and the card knows a tug from a tanker. Rounds 30 to 278 read aisstream.io, first over its
+  // WebSocket with a key in this file and from Round 154 through ops/ais_relay.py's ais.json; Round 279 took the socket,
+  // the key and the relay's address out and hid the layer, and Round 280 put the relay's address back (Mike: not removed
+  // until something else is in place), the socket and the key staying out. The museum ships are models and stay
   const SHIPS = { on: SHIPS_LIVE, ok: false, relay: false, relayT: 0, relayBusy: false, relayFails: 0 };
   const shipMap = new Map();
   let shipAnchor = null, shipReady = false, pickedShip = null;
@@ -54507,7 +54508,7 @@ float pinOccGate() {
   // and its card calls it the RiverLink Ferry, M/V Freedom. Heading: its own compass (TrueHeading, `v.th`), else its course
   // while under way, else the heading it last had; moored with neither, it lies across the river toward its landing.
   // Round 279: with the live ships hidden (SHIP_FEED empty) the ships layer is off and the ferry with it: no model, pin,
-  // card or VesselFinder link, until a licensed ships source returns
+  // card or VesselFinder link. Round 280 brought the relay back, and the ferry with it
   const FERRY = { phl: [436.7, -83.4], cam: [1035.6, 133.7], ready: false, mesh: null, pin: null, lastH: null, rec: { ferry: true, x: 0, y: 0, z: 0, vis: false } };
   const FERRY_MMSI = 368417620;
   const FERRY_BLUE = '#1d4f91';

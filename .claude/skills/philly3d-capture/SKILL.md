@@ -356,9 +356,10 @@ share of pixels over 24 levels from A next to the second A's. What made the nois
 - **A broken `art` link looks like a regression.** A capture folder whose `art` symlink points at a removed worktree
   renders with no generated fronts or trees and one failed step ("Glazing the towers"). Check the summary's `failed`
   before comparing anything.
-- **Ships.** Since Round 279 the page draws no live ships (`SHIP_FEED` is empty) and has no ships row;
-  `__dbg.shipTest()` puts eight in a pose that needs them. A build before it takes ships over the aisstream WebSocket
-  even with `ais.json` blocked: click `btnShips` off in its poses.
+- **Ships.** Round 279 drew no live ships (`SHIP_FEED` empty, no ships row); since Round 280 they read our own relay's
+  `ais.json` again, so click `btnShips` off in every pose (or block `ais.json`), and `__dbg.shipTest()` puts eight in a
+  pose that needs them. A build before Round 279 takes ships over the aisstream WebSocket even with `ais.json` blocked:
+  click `btnShips` off in its poses too.
 - **Flights.** Live aircraft and their pins come and go between runs (every top difference block of Round 192's second
   general set was one): click `btnFlights` off unless the pose is about an aircraft, and then hold a test aircraft
   (`__dbg.flightTest()` before every frame).

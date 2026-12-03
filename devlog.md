@@ -16035,3 +16035,34 @@ merged build differed from each other by as much (0.18% in one batch, 1.9% acros
 on the real frame interval): noise. The landing merge adds only the routing script's text, inert with the switch off. The whole suite found one thing
 the branches' own runs had not: `tests/test_septa_stops.py` cuts `LAYER_DEFAULTS` out of app.js and runs it under Node,
 and the feeds part's `SHIPS_LIVE` stands far above the cut, so its harness now defines it.
+
+## Round 280 — the live ships back on our own relay (Dec 3)
+
+Mike, on reading Round 279's report: "Have the boat and lightning items been replaced with something linear? I do not want
+them removed unless something else is already in place for them." (read as licensed) The lightning was: the bolts fall from the
+weather's own storm signals (Round 279), so the layer is in place, only no longer at real strikes' positions and with no
+strike count on the time panel. The ships were not: Round 279 hid them with nothing in their place, the plan's default
+of Dec 2 ("ships hidden until permission or our own receiver"), which his word now overrides. It is also a standing
+rule from here on, for every layer: nothing is removed until its replacement is in place.
+
+So `SHIP_FEED` points at our own relay again, `https://philly3d.com/ais.json`: `ops/ais_relay.py` on the server keeps one
+aisstream.io socket and writes the file every 4 s (35 vessels, a second old, when this round was built), with the key in
+`/etc/philly3d/ais.env` alone. The page still opens no AIS socket and carries no key, so this is cleaner than Round 278 was.
+The relay was never retired (that was waiting on Mike's go), and the record Round 279 named for a licensed relay is
+exactly the relay's, so the one constant brings everything back: the Layers row, the H key, the first-run picker's chip,
+the guide's copy, the default (on), a link's ships bit, the RiverLink ferry (M/V Freedom rides the same feed) and the
+VesselFinder link. The About panel credits "Live ships: AIS via aisstream.io." again, the privacy policy names flights and
+ships and ship tracking again, and `DATA-LICENSE.md` lists the feed among the live ones. The product's descriptions and
+the landing page still name no ships: a marketing line should not lean on a feed with no terms.
+
+What stays true: aisstream.io publishes no terms (the plan's verifier found none, and another commercial app's request
+for permission had no answer), so the ships ride it only until a licensed source writes the same record, our own AIS
+receiver (a dAISy board on a riverside roof or window, about $100 to $150) feeding AISHub, whose terms allow commercial
+use with credit for a member station; before anything is sold, the ships either have that source or `SHIP_FEED` goes
+empty again. The AIS relay must not be retired now; the lightning relay still can be, at Mike's go. The old key is in
+every page and app build before Round 279, so it wants a fresh key in `ais.env` before the old one is revoked.
+
+`tests/test_feeds_clean.py` now pins the constant to the relay, keeps the socket, the key and `aisstream` itself out of
+the code, and wants the About credit and the privacy policy's ships while the constant is set. The capture skill's poses
+click the ships row off again, as before Round 279.
+

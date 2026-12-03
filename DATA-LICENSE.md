@@ -115,15 +115,17 @@ About panel.
 
 Retired in Round 279 (the clean feed profile: each of these carried terms for personal or
 non-commercial use only, or a mark the product may not carry): the Blitzortung.org lightning strikes
-(the page no longer reads `lightning.json`), the aisstream.io AIS ship positions (the page opens no
-socket and reads no `ais.json`; the ships layer is off the panel, its code kept behind one source
-constant, `SHIP_FEED`, for a licensed feed), SEPTA's logo on the vehicles' badges (a bus and a trolley
+(the page no longer reads `lightning.json`), SEPTA's logo on the vehicles' badges (a bus and a trolley
 drawn by the page) and on the El stations' signs, ESPN's team logos on the score cards, and the
 public CORS proxies (allorigins, codetabs, corsproxy) the flights once fell back to.
 
 SEPTA TransitView (SEPTA's public API; SEPTA marks belong to SEPTA and the page carries a
 non-affiliation notice), Indego station status (Bicycle Transit Systems), adsb.fi community
-ADS-B data through the philly3d.com `/adsb` proxy, Open-Meteo
+ADS-B data through the philly3d.com `/adsb` proxy, aisstream.io AIS positions through the
+philly3d.com relay (`ops/ais_relay.py` writes `ais.json`; the key stays on the server, and the page
+opens no socket of its own; aisstream.io publishes no terms, so Round 279 hid the ships and Round 280
+brought them back until a licensed source replaces it, our own receiver feeding AISHub, which must
+happen before anything is sold), Open-Meteo
 (CC-BY 4.0), the Ticketmaster Discovery API for concert listings (philly3d.com keeps a trimmed
 copy of the city's music events for the next three days, refreshed every fifteen minutes, kept
 across a failed refresh and dropped by the page once it is three hours old, holding nothing

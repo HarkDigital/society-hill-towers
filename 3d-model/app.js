@@ -111,14 +111,15 @@
   const ON_SITE = !IN_APP && /(^|\.)philly3d\.com$/.test(location.hostname);
   const DEV_LOCAL = !IN_APP && location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const BEACON = ON_SITE ? '/b' : IN_APP ? 'https://philly3d.com/b' : null;
-  // Round 279 (the phone-and-profit plan's F1, Mike on Dec 2: "swap and keep every layer", the whole product on data and
-  // marks a business may use): the live ships are hidden. aisstream.io publishes no terms a commercial product can rely
-  // on and ais.json was its relay, so the page opens no AIS socket, fetches no ships file and carries no key. SHIP_FEED is
-  // the ONE switch that brings the layer back: the URL of a licensed relay writing ais.json's records ({ t, src, ships:
-  // [{ mmsi, lat, lon, sog, cog, hdg, nav, type, len, beam, name, dest, t }] }). Empty, the layer is out of the Layers panel,
-  // the first-run picker, the H key and the defaults, and a link's ships bit is read and does nothing. Never a URL flag:
-  // a flag would let anyone switch an unlicensed feed back on
-  const SHIP_FEED = '';
+  // The live ships' source, the ONE switch for the layer. Round 279 (the phone-and-profit plan's F1) emptied it, because
+  // aisstream.io publishes no terms a commercial product can rely on; Round 280 (Mike, Dec 3: "I do not want them removed
+  // unless something else is already in place for them") points it at our own relay again, ops/ais_relay.py's ais.json
+  // ({ t, src, ships: [{ mmsi, lat, lon, sog, cog, hdg, nav, type, len, beam, name, dest, t }] }), whose aisstream.io key
+  // lives on the server alone: the page still opens no AIS socket and carries no key. It stays until a licensed source
+  // (our own receiver feeding AISHub) writes the same record, and before anything is sold the ships either have that
+  // source or this goes empty again. Empty, the layer is out of the Layers panel, the first-run picker, the H key and the
+  // defaults, and a link's ships bit is read and does nothing. Never a URL flag: a flag would let anyone choose the feed
+  const SHIP_FEED = 'https://philly3d.com/ais.json';
   const SHIPS_LIVE = !!SHIP_FEED;
   // ---- Google Analytics (Round 164, Mike: "I am going to be adding google analytics"): the website only (ON_SITE), never
   // inside the app, whose privacy manifest and App Store labels declare no analytics, and never on a dev or scratch host.
@@ -45889,12 +45890,12 @@ float pinOccGate() {
 
 
   // ---------------------------------------------------------------- live ships
-  // Real AIS traffic on the rivers from a relay's file of fixes (SHIP_FEED, near the top: empty since Round 279, which
-  // hides the layer). Ships dead-reckon between reports (they are slow, so a few-second cadence renders glassy smooth),
-  // moored and anchored vessels hold station, and the card knows a tug from a tanker. Rounds 30 to 278 read aisstream.io,
-  // first over its WebSocket with a key in this file and from Round 154 through ops/ais_relay.py's ais.json; Round 279
-  // took the socket, the key and the relay's address out (no terms a commercial product can rely on). The museum ships
-  // are models and stay
+  // Real AIS traffic on the rivers from a relay's file of fixes (SHIP_FEED, near the top; empty, it hides the layer).
+  // Ships dead-reckon between reports (they are slow, so a few-second cadence renders glassy smooth), moored and anchored
+  // vessels hold station, and the card knows a tug from a tanker. Rounds 30 to 278 read aisstream.io, first over its
+  // WebSocket with a key in this file and from Round 154 through ops/ais_relay.py's ais.json; Round 279 took the socket,
+  // the key and the relay's address out and hid the layer, and Round 280 put the relay's address back (Mike: not removed
+  // until something else is in place), the socket and the key staying out. The museum ships are models and stay
   const SHIPS = { on: SHIPS_LIVE, ok: false, relay: false, relayT: 0, relayBusy: false, relayFails: 0 };
   const shipMap = new Map();
   let shipAnchor = null, shipReady = false, pickedShip = null;
@@ -46905,7 +46906,7 @@ float pinOccGate() {
   // and its card calls it the RiverLink Ferry, M/V Freedom. Heading: its own compass (TrueHeading, `v.th`), else its course
   // while under way, else the heading it last had; moored with neither, it lies across the river toward its landing.
   // Round 279: with the live ships hidden (SHIP_FEED empty) the ships layer is off and the ferry with it: no model, pin,
-  // card or VesselFinder link, until a licensed ships source returns
+  // card or VesselFinder link. Round 280 brought the relay back, and the ferry with it
   const FERRY = { phl: [436.7, -83.4], cam: [1035.6, 133.7], ready: false, mesh: null, pin: null, lastH: null, rec: { ferry: true, x: 0, y: 0, z: 0, vis: false } };
   const FERRY_MMSI = 368417620;
   const FERRY_BLUE = '#1d4f91';
