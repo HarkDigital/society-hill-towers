@@ -24,8 +24,8 @@ class Ferry(unittest.TestCase):
         self.assertIn('if (!v || v.dx === undefined) { ferryHide(); return; }', b)
         # the ships layer eases its fix but no longer draws it a second time
         self.assertIn('if (v.mmsi === FERRY_MMSI) continue;   // the RiverLink ferry draws as its own model (Round 152)', s)
-        # both ingest paths note whether the heading is the ship's own compass
-        self.assertEqual(s.count('v.th = '), 2)
+        # the relay's ingest notes whether the heading is the ship's own compass (Round 279 took the socket's path out)
+        self.assertEqual(s.count('v.th = '), 1)
 
     def test_no_timetable(self):
         for gone in ('FERRY_SEASON', 'FERRY_BASE', 'ferryDay', 'ferryState', 'ferryNowSec', 'riverlinkferry.com', 'Next Departure', 'No Sailings'):

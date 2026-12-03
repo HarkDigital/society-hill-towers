@@ -852,6 +852,7 @@ for (let i = 0; i < 48; i++) { PERF.steps.push(['step ' + i, 99000 + i]); MEAS.g
 Object.assign(YLD, { n: 9999, ms: 999999, max: 99999, afN: 999, afMs: 99999 });
 Object.assign(MEAS.fence, { n: 999, late: 999, lo: 999999, hi: 999999, max: 99999, at: 47, pend: 8, cms: 99999, st: 3 });
 HID.n = 99; HID.ms = 999999; HID.bail = 999999; MEAS.artNull = 999; LINK.err = 999;
+const VISIT = { b: 21 };   // Round 279: the widest visit bucket
 const COLD = { n: 999999 }; MEAS.pp = '5.1.' + new Array(12).fill(99999).join('.'); MEAS.ppk = 'Std-venue-texture-rich-n-12345';   // part two: a salted cold load that ran the link probe, every number at its widest
 gl.ext = ['WEBGL_compressed_texture_astc', 'EXT_texture_compression_bptc', 'WEBGL_compressed_texture_s3tc', 'EXT_texture_compression_rgtc', 'WEBGL_compressed_texture_etc', 'WEBGL_compressed_texture_etc1', 'WEBKIT_WEBGL_compressed_texture_pvrtc', 'KHR_parallel_shader_compile', 'EXT_disjoint_timer_query_webgl2',
   'EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear'];   // Round 277: every letter the page knows, and the widest anisotropy
@@ -873,6 +874,7 @@ console.log(JSON.stringify({ bytes: sent[0].length, q, keys: Object.keys(q).leng
         for e in q['l5'].split('_'):
             self.assertRegex(e, r'^Std-venue-texture-rich-n-\d{3}\.47000$')
         self.assertEqual(q['cap'], 'absre1pktfhl.16384.4.16')
+        self.assertEqual(q['vc'], '21', 'Round 279: the visit bucket, never a count')
         self.assertEqual(q['gbf'], '9999.9999.9999.9999.19998.0')
         self.assertEqual(q['gbs'], '911.844.89.172')
         self.assertEqual(len(q['pc']), 80)
@@ -882,7 +884,8 @@ console.log(JSON.stringify({ bytes: sent[0].length, q, keys: Object.keys(q).leng
         # part two: the bound was 3,072 before the link probe's two fields and the salt's (pp, ppk, cs: 3,135 with every number
         # of theirs at its widest too, on a load that is salted, cold and probed at once). Round 277: cap's three letters and
         # its anisotropy are six bytes more, the ready beacon's only new ones (tf, tt, cv and pl's new numbers ride the run
-        # beacons: Textures.test_the_run_beacons_new_fields_at_their_widest)
+        # beacons: Textures.test_the_run_beacons_new_fields_at_their_widest). Round 279: vc, the visit bucket, six bytes at its
+        # widest (&vc=21)
         self.assertLess(o['bytes'], 3200, 'the longest beacon at its worst, well under nginx\'s 8 KB request line: %d' % o['bytes'])
         print('\n    the ready beacon at its worst: %d bytes, %d fields' % (o['bytes'], o['keys']))
 

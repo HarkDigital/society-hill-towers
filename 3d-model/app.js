@@ -104,13 +104,22 @@
   // server's last-seen checkpoint IS the death point. Errors cap at three.
   // Round 154, the store app: Capacitor serves the page from capacitor://localhost (iOS) or https://localhost (Android), and
   // the wrapper adds 'Philly3DApp' to the user agent. The app always takes the phone path (an iPad with a trackpad reports
-  // a fine pointer and would build the desktop city), reads its feeds from philly3d.com, shares philly3d.com links, runs
-  // ships from the relay only, beacons to philly3d.com and registers no service worker. The site is philly3d.com and its
+  // a fine pointer and would build the desktop city), reads its feeds from philly3d.com, shares philly3d.com links,
+  // beacons to philly3d.com and registers no service worker. The site is philly3d.com and its
   // www host; an http localhost without the marker is the dev server (review: the marker is tested first)
   const IN_APP = /Philly3DApp/.test(navigator.userAgent) || location.protocol === 'capacitor:' || (location.protocol === 'https:' && location.hostname === 'localhost');
   const ON_SITE = !IN_APP && /(^|\.)philly3d\.com$/.test(location.hostname);
   const DEV_LOCAL = !IN_APP && location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const BEACON = ON_SITE ? '/b' : IN_APP ? 'https://philly3d.com/b' : null;
+  // Round 279 (the phone-and-profit plan's F1, Mike on Dec 2: "swap and keep every layer", the whole product on data and
+  // marks a business may use): the live ships are hidden. aisstream.io publishes no terms a commercial product can rely
+  // on and ais.json was its relay, so the page opens no AIS socket, fetches no ships file and carries no key. SHIP_FEED is
+  // the ONE switch that brings the layer back: the URL of a licensed relay writing ais.json's records ({ t, src, ships:
+  // [{ mmsi, lat, lon, sog, cog, hdg, nav, type, len, beam, name, dest, t }] }). Empty, the layer is out of the Layers panel,
+  // the first-run picker, the H key and the defaults, and a link's ships bit is read and does nothing. Never a URL flag:
+  // a flag would let anyone switch an unlicensed feed back on
+  const SHIP_FEED = '';
+  const SHIPS_LIVE = !!SHIP_FEED;
   // ---- Google Analytics (Round 164, Mike: "I am going to be adding google analytics"): the website only (ON_SITE), never
   // inside the app, whose privacy manifest and App Store labels declare no analytics, and never on a dev or scratch host.
   // GA_ID is the property's measurement ID (Round 247: G-7VC7EP3YK2, the GA4 destination inside Google tag GTM-NL6QL99D;
@@ -118,6 +127,57 @@
   // personalization off), as the privacy policy (privacy.html) says. In the property's Enhanced measurement, turn off "page
   // changes based on browser history events": updateHash rewrites the address every 500 ms in flight
   const GA_ID = 'G-7VC7EP3YK2';
+  // Round 279 (F4 of the Dec 2 plan, measurement inside the privacy policy): a link's campaign tags (CAMPAIGN_TAG: utm_source,
+  // utm_medium and the rest) ride a link in and must never ride a reshared, bookmarked or reloaded address, which would count
+  // the same campaign again: campaignStrip takes them off the address once, keeping the rest of the query and the hash (the
+  // view). The load's page view must be counted with them first, and gtag.js reads the address for it itself, when it has
+  // downloaded and runs the config call (measured, Round 279: a page_location handed to config or set does not reach the
+  // automatic page view, and send_page_view: false does not stop it, so our own page view would be a second one). So on the
+  // site the strip waits for the get call queued after the config, whose callback runs once the config has been run; for a
+  // gtag.js that does not load, its error; and for one that never answers, CAMPAIGN_WAIT. Everywhere else the tags come off at
+  // once. Until then a flag reading the query sees them, which is why the label memo's allow-list takes them (LMEMO_ON).
+  // The review: the identifiers other services add to a link (CLICK_ID: Facebook's fbclid, Instagram's igshid, Google's gclid,
+  // dclid, gbraid, wbraid and _gl, Microsoft's msclkid, TikTok's ttclid, X's twclid, Yandex's yclid, Mailchimp's mc_cid and
+  // mc_eid) name one click or one subscriber, so they leave the address at once, here, before anything reads it (gtag.js's
+  // config included), and never ride a copied link (shareTag). Both sets are matched in any case. GA_PAGE is the address
+  // without either and without the hash (a view's coordinates): every event's page_location (gaEvent)
+  const CLICK_ID = /^(?:fbclid|gclid|dclid|gbraid|wbraid|msclkid|ttclid|twclid|igshid|yclid|mc_cid|mc_eid|_gl)(?:=|$)/i;
+  const CAMPAIGN_TAG = /^utm_[a-z_]+(?:=|$)/i, CAMPAIGN_WAIT = 20000;
+  const addrKeep = (drop) => location.search.replace(/^\?/, '').split('&').filter((p) => p && !drop(p));
+  function addrStrip(drop) {
+    try {
+      const all = location.search.replace(/^\?/, '').split('&').filter((p) => p), keep = addrKeep(drop);
+      if (keep.length < all.length) history.replaceState(history.state, '', location.pathname + (keep.length ? '?' + keep.join('&') : '') + location.hash);
+    } catch (e) { /* a sandboxed frame: they stay (GA_PAGE never carries them) */ }
+  }
+  const campaignAny = (p) => CAMPAIGN_TAG.test(p) || CLICK_ID.test(p);
+  addrStrip((p) => CLICK_ID.test(p));
+  const campaignKeep = () => addrKeep(campaignAny);
+  const GA_PAGE = location.origin + location.pathname + (campaignKeep().length ? '?' + campaignKeep().join('&') : '');
+  let campaignDone = false;
+  function campaignStrip() {
+    if (campaignDone) return;
+    campaignDone = true;
+    addrStrip(campaignAny);
+  }
+  // The review: the property's Enhanced measurement counts a click on a link to another site (outbound clicks) or on a file
+  // (file downloads) with the link's whole address, and a card's links name what they are about (a parcel's property record
+  // names a home; FlightAware, VesselFinder and RailRat a flight, a ship and a train; a permit; a marker's PDF). So wherever the
+  // analytics can run, gaLinkQuiet, the first listener on the window in the capture phase (registered here, before gtag.js
+  // can load), stops a click or a middle click on any link but an in-page one (an href that starts with '#': the Credits
+  // words, which the page answers itself) before any other listener sees it, gtag.js's included, and leaves its default
+  // alone: the browser opens the link as it always did (its own target, a modifier's tab or window, a download). Nothing of
+  // the page's own listens for a click on such a link but the credit chip's, which folds the chip a task later: it is called
+  // from here. The app (no analytics) is untouched
+  function gaLinkQuiet(e) {
+    try {
+      const a = e.target && e.target.closest ? e.target.closest('a[href], area[href]') : null;
+      if (!a || (a.getAttribute('href') || '').charAt(0) === '#') return;
+      e.stopImmediatePropagation();
+      if (e.type === 'click' && a.closest('#creditchip')) setTimeout(() => creditFold('link'), 0);
+    } catch (err) { /* the click goes on as it would */ }
+  }
+  if (GA_ID && (ON_SITE || (DEV_LOCAL && /[?&]dev=1\b/.test(location.search)))) { window.addEventListener('click', gaLinkQuiet, true); window.addEventListener('auxclick', gaLinkQuiet, true); }
   if (GA_ID && ON_SITE) {
     window.dataLayer = window.dataLayer || [];
     window.gtag = function () { window.dataLayer.push(arguments); };
@@ -128,10 +188,58 @@
     window.gtag('js', new Date());
     window.gtag('set', { allow_google_signals: false, allow_ad_personalization_signals: false });
     window.gtag('config', GA_ID);
+    window.gtag('get', GA_ID, 'session_id', campaignStrip);   // Round 279: the page view has its address, tags and all (it sends nothing)
     const ga = document.createElement('script');
     ga.async = true; ga.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(GA_ID);
+    ga.onerror = campaignStrip;
+    setTimeout(campaignStrip, CAMPAIGN_WAIT);
     document.head.appendChild(ga);
+  } else campaignStrip();
+  // ---- Round 279 (F4): Google Analytics events, the website only. gaEvent(name, params) sends one GA4 event where the loader
+  // above runs (ON_SITE: never the app, never a dev host), and on a local dev host under ?dev=1 only into a window.gtag a test
+  // put there; anywhere else it does nothing. It never throws and never waits (gtag only pushes onto the dataLayer). What may
+  // go is fixed here: an event named in GA_EVENTS, parameters named in GA_PARAMS whose values are short lowercase words
+  // (GA_WORD), so no free text, no number, no coordinate and no name can ride one even by mistake, and page_location is always
+  // GA_PAGE, never the address of the moment, whose hash carries the view's coordinates. At most GA_EV.max a load. The events
+  // (the privacy policy's "which parts of the model people use"): share_open, the share card opened; share, a link copied or
+  // sent (method copy or native); screenshot, Save a Picture (method download or native); card_open, a card opened
+  // (content_type its kind: gaCard); search, a search run (never the words); select_content, a result taken (content_type
+  // its kind, method auto for the first result the search flies to, tap for a row or a destination); locate, the locate
+  // button (result found, declined or failed: never the fix, nor whether it is in the city); layer_toggle, a layer turned on or off after the
+  // city opened (layer, LAYER_KEYS' name; state on or off: gaLayers). GA_EV.card is the record of the card on the screen
+  // (a refresh of it is no new card) and GA_EV.layers the layers as they last stood
+  const GA_EVENTS = new Set(['share_open', 'share', 'screenshot', 'card_open', 'search', 'select_content', 'locate', 'layer_toggle']);
+  const GA_PARAMS = new Set(['method', 'content_type', 'result', 'layer', 'state']);
+  const GA_WORD = /^[a-z][a-z0-9_]{0,31}$/;
+  const GA_EV = { on: !!(GA_ID && ON_SITE), dev: DEV_LOCAL && /[?&]dev=1\b/.test(location.search), n: 0, max: 400, card: undefined, quiet: false, layers: null };
+  function gaEvent(name, params) {
+    try {
+      if (!GA_EV.on && !(GA_EV.dev && typeof window.gtag === 'function')) return false;
+      if (!GA_EVENTS.has(name) || GA_EV.n >= GA_EV.max) return false;
+      const p = { page_location: GA_PAGE };
+      if (params) for (const k of Object.keys(params)) { const v = params[k]; if (GA_PARAMS.has(k) && typeof v === 'string' && GA_WORD.test(v)) p[k] = v; }
+      GA_EV.n++;
+      window.gtag('event', name, p);
+      return true;
+    } catch (e) { return false; }
   }
+  // a card's renderer calls this first: an event when the card shows a record it did not show a moment ago (a card closed
+  // forgets its record: the observer beside vehinfoEl), never for the renderer's own refreshes. A card opened inside gaQuiet
+  // takes its record and says nothing: the near me card's rows, since that card opens only inside the city and anything
+  // opened from it would say so (a cooling center's card is reached only from there). Its refreshes keep the record, so they
+  // stay quiet too
+  function gaCard(kind, rec) {
+    if ((!GA_EV.on && !GA_EV.dev) || rec === GA_EV.card) return;
+    GA_EV.card = rec;
+    if (!GA_EV.quiet) gaEvent('card_open', { content_type: kind });
+  }
+  function gaQuiet(fn) {
+    const was = GA_EV.quiet;
+    GA_EV.quiet = true;
+    try { return fn(); } finally { GA_EV.quiet = was; }
+  }
+  // a search result or a destination taken: its kind (KIND_LABEL's key, route, address or destination) and how
+  function gaPick(kind, method) { gaEvent('select_content', { content_type: kind, method }); }
   const beaconSeen = new Set();
   let beaconErrs = 0;
   // Round 220 (the measurement round): beaconQuery composes a checkpoint's query and returns its URL without sending, counting
@@ -282,6 +390,27 @@
         KEPT.pending.clear();
       }, () => { KEPT.ready = true; KEPT.failed++; });
     }
+  }
+  // ---- Round 279 (F4): how many times this browser has visited the website. Kept as { n, t } in localStorage VISIT_KEY (the
+  // count and when the last counted visit began) and reported only as a bucket on the ready beacon (vc: 1, 2, 3 for three to
+  // five, 6 for six to twenty, 21 for more), never the count and never an id. The website only (ON_SITE): the app and every
+  // other host count nothing, keep nothing and send no vc (the app's privacy manifest declares no product interaction). A load
+  // that stands within VISIT_GAP of the moment the last counted visit began is the same visit (a reload, Reload Now, a death's
+  // reload). That window is fixed from the visit's start, which a Google Analytics session's is not (GA's ends after 30
+  // minutes without activity, however long it ran): a load more than 30 minutes after the counted one began counts a new
+  // visit even in the middle of a long one. Counted at Ready (build()), so a load that never stands counts nothing
+  const VISIT_KEY = 'philly3d.visits', VISIT_GAP = 30 * 60 * 1000;
+  const VISIT = { b: '' };   // b: this load's bucket, '' none (not the website, or nothing could be kept)
+  function visitBucket(n) { return n >= 21 ? 21 : n >= 6 ? 6 : n >= 3 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : ''; }
+  function visitCount(now) {
+    if (!ON_SITE) return '';
+    let n = 0, t = 0;
+    try { const s = JSON.parse(localStorage.getItem(VISIT_KEY) || 'null'); if (s && s.n >= 1) { n = Math.floor(s.n); t = +s.t || 0; } } catch (e) { n = 0; }
+    if (!n || !(now >= t && now - t < VISIT_GAP)) {
+      n = Math.min(n + 1, 99999);
+      try { localStorage.setItem(VISIT_KEY, JSON.stringify({ n, t: now })); } catch (e) { return ''; }   // nothing kept, nothing known (a private window that refuses storage)
+    }
+    return visitBucket(n);
   }
   // ---- the Graphics choice (Round 168, Mike: up the visuals and the performance on his iPhone). One setting per device,
   // three words in a strip at the top of the Layers panel: Smoother (the lighter city on a phone), Auto (the default: the
@@ -1017,9 +1146,17 @@
   // HUD, a tap, a saved picture, the ratio's rule and a measurement, none of which a street's lettering is fitted to.
   // Round 278's hatches join it by the same rule (airgrade, forest, peoplefeet, peoplereach, roofkit, streetpace): the air's
   // colours, the trees planted, the walkers' feet and reach, the rooftop kit and the eye's floor and pace.
+  // Round 279: a link's campaign tags join it (utm_source, utm_medium and the rest: CAMPAIGN_TAG) and, from the review, the
+  // click identifiers other services add (CLICK_ID's list), both in any case as those two match them, and none shaping
+  // anything at all. On the site the tags stand on the address until gtag.js has run its config (campaignStrip), long after
+  // this line, so a load from a shared or posted link would lose its kept fit without them; the identifiers are gone before
+  // it (the block after GA_ID) and join only so that a frame that could not take them off keeps its fit;
+  // and, with the landing page, landing (?landing=1 previews the phone routing in template.html's first script, ?landing=0 is the
+  // landing page's way back into the city): where the page is sent, never what it draws
   const LMEMO_SAMPLE = 50, LMEMO_WAIT = 500;
   const LMEMO_ON = typeof indexedDB !== 'undefined' && !!indexedDB && typeof BUILD_ID === 'string' && !/[?&]memo=0\b/.test(location.search)
-    && location.search.replace(/^\?/, '').split('&').every((kv) => !kv || /^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius|airgrade|forest|peoplefeet|peoplereach|roofkit|streetpace)(=|$)/.test(kv));
+    && location.search.replace(/^\?/, '').split('&').every((kv) => !kv || /^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius|airgrade|forest|peoplefeet|peoplereach|roofkit|streetpace|landing)(=|$)/.test(kv)
+      || /^(utm_[a-z_]+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|ttclid|twclid|igshid|yclid|mc_cid|mc_eid|_gl)(=|$)/i.test(kv));
   const LMEMO = { on: LMEMO_ON, key: LMEMO_ON ? [BUILD_ID, isTouch ? 't' : 'd', TIER, GFX.pick || ''].join('|') : '', hit: null, lm: 0, lq: 0,
     checked: 0, bad: 0, wrote: '', db: null };
   function lmemoDb() {
@@ -1653,6 +1790,7 @@
         fll: [...by].map((e) => e[0] + '.' + e[1].join('.')).join('_'), gw: Array.from(MEAS.gw, (v) => v || 0).join('.'), gi: MEAS.gi.join('_'),
         gy: [YLD.n, YLD.ms, YLD.max, YLD.afN, YLD.afMs].map(Math.round).join('.'), gf: [F.n, F.late, F.lo, F.hi, F.max, F.at, F.pend, F.cms, F.st].map(Math.round).join('.'),
         hd: R.hd, hn: R.hn, bl: HID.bail >= 0 ? HID.bail : '', cap: f(capField), db: f(dbField), gbf: f(famField), on: MEAS.on, an: MEAS.artNull, wn: LINK.err + MEAS.err, ix: f(() => PROBE4.ix) };   // Round 255: ix, the IndexedDB probe
+      { const vc = f(() => VISIT.b); if (vc) o.vc = vc; }   // Round 279: the website's visit bucket (VISIT: 1, 2, 3, 6 or 21), never sent by the app
       if (R.top) o.l5 = R.top;
       if (MEAS.pp) { o.pp = MEAS.pp; if (MEAS.ppk) o.ppk = MEAS.ppk; }   // part two: the link probe, on the loads that ran it
       return o;
@@ -18017,7 +18155,8 @@ vec2 wRing(vec2 rc, float tt) {
   // wherever astcOn can answer yes, a touch device on WebGL 2 with the extension, on the website as in the app. Until now a
   // website phone kept the webp unless ?astc=1, and every website iPhone in the beacons ran out of memory, one at tier 2;
   // the twins give back about 110 MB of its GPU and drop nothing. The price is the download (a twin is several times its
-  // half webp, and nginx sends .astc uncompressed; art/ is immutable for a year, so a second visit should not fetch one again
+  // half webp; nginx sent .astc uncompressed until Round 278's coda, which gzips it at level 1, all 167 from 77.5 to 46.9 MB on
+  // the wire; art/ is immutable for a year, so a second visit should not fetch one again
   // while the browser keeps its cache, which iOS Safari may evict). ?astc=0 still refuses every twin,
   // anywhere, and ?astc=1 still reads as on. A computer, and a phone without the extension, are exactly as before (astcOn)
   const ASTC_PICK = /[?&]astc=0\b/.test(location.search) ? '' : 'h4';
@@ -26599,6 +26738,7 @@ if (uOlLamp > 0.001) {
     pickedVeh = null; pickedStation = null; pickedTree = null; pickedPlane = null; pickedShip = null; pickedMarket = null; pickedMarker = null; pickedArt = null; pickedClosure = null; pickedTrain = null;
     pickedStop = null; pickedCivic = null; pickedNear = null;
     pickedBldg = { x: ax, y: ay, z: az, seq: ++BPICK.seq };
+    gaCard('museum_ship', pickedBldg);   // Round 279
     const ol = which === 'olympia';
     const rows = ol ? ['Protected cruiser, launched at San Francisco in 1892', "Commodore Dewey's flagship at the Battle of Manila Bay, May 1, 1898",
       'Brought the Unknown Soldier home from France in 1921', 'The oldest steel warship afloat, at the Independence Seaport Museum']
@@ -38190,6 +38330,7 @@ if (uOlLamp > 0.001) {
     return 'hsl(' + Math.round(s[0] * 360) + ',' + Math.round(s[1] * 100) + '%,' + Math.round((s[2] + 0.13) * 100) + '%)';
   }
   function treeCard(i) {
+    gaCard('tree', i);   // Round 279
     const ni = treeInv.ni[i];
     const g = ni >= 0 ? (TREE_NAMES.g[ni] || 0) : 0;
     const name = ni >= 0 ? TREE_NAMES.names[ni] : 'Shade Tree';
@@ -40324,7 +40465,7 @@ if (uOlLamp > 0.001) {
     else if (k === 'f') toggleLayers();
     else if (k === 'b') toggleIndego();
     else if (k === 'x') toggleFlights();
-    else if (k === 'h') toggleShips();
+    else if (k === 'h' && SHIPS_LIVE) toggleShips();   // Round 279: no key while the live ships are hidden
     else if (k === 'p') togglePlaces();
     else if (k === 'r') toggleTraffic();
     else if (k === 'g') toggleLightsLayer();
@@ -40446,11 +40587,11 @@ if (uOlLamp > 0.001) {
   // [title, rows]; a row is [control, sentence]; d for a computer, t for a phone
   const GUIDE_SLIDES = [
     ['Welcome to Philly3D', {
-      d: [['The city', 'Every building in Philadelphia at its measured height, with live transit, flights, ships, concerts, the real sun and the real weather.'],
+      d: [['The city', 'Every building in Philadelphia at its measured height, with live transit, flights, ' + (SHIPS_LIVE ? 'ships, ' : '') + 'concerts, the real sun and the real weather.'],
         ['These cards', 'Everything in the app, one card at a time. Use Back and Next, the dots or the arrow keys.'],
         ['Later', 'The ? button at the top brings this guide back any time.'],
         ['The edge', 'You can fly anywhere over the city and a little past its line. Everything beyond that is scenery.']],
-      t: [['The city', 'Every building in Philadelphia at its measured height, with live transit, flights, ships, concerts, the real sun and the real weather.'],
+      t: [['The city', 'Every building in Philadelphia at its measured height, with live transit, flights, ' + (SHIPS_LIVE ? 'ships, ' : '') + 'concerts, the real sun and the real weather.'],
         ['These cards', 'Everything in the app, one card at a time. Swipe, or tap the dots.'],
         ['Later', 'The ? button at the top brings this guide back any time.'],
         ['The edge', 'You can fly anywhere over the city and a little past its line. Everything beyond that is scenery.']] }],
@@ -40468,7 +40609,7 @@ if (uOlLamp > 0.001) {
         ['Sideways', 'Turn the phone sideways to explore. The pads stay faintly visible while you fly.']] }],
     ['Layers', {
       d: [['Layers button', 'Top bar, or the F key. Every row is a layer: click it to turn it on or off. The switch lights when it is on, the number shows what is live.'],
-        ['Keys', 'Each row has its letter: V transit, B bikes, X flights, H ships, K trains, M concerts, R traffic, U closures, G streetlights, J markers, O art, Y bus stops, Z rail stations, N street names, L landmark labels, P neighborhoods.'],
+        ['Keys', 'Each row has its letter: V transit, B bikes, X flights, ' + (SHIPS_LIVE ? 'H ships, ' : '') + 'K trains, M concerts, R traffic, U closures, G streetlights, J markers, O art, Y bus stops, Z rail stations, N street names, L landmark labels, P neighborhoods.'],
         ['Graphics', 'At the top of the Layers panel. Smoother keeps the flight quick and steady, Sharper draws at the highest resolution, and Auto balances the two.'],
         ['Reset Layers', 'Back to the default set.'],
         ['Explore', 'Eight favorite viewpoints in the Explore panel, plus search for any place.']],
@@ -40479,13 +40620,13 @@ if (uOlLamp > 0.001) {
     ['The live city', {
       d: [['SEPTA', 'Every tracked bus and street trolley at its live position. Click one for its route and how late it is running.'],
         ['Indego', 'Every bike-share dock with its live count of bikes. Click one for the station.'],
-        ['Flights and ships', 'Aircraft over the city and vessels on the Delaware, each at its live position. Click one for what it is.'],
+        SHIPS_LIVE ? ['Flights and ships', 'Aircraft over the city and vessels on the Delaware, each at its live position. Click one for what it is.'] : ['Flights', 'Aircraft over the city, each at its live position. Click one for what it is.'],
         ['Trains', 'Amtrak trains at their live positions on the real tracks, and PATCO trains over the Ben Franklin Bridge where its timetable puts them. Click one for its run.'],
         ['Traffic', 'Typical cars at PennDOT\'s measured volumes where the state counts and class averages elsewhere, swelling at rush hour and thinning at night.'],
         ['Streetlights', 'Every one of the city\'s 200,000 street lamps, lit at dusk.']],
       t: [['SEPTA', 'Every tracked bus and street trolley at its live position. Tap one for its route and how late it is running.'],
         ['Indego', 'Every bike-share dock with its live count of bikes. Tap one for the station.'],
-        ['Flights and ships', 'Aircraft over the city and vessels on the Delaware, each at its live position. Tap one for what it is.'],
+        SHIPS_LIVE ? ['Flights and ships', 'Aircraft over the city and vessels on the Delaware, each at its live position. Tap one for what it is.'] : ['Flights', 'Aircraft over the city, each at its live position. Tap one for what it is.'],
         ['Trains', 'Amtrak trains at their live positions on the real tracks, and PATCO trains over the Ben Franklin Bridge where its timetable puts them. Tap one for its run.'],
         ['Traffic', 'Typical cars at PennDOT\'s measured volumes where the state counts and class averages elsewhere, swelling at rush hour and thinning at night.'],
         ['Streetlights', 'Every one of the city\'s 200,000 street lamps, lit at dusk.']] }],
@@ -40546,7 +40687,7 @@ if (uOlLamp > 0.001) {
       '<p class="pick-intro">Pick the layers to start with. You can change them any time in the Layers panel.</p>' +
       '<div class="pick-quick" role="group" aria-label="Quick choices"><button type="button" class="pick-preset" data-preset="rec">Recommended</button><button type="button" class="pick-preset" data-preset="all">All</button><button type="button" class="pick-preset" data-preset="none">None</button></div>';
     for (const [name, keys] of PICK_GROUPS) {
-      const chips = keys.map((k) => {
+      const chips = keys.filter((k) => SHIPS_LIVE || k !== 'ships').map((k) => {   // Round 279: no ships chip while the live ships are hidden
         const b = document.getElementById(PICK_BTN[k]);
         if (!b || b.style.display === 'none') return '';
         const svg = b.querySelector('svg'), label = (b.querySelector('.ltext') || {}).textContent || k;
@@ -40766,7 +40907,7 @@ if (uOlLamp > 0.001) {
   function layerToggles() {
     return { septa: toggleTransit, indego: toggleIndego, flights: toggleFlights, ships: toggleShips, traffic: toggleTraffic, lights: toggleLightsLayer, streets: toggleStreets, labels: toggleLabels, places: togglePlaces, concerts: toggleConcerts, amtrak: toggleAmtrak, closures: toggleClosures, markers: toggleMarkers, art: toggleArt, stops: toggleStops, stations: toggleStations, civic: toggleCivic };
   }
-  const LAYER_DEFAULTS = { septa: true, indego: true, flights: true, ships: true, traffic: true, lights: true, streets: true, labels: false, places: true, concerts: true, amtrak: true, closures: true, markers: true, art: true, stops: false, stations: true, civic: false };
+  const LAYER_DEFAULTS = { septa: true, indego: true, flights: true, ships: SHIPS_LIVE, traffic: true, lights: true, streets: true, labels: false, places: true, concerts: true, amtrak: true, closures: true, markers: true, art: true, stops: false, stations: true, civic: false };
   const LAYER_MASK_V2 = 1024, LAYER_MASK_V3 = 4096, LAYER_MASK_V4 = 16384, LAYER_MASK_V5 = 131072;
   const CIVIC = { on: false };   // Round 135's layer: the flag now, the layer then
   const STOPS = { on: false, stations: true, ready: false, bus: [], rail: [], cells: new Map(), near: [], reconAt: 0, drawn: 0 };   // the transit stops' state (their section is after the markers)
@@ -40806,7 +40947,7 @@ if (uOlLamp > 0.001) {
     if ('septa' in f) SEPTA.on = !!f.septa;
     if ('indego' in f) INDEGO.on = !!f.indego;
     if ('flights' in f) FLIGHTS.on = !!f.flights;
-    if ('ships' in f) SHIPS.on = !!f.ships;
+    if ('ships' in f) SHIPS.on = SHIPS_LIVE && !!f.ships;   // Round 279: a link's ships bit is read and, with no source, does nothing
     if ('traffic' in f) TRAFFIC.on = !!f.traffic;
     if ('lights' in f) LIGHTS.on = !!f.lights;
     if ('streets' in f) { stOn = !!f.streets; if (stMesh) stMesh.visible = stOn; }
@@ -40831,6 +40972,7 @@ if (uOlLamp > 0.001) {
   }
   function savePrefs() {
     if (!prefsReady) return;   // the init syncs run before the seed and must not clobber the blob
+    gaLayers();   // Round 279
     clearTimeout(prefsTimer);
     prefsTimer = setTimeout(writePrefs, 500);
   }
@@ -40838,10 +40980,22 @@ if (uOlLamp > 0.001) {
     // layer flags only: the clock is never remembered (Mike: every load is the exact time
     // in Philadelphia), and only a copied link carries a pinned clock
     const o = layerFlags();
+    // Round 279 (the review): no ships flag is written while there is no ships source, so the day SHIP_FEED returns no
+    // saved blob holds the layer off; a blob saved before (ships true or false) is still read, and does nothing
+    if (!SHIPS_LIVE) delete o.ships;
     try { keepSet(PREFS_KEY, JSON.stringify(o)); } catch (e) { }
   }
   function loadPrefs() {
     try { const s = localStorage.getItem(PREFS_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; }
+  }
+  // Round 279 (F4): a layer_toggle event for each layer that changed since the layers last stood (GA_EV.layers, first taken as
+  // the city opened: prefsReady), from every row's sync, so the panel's rows, the keys, the first-run picker and Reset Layers
+  // all count, and the saved layers and a link's layers seeded before the city opened never do
+  function gaLayers() {
+    if (!GA_EV.on && !GA_EV.dev) return;
+    const f = layerFlags(), was = GA_EV.layers;
+    GA_EV.layers = f;
+    if (was) for (const k of LAYER_KEYS) if (f[k] !== was[k]) gaEvent('layer_toggle', { layer: k, state: f[k] ? 'on' : 'off' });
   }
   function clearPrefs() {
     clearTimeout(prefsTimer);
@@ -40947,12 +41101,22 @@ if (uOlLamp > 0.001) {
   let shareNoteT = 0;
   const SITE_URL = IN_APP ? 'https://philly3d.com/' : location.origin + location.pathname;   // Round 154: the app shares the site's links, never its own origin
   const shareQuery = () => {   // the app's query holds only what the page itself put there (the skyline theme, the crown bands)
-    if (!IN_APP) return location.search.replace(/[?&](?:abtrial|credit)=[^&#]*/g, '').replace(/[?&](?:cold|coldms|probe)=[^&#]*/g, '').replace(/[?&]gfx=[^&#]*/g, '').replace(/^&/, '?');   // Round 168: a ?gfx= test pin is this device's, never the link's; Round 229: nor do ?cold= and ?probe= (a copied link must never salt another device's shaders), nor ?coldms= (the review: it would have the other device read cold and probe, and beacon both as a visitor's); Round 277: nor ?abtrial= (a copied link must never run a cost trial on another device), nor ?credit=0 (nor hide the map's credit on another screen)
+    if (!IN_APP) return location.search.replace(/[?&](?:abtrial|credit|landing)=[^&#]*/g, '').replace(/[?&](?:cold|coldms|probe)=[^&#]*/g, '').replace(/[?&]gfx=[^&#]*/g, '').replace(/^&/, '?');   // Round 168: a ?gfx= test pin is this device's, never the link's; Round 229: nor do ?cold= and ?probe= (a copied link must never salt another device's shaders), nor ?coldms= (the review: it would have the other device read cold and probe, and beacon both as a visitor's); Round 277: nor ?abtrial= (a copied link must never run a cost trial on another device), nor ?credit=0 (nor hide the map's credit on another screen); Round 279: nor ?landing= (?landing=0 would keep another phone in the city it cannot hold, ?landing=1 would send another phone to the landing page)
     const u = new URLSearchParams(location.search), o = new URLSearchParams();
     for (const k of ['lights', 'bands']) if (u.has(k)) o.set(k, u.get(k));
     const t = o.toString(); return t ? '?' + t : '';
   };
-  function shareLink() { return SITE_URL + '#' + viewState(true); }
+  // Round 279 (F4): a shared link tells the site's analytics it was shared, and how: utm_source=share, utm_medium copy (Copy
+  // Link, and the card's field a person may copy by hand) or native (the share sheet), and utm_content=app from inside the app,
+  // which has no analytics of its own. Any campaign tag or click identifier the query already held goes first (CAMPAIGN_TAG's
+  // and CLICK_ID's, with a value or bare, in any case; the boot block has normally taken them off the address already), so a
+  // link passed on is counted as the newest share, never the first one's campaign, and carries nobody's click. The arriving
+  // page reads the tags into its page view and takes them off its address (the block after the loader)
+  function shareTag(q, medium) {
+    const s = q.replace(/[?&](?:utm_[a-z_]+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|ttclid|twclid|igshid|yclid|mc_cid|mc_eid|_gl)(?:=[^&#]*)?(?=[&#]|$)/gi, '').replace(/^&/, '?');
+    return s + (s ? '&' : '?') + 'utm_source=share&utm_medium=' + medium + (IN_APP ? '&utm_content=app' : '');
+  }
+  function shareLink(medium) { return SITE_URL + shareTag('', medium || 'copy') + '#' + viewState(true); }
   function sharePlaceName(x, z) {
     // the nearest neighborhood the baked places layer knows, so the card says where this is.
     // PLACES.nb is { names, l }, l being name index, x, z and a height per entry, stride 4
@@ -40997,8 +41161,9 @@ if (uOlLamp > 0.001) {
     if (shareUrlEl.value !== u && document.activeElement !== shareUrlEl) shareUrlEl.value = u;
   }
   if (shareCopyBtn) shareCopyBtn.addEventListener('click', async () => {
-    const u = shareLink();
+    const u = shareLink('copy');
     shareUrlEl.value = u;
+    gaEvent('share', { method: 'copy' });   // Round 279
     try {
       await navigator.clipboard.writeText(u);
       shareNote('Copied');
@@ -41013,14 +41178,14 @@ if (uOlLamp > 0.001) {
   if (shareNativeBtn && navigator.share) {
     shareNativeBtn.style.display = '';
     shareNativeBtn.addEventListener('click', () => {
-      const u = shareLink();
+      const u = shareLink('native');
       navigator.share({ title: 'Philly3D', text: 'A view over ' + sharePlaceName(camera.position.x, camera.position.z), url: u })
-        .catch(() => { });
+        .then(() => { gaEvent('share', { method: 'native' }); }, () => { });   // Round 279: counted once the sheet has sent it (a cancel rejects)
     });
   }
   if (btnShare) btnShare.addEventListener('click', () => {
     const open = openPanel('share');
-    if (open) { shareRefresh(); shareNoteEl.classList.remove('on'); }
+    if (open) { shareRefresh(); shareNoteEl.classList.remove('on'); gaEvent('share_open'); }   // Round 279
   });
   function closePanels() {
     const n = openPanelName();
@@ -41081,6 +41246,12 @@ if (uOlLamp > 0.001) {
   const btnTransit = document.getElementById('btnTransit');
   const vehinfoEl = document.getElementById('vehinfo');
   const vehinfoBody = document.getElementById('vehinfoBody');
+  // Round 279: a card closed forgets the record it showed (gaCard), however it closed (the X, a layer turned off, a vehicle
+  // gone), so the same bus opened again is a card opened again. Read at the callback, after the task that closed it: a
+  // task that hides the card and shows another keeps it shown
+  if ((GA_EV.on || GA_EV.dev) && typeof MutationObserver === 'function') {
+    try { new MutationObserver(() => { if (vehinfoEl.hidden) GA_EV.card = undefined; }).observe(vehinfoEl, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) { /* no observer: a reopened card of the same record goes uncounted */ }
+  }
   // Round 165: every card on an anchor is placed here. It stands on its point (bottom centre) but never past the window:
   // in the iOS app, in landscape, the near me card over the "You are here" mark was taller than the room above the mark
   // and lost its top under the screen's edge, so a card that would cross an edge slides back inside it, the safe area's
@@ -41243,6 +41414,7 @@ if (uOlLamp > 0.001) {
     else viaJsonp();
   }
   function septaCard(v) {
+    gaCard(v.kind === 'bus' ? 'bus' : 'trolley', v);   // Round 279
     const late = v.info.late;
     const status = (late == null || isNaN(late) || late >= 900) ? '' :
       late > 0 ? late + ' Min Late' : late < 0 ? (-late) + ' Min Early' : 'On Time';
@@ -41317,6 +41489,7 @@ if (uOlLamp > 0.001) {
       .then((r) => (r.ok ? r.json() : null)).then((d) => (d && Array.isArray(d.rows) ? d.rows : null)).catch(() => null);
   }
   function bldgCard(st) {
+    gaCard('building', st);   // Round 279: Glory's own card (st.biz) too, since a kind of one would say which
     if (st.biz) { gloryCard(st); return; }
     const tag = '<span class="vroute" style="background:#55636b">Property</span>';
     if (st.loading) { vehinfoBody.innerHTML = tag + '<span class="vdest">Looking up this building</span>'; return; }
@@ -41417,6 +41590,7 @@ if (uOlLamp > 0.001) {
     pickedVeh = null; pickedStation = null; pickedTree = null; pickedPlane = null; pickedShip = null; pickedMarket = null; pickedMarker = null; pickedArt = null; pickedClosure = null; pickedTrain = null;
     pickedStop = null; pickedCivic = null; pickedNear = null;
     pickedBldg = { x: ax, y: ay, z: az, seq: ++BPICK.seq };
+    gaCard('museum_ship', pickedBldg);   // Round 279
     const rows = ['Iowa class battleship, launched at the Philadelphia Navy Yard on December 7, 1942', 'Served in World War II, Korea, Vietnam and off Lebanon',
       'A museum ship on the Camden waterfront since 2001', 'Battleship New Jersey Museum and Memorial, Camden, New Jersey'];
     vehinfoBody.innerHTML = '<span class="vroute" style="background:#5d6a74">Museum Ship</span><span class="vdest">USS New Jersey (BB-62)</span>' +
@@ -41882,45 +42056,77 @@ if (uOlLamp > 0.001) {
     ball.translate(0, 3.6, 0);
     return septaMerge([septaColored(cone, 0.78, 0.78, 0.78), septaColored(ball, 1, 1, 1)]);
   }
+  // Round 279 (the phone-and-profit plan's F1): the vehicles' badge is a pictogram of our own, never SEPTA's logo (Rounds
+  // 17 to 278 drew the agency's mark here, a trademark used in a product that may earn money). Two cells side by side, the
+  // badge's cream casing and dark rim as before, a bus from the front in the left cell and a street trolley under its wire
+  // on its rails in the right, both in the layer's own blue and red. One texture and one mesh still: the badge geometry
+  // carries the trolley's cell on a second quad back to back with the bus's (septaBadgeGeom), and a trolley's instance is
+  // turned a half turn about its own up axis (_sqBT), so the face toward the eye is its own and the other is culled. The
+  // canvas keeps the old badge's 256 by 320 (no megabyte added on any tier): each cell is drawn at half its width
+  // (setTransform 0.5 across) and the quad stretches it back, 128 texels across a badge a phone draws 40 to 80 pixels wide
+  const BADGE_BLUE = '#1f4fa3', BADGE_RED = '#f14728', BADGE_INK = '#22201c', BADGE_CREAM = '#fdfbf6';
   function septaBadgeTexture() {
-    // bus pins wear the SEPTA mark: a marker badge drawn once into a canvas —
-    // official geometry from the agency's logo SVG (Wikimedia SEPTA.svg, 500x369
-    // box), Path2D-filled under the badge's rounded frame + pointer tip
     const cv = document.createElement('canvas');
     cv.width = 256; cv.height = 320;
     const g = cv.getContext('2d');
-    const bw = 240, bh = 200, bx = 8, by = 8, rad = 34;
-    const rr = () => {
-      g.beginPath();
-      g.moveTo(bx + rad, by);
-      g.arcTo(bx + bw, by, bx + bw, by + bh, rad);
-      g.arcTo(bx + bw, by + bh, bx, by + bh, rad);
-      g.arcTo(bx, by + bh, bx, by, rad);
-      g.arcTo(bx, by, bx + bw, by, rad);
+    const bw = 240, bh = 200, by = 8, rad = 34;
+    const rrect = (x0, y0, w, h, r) => { g.beginPath(); g.moveTo(x0 + r, y0); g.arcTo(x0 + w, y0, x0 + w, y0 + h, r); g.arcTo(x0 + w, y0 + h, x0, y0 + h, r); g.arcTo(x0, y0 + h, x0, y0, r); g.arcTo(x0, y0, x0 + w, y0, r); g.closePath(); };
+    const disc = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+    for (let cell = 0; cell < 2; cell++) {
+      g.setTransform(0.5, 0, 0, 1, cell * 128, 0);     // each cell drawn in the old badge's 256 by 320 frame, half width
+      const o = 0, bx = o + 8;
+      g.fillStyle = BADGE_CREAM;
+      g.strokeStyle = 'rgba(28,26,22,0.6)';
+      g.lineWidth = 7;
+      g.beginPath();                                   // pointer tip first, badge overlaps it
+      g.moveTo(o + 128 - 30, by + bh - 6);
+      g.lineTo(o + 128, 312);
+      g.lineTo(o + 128 + 30, by + bh - 6);
       g.closePath();
-    };
-    g.fillStyle = '#fdfbf6';
-    g.strokeStyle = 'rgba(28,26,22,0.6)';
-    g.lineWidth = 7;
-    g.beginPath();                                   // pointer tip first, badge overlaps it
-    g.moveTo(128 - 30, by + bh - 6);
-    g.lineTo(128, 312);
-    g.lineTo(128 + 30, by + bh - 6);
-    g.closePath();
-    g.fill(); g.stroke();
-    rr(); g.fill(); g.stroke();
-    const s2 = (bw - 40) / 500;
-    g.translate(bx + 20, by + (bh - 369.109 * s2) / 2);
-    g.scale(s2, s2);
-    g.fillStyle = '#f14728';
-    g.fill(new Path2D('M441.775,14.666H340.441L180.888,127.332h148.665l115.779,115.333L333.556,355.107h108.22c25.555,0,44.221-25.332,44.221-43.331V58.221C485.996,39.998,467.33,14.666,441.775,14.666z'));
-    g.fill(new Path2D('M206.443,137.998H192.22l87.111,87.107c4.001,3.338,7.11,7.336,13.999,6.893h14.89l-87.555-86.889C216.665,140.664,213.776,137.998,206.443,137.998z'));
-    g.fillStyle = '#1f4fa3';
-    g.fill(new Path2D('M58.666,355.107h101.111l159.554-112.219H170.887L54.666,127.332L167.11,14.666H58.666c-25.778,0-44,25.332-44,43.776v253.555C14.666,329.775,32.888,355.107,58.666,355.107z'));
+      g.fill(); g.stroke();
+      rrect(bx, by, bw, bh, rad); g.fill(); g.stroke();
+      const c = o + 128;
+      if (cell === 0) {   // the bus, from the front: body, destination sign, windscreen, the red band, lamps, wheels
+        g.fillStyle = BADGE_INK; g.fillRect(c - 46, 166, 20, 20); g.fillRect(c + 26, 166, 20, 20);
+        g.fillStyle = BADGE_BLUE; rrect(c - 58, 34, 116, 138, 18); g.fill();
+        g.fillStyle = BADGE_INK; rrect(c - 42, 44, 84, 14, 4); g.fill();
+        g.fillStyle = BADGE_CREAM; rrect(c - 46, 64, 92, 50, 7); g.fill();
+        g.fillStyle = BADGE_RED; g.fillRect(c - 58, 122, 116, 11);
+        g.fillStyle = BADGE_CREAM; disc(c - 38, 150, 8); disc(c + 38, 150, 8);
+        g.fillStyle = BADGE_BLUE; g.fillRect(c - 70, 66, 12, 5); g.fillRect(c + 58, 66, 12, 5); g.fillRect(c - 70, 66, 5, 22); g.fillRect(c + 65, 66, 5, 22);   // the mirrors
+      } else {            // the street trolley: its wire, its pole, a rounded cab, windscreen, the red band, lamps, its rails
+        g.strokeStyle = BADGE_INK; g.lineCap = 'round';
+        g.lineWidth = 7; g.beginPath(); g.moveTo(c - 72, 26); g.lineTo(c + 72, 26); g.stroke();
+        g.strokeStyle = BADGE_BLUE; g.lineWidth = 6; g.beginPath(); g.moveTo(c - 6, 52); g.lineTo(c + 22, 28); g.stroke();
+        g.fillStyle = BADGE_INK; g.fillRect(c - 44, 166, 18, 12); g.fillRect(c + 26, 166, 18, 12);
+        g.fillStyle = BADGE_BLUE; rrect(c - 54, 50, 108, 120, 26); g.fill();
+        g.fillStyle = BADGE_CREAM; rrect(c - 42, 66, 84, 46, 10); g.fill();
+        g.fillStyle = BADGE_RED; g.fillRect(c - 54, 120, 108, 11);
+        g.fillStyle = BADGE_CREAM; disc(c - 34, 148, 8); disc(c + 34, 148, 8);
+        g.strokeStyle = BADGE_INK; g.lineWidth = 8; g.lineCap = 'butt'; g.beginPath(); g.moveTo(c - 76, 184); g.lineTo(c + 76, 184); g.stroke();
+      }
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
     const tex = new THREE.CanvasTexture(cv);
     tex.encoding = THREE.sRGBEncoding;
     tex.anisotropy = anisoOf(4);
     return tex;
+  }
+  function septaBadgeGeom() {   // the bus's quad facing +z on the left cell, the trolley's back to back with it on the right
+    const qa = new THREE.PlaneGeometry(4.6, 5.75).translate(0, 2.95, 0), qb = new THREE.PlaneGeometry(4.6, 5.75).rotateY(Math.PI).translate(0, 2.95, 0);
+    const g = new THREE.BufferGeometry(), pos = new Float32Array(24), nrm = new Float32Array(24), uv = new Float32Array(16);
+    [qa, qb].forEach((q, j) => {
+      pos.set(q.attributes.position.array, j * 12); nrm.set(q.attributes.normal.array, j * 12);
+      const u = q.attributes.uv.array;
+      for (let k = 0; k < 4; k++) { uv[j * 8 + k * 2] = (u[k * 2] + j) * 0.5; uv[j * 8 + k * 2 + 1] = u[k * 2 + 1]; }
+    });
+    const ia = qa.index.array;
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex([...ia, ...Array.from(ia, (v) => v + 4)]);
+    qa.dispose(); qb.dispose();
+    return g;
   }
   // ---- the half-mile rule (Round 82, Mike): everything that stands on the ground, the SEPTA vehicles
   // and badges, the Indego docks, the Amtrak trains, the closures' drums, cones and pins, the marker
@@ -42289,6 +42495,7 @@ float pinOccGate() {
     g.fillStyle = '#fdfbf6';
     g.fillRect(84, 150, 88, 24); g.fillRect(112, 74, 32, 76); g.fillRect(96, 58, 64, 16);
   };
+  const _sqBT = new THREE.Quaternion(), _sqFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);   // Round 279: a trolley's badge shows its own cell
   const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sqB = new THREE.Quaternion(), _sp = new V3(), _ss = new V3(), _sc = new THREE.Color(), _sup = new V3(0, 1, 0), _ssv = new V3();
   const _kqB = new THREE.Quaternion();   // the ground pins' billboard pose
   function updateTransit(now, dt) {
@@ -42306,6 +42513,7 @@ float pinOccGate() {
     const lampK = BUS_LAMPS ? lampUniform.value : 0;   // Round 277: the lamps' photocell; by day no lamp is written and nothing is drawn
     busObstClear();
     _sqB.copy(camera.quaternion);                      // badges billboard the camera
+    _sqBT.copy(_sqB).multiply(_sqFlip);                // a trolley's: turned a half turn about its own up, its cell toward the eye
     septaVeh.forEach((v) => {
       const k = v.t0 ? Math.min(1, (now - v.t0) / (SEPTA_POLL + 1500)) : 1;
       v.x = v.fx + (v.tx - v.fx) * k;
@@ -42398,17 +42606,16 @@ float pinOccGate() {
         if (lampK > 0.02) busLampPut(v.kind, v.dx, v.gy + 0.22, v.dz, v.yaw, lampK, si);   // Round 277: its head and tail lamps, on the body as this matrix draws it
         septaPickS[si++] = v;
       }
-      // floating marker, scaled with distance so it stays findable: buses fly
-      // the SEPTA-badge billboard, trolleys keep the line-colored lollipop pin
-      // every vehicle — bus, trolley, el — wears the SEPTA badge now: the
-      // line-colored lollipops read as a different system from the air
+      // floating marker, scaled with distance so it stays findable: every vehicle
+      // wears the cream badge (the line-colored lollipops read as a different
+      // system from the air), a bus its bus and a trolley its trolley (Round 279)
       if (bi < 1024 && pinNear(v.dx, v.gy + spec.h + 0.6, v.dz)) {
         const py0 = v.gy + spec.h + 0.6;
         _sp.set(v.dx, py0, v.dz);
         const s = pinScaleAt(camera.position.distanceTo(_sp), 14) * pinRise(v, now);
         _sp.y += Math.sin(now * 0.003 + v.bobP) * 0.5 * Math.min(s, 2);
         _ss.set(s, s, s);
-        _sm.compose(_sp, _sqB, _ss);
+        _sm.compose(_sp, v.kind === 'trolley' ? _sqBT : _sqB, _ss);
         septaBadge.setMatrixAt(bi, _sm);
         septaPickB[bi++] = v;
       }
@@ -42451,7 +42658,8 @@ float pinOccGate() {
   const copyLabel = btnCopyLink.textContent;
   btnCopyLink.addEventListener('click', () => {
     updateHash(performance.now(), true);   // the link carries this pose, not the last 500 ms tick
-    const url = SITE_URL + shareQuery() + '#' + viewState(true);   // with the pinned clock, if any
+    const url = SITE_URL + shareTag(shareQuery(), 'copy') + '#' + viewState(true);   // with the pinned clock, if any (Round 279: and the share's campaign tags, shareTag)
+    gaEvent('share', { method: 'copy' });   // Round 279
     const done = () => { btnCopyLink.textContent = 'Copied'; setTimeout(() => { btnCopyLink.textContent = copyLabel; }, 1500); };
     const legacy = () => {
       // no async clipboard (plain http, older WebKit): select a throwaway field and copy
@@ -43112,7 +43320,7 @@ float pinOccGate() {
             }
             if (!show) continue;
             const at = us.homeAway === 'home' ? 'Home' : 'Away';
-            games.push({ id, start, k, live, pre, us: us.team.abbreviation, uscore: us.score, them: them && them.team ? them.team.abbreviation : '', tscore: them ? them.score : '', color: us.team.color, logo: us.team.logo || '', at, detail: detail ? detail + ', ' + at : at });
+            games.push({ id, start, k, live, pre, us: us.team.abbreviation, uscore: us.score, them: them && them.team ? them.team.abbreviation : '', tscore: them ? them.score : '', color: us.team.color, at, detail: detail ? detail + ', ' + at : at });
           }
         });
         SCORES.fails = ok ? 0 : SCORES.fails + 1;
@@ -43130,7 +43338,6 @@ float pinOccGate() {
       const el = document.createElement('div');
       el.className = 'lbl score' + (g.live ? '' : (g.pre ? ' pre' : ' final'));
       const ok = /^[0-9a-f]{6}$/i.test(g.color || '');
-      const logo = /^https:\/\/[a-z0-9.-]*espncdn\.com\//i.test(g.logo || '') ? '<img class="logo" alt="" src="' + septaEsc(g.logo) + '" onerror="this.remove()">' : '';
       // a game that has not started has no score to show: the matchup reads vs at home, at away
       const head = g.pre ? (g.us + (g.at === 'Home' ? ' vs ' : ' at ') + g.them)
         : (g.us + ' ' + g.uscore + ', ' + g.them + ' ' + g.tscore);
@@ -43139,7 +43346,7 @@ float pinOccGate() {
         el.className = 'lbl score pn' + (g.live ? ' live' : (g.pre ? ' pre' : ' final')) + (isTouch ? ' tch' : '');
         el.style.setProperty('--team', '#' + hex); el.style.setProperty('--tint', teamTint(hex));
         el.innerHTML = scoreCardHTML(g) + (g.id ? EVENT_X.replace('<button ', '<button data-kind="s" data-i="' + i + '" ') : '');
-      } else el.innerHTML = logo + '<span class="txt"><span class="live"></span>' + septaEsc(head) + '<br>' + septaEsc(g.detail) + '</span>' + (g.id ? EVENT_X.replace('<button ', '<button data-kind="s" data-i="' + i + '" ') : '');
+      } else el.innerHTML = '<span class="txt"><span class="live"></span>' + septaEsc(head) + '<br>' + septaEsc(g.detail) + '</span>' + (g.id ? EVENT_X.replace('<button ', '<button data-kind="s" data-i="' + i + '" ') : '');
       if (ok && !PLACARDS_NEW) el.style.borderColor = '#' + g.color;
       if (g.hidden) el.style.display = 'none';
       labelsRoot.appendChild(el);
@@ -43604,9 +43811,10 @@ float pinOccGate() {
       el.type = 'button';
       el.className = 'srow';
       el.textContent = e.name + ', ' + KIND_LABEL[e.kind];
-      el.addEventListener('click', () => searchGoToLocal(e));
+      el.addEventListener('click', () => { gaPick(e.kind, 'tap'); searchGoToLocal(e); });
       searchOut.appendChild(el);
     }
+    gaPick(hits[0].kind, 'auto');
     searchGoToLocal(hits[0]);
     return true;
   }
@@ -43628,15 +43836,17 @@ float pinOccGate() {
       el.type = 'button';
       el.className = 'srow';
       el.textContent = v.routeLabel + ' To ' + (v.info.dest || 'Unknown') + (v.info.next ? ', Next: ' + v.info.next : '');
-      el.addEventListener('click', () => searchGoToBus(v));
+      el.addEventListener('click', () => { gaPick('route', 'tap'); searchGoToBus(v); });
       searchOut.appendChild(el);
     }
+    gaPick('route', 'auto');
     searchGoToBus(live[0]);
     return true;
   }
   function searchSubmit() {
     const qy = searchInput.value.trim();
     if (!qy || searchBusy) return;
+    gaEvent('search');   // Round 279: that a search ran, never its words
     document.getElementById('searchHome').hidden = true;
     septaSetFilter(null);                    // a new query drops the route filter; a route hit sets it again
     const rid = qy.toUpperCase().replace(/^(ROUTE|RT|BUS)\s+/, '');
@@ -43665,9 +43875,10 @@ float pinOccGate() {
           el.type = 'button';
           el.className = 'srow';
           el.textContent = searchShortName(r.display_name);
-          el.addEventListener('click', () => searchGoTo(+r.lat, +r.lon, el.textContent));
+          el.addEventListener('click', () => { gaPick('address', 'tap'); searchGoTo(+r.lat, +r.lon, el.textContent); });
           searchOut.appendChild(el);
         }
+        gaPick('address', 'auto');
         searchGoTo(+rows[0].lat, +rows[0].lon, searchShortName(rows[0].display_name));
       })
       .catch(() => {
@@ -44666,7 +44877,7 @@ float pinOccGate() {
     const septaArt = VART ? septaArtGeom() : null;   // the realism pass: the liveries (transitArtMaterial), a variant a vehicle
     septaSolid = new THREE.InstancedMesh(septaArt || septaVehGeom(true), septaArt ? transitArtMaterial(true) : bodyMat, 1600);
     if (septaArt) { septaVar = new THREE.InstancedBufferAttribute(new Float32Array(1600), 1).setUsage(THREE.DynamicDrawUsage); septaArt.setAttribute('aVar', septaVar); }
-    septaBadge = new THREE.InstancedMesh(new THREE.PlaneGeometry(4.6, 5.75).translate(0, 2.95, 0), badgeMat, 1024);
+    septaBadge = new THREE.InstancedMesh(septaBadgeGeom(), badgeMat, 1024);
     for (const m of [septaSolid, septaBadge]) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.count = 0;
@@ -44699,6 +44910,15 @@ float pinOccGate() {
   // fleet: fixed docks on their real sidewalks, each rack filled with its
   // actual bikes — classic and electric — and a count badge overhead. Same
   // hostname gate as SEPTA: silently absent under the claude.ai artifact CSP.
+  // Round 279 (the clean feed profile) looked again: this is the end of Indego's
+  // own published station feed (www.rideindego.com/stations/json/, the link on
+  // rideindego.com/about/data, redirects 302 then 307 to it), so it stays; the
+  // redirect itself carries no CORS header, so the page keeps the end address.
+  // The GBFS twin (gbfs.bcycle.com/bcycle_indego/gbfs.json, CORS-open, about a
+  // sixth of the bytes a poll) states no licence either and lacks the e-bikes'
+  // batteries; neither feed names terms for use in a product that may earn
+  // money, and the rideindego.com terms reserve commercial use of the Website to
+  // their approval, so a switch waits on Mike and Indego's written word.
   const INDEGO_URL = 'https://bts-status.bicycletransit.workers.dev/phl';
   const INDEGO_POLL = 60000;                        // the feed itself is cached 60 s
   const INDEGO_CAP = { st: 400, bk: 2600 };
@@ -44888,6 +45108,7 @@ float pinOccGate() {
       .catch(() => { clearTimeout(tm); INDEGO.busy = false; indegoFail(); });
   }
   function indegoCard(st) {
+    gaCard('indego', st);   // Round 279
     const lines = [st.classic + ' Classic, ' + st.ebikes + ' Electric, ' + st.docksOpen + (st.docksOpen === 1 ? ' Dock Open' : ' Docks Open')];
     if (st.eAvg != null) lines.push('E-Bikes Average ' + st.eAvg + '% Charge');
     if (!st.act) lines.push('Station Unavailable');
@@ -45085,6 +45306,7 @@ float pinOccGate() {
       const vp = viewpoints[viewpoints.length - 1];
       const row = document.querySelector('[data-stop="' + s[0] + '"]');
       if (row) row.addEventListener('click', () => {
+        gaPick('destination', 'tap');   // Round 279
         tourStop();
         vp.fn();
         closePanels();   // let the chosen view fill the screen on every device
@@ -45213,33 +45435,23 @@ float pinOccGate() {
     const a = e.target && e.target.closest ? e.target.closest('a') : null;
     if (!a) return;
     if (a.id === 'creditMore') { e.preventDefault(); openAbout(); }   // the Credits word: the About panel names every source
-    setTimeout(() => creditFold('link'), 0);   // a task later, so the OpenStreetMap link's own opening is never cut short
+    setTimeout(() => creditFold('link'), 0);   // a task later, so the OpenStreetMap link's own opening is never cut short (on the site gaLinkQuiet does it, Round 279)
   });
 
 
   // ---------------------------------------------------------------- live flights
   // Real ADS-B traffic over the city and into PHL, from the adsb.fi community
-  // feed (open data, but no CORS headers), fetched through a passthrough.
-  // Aug 2026: the free public passthroughs have all but died out (allorigins
-  // and codetabs 522 from dead backends, corsproxy.io paywalled), so the
-  // reliable path is a personal proxy. Since Round 31 that's Mike's own VPS:
-  // nginx on philly3d.com fronts the same adsb.fi query with an 8 s shared
-  // cache and ACAO *, feeding this page on BOTH homes (philly3d.com is
-  // same-origin; GitHub Pages rides the CORS header). 10 s cadence. If that
-  // box ever goes away, flight-proxy-worker.js is the paste-ready fallback.
+  // feed (open data, but no CORS headers), fetched through a proxy. Since
+  // Round 31 that's Mike's own VPS: nginx on philly3d.com fronts the adsb.fi
+  // query with an 8 s shared cache and ACAO *, feeding the site (same-origin)
+  // and the app. 10 s cadence. If that box ever goes away,
+  // flight-proxy-worker.js is the paste-ready fallback. Round 279 deleted the
+  // public passthroughs that stood in rotation behind it (allorigins, codetabs:
+  // dead since Aug 2026, and third parties a product must not route through).
   // Silent under the artifact CSP like every live layer.
   const FLIGHT_PROXY = 'https://philly3d.com/adsb';
-  const FLIGHT_TGT = 'https://opendata.adsb.fi/api/v2/lat/39.872/lon/-75.241/dist/30';
-  // the public passthroughs stay in rotation behind the proxy slot: dead as of
-  // Aug 2026 but they have a habit of resurrecting — rotate to the next after
-  // two straight failures (one blip on the proxy must not walk the whole dead
-  // list, ~50 s of dead reckoning) and stay with whichever answers
-  const FLIGHT_HOSTS = [
-    FLIGHT_PROXY,
-    'https://api.allorigins.win/raw?url=' + encodeURIComponent(FLIGHT_TGT),
-    'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(FLIGHT_TGT),
-  ].filter(Boolean);
-  const FLIGHTS = { on: true, ok: false, fails: 0, hostFails: 0, nextT: 0, busy: false, host: 0 };
+  const FLIGHT_GIVE = 9;   // misses before the poll slows to every 3 min (three rounds of the old three hosts)
+  const FLIGHTS = { on: true, ok: false, fails: 0, nextT: 0, busy: false };
   const flightMap = new Map();
   let flightMesh = null, flightStrobe = null, flightPin = null, flightPinH = null, heliMesh = null, heliRotor = null, flightReady = false, pickedPlane = null;
   const flightPick = [], heliPick = [];
@@ -45462,18 +45674,14 @@ float pinOccGate() {
   function flightPoll() {
     if (!septaCanFetch || !FLIGHTS.on || FLIGHTS.busy || document.hidden) return;
     FLIGHTS.busy = true;
-    // 15 s cap on the proxy: a dead passthrough behind Cloudflare hangs ~20 s
-    // before its 522, and an untimed fetch can stall the whole rotation for
-    // minutes. The public fallbacks get 6 s: they are probes, not the feed.
-    const hostMs = FLIGHT_HOSTS[FLIGHTS.host] === FLIGHT_PROXY ? 15000 : 6000;
-    fetch(FLIGHT_HOSTS[FLIGHTS.host], { signal: AbortSignal.timeout ? AbortSignal.timeout(hostMs) : undefined })
+    // 15 s cap on the proxy: an untimed fetch can stall the poll for minutes
+    fetch(FLIGHT_PROXY, { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('http ' + r.status))))
       .then((js) => {
         FLIGHTS.busy = false;
         if (!js || (!js.aircraft && !js.ac)) throw new Error('bad payload');
         FLIGHTS.ok = true;
         FLIGHTS.fails = 0;
-        FLIGHTS.hostFails = 0;
         const seen = new Set();
         const now = performance.now();
         for (const a of (js && js.aircraft) || (js && js.ac) || []) {
@@ -45514,11 +45722,9 @@ float pinOccGate() {
       })
       .catch(() => {
         FLIGHTS.busy = false; FLIGHTS.fails++;
-        // two consecutive misses on the same host before rotating; a lone
-        // blip on the proxy just retries it in 8 s
-        if (++FLIGHTS.hostFails >= 2) { FLIGHTS.hostFails = 0; FLIGHTS.host = (FLIGHTS.host + 1) % FLIGHT_HOSTS.length; }
-        FLIGHTS.nextT = performance.now() + (FLIGHTS.fails > FLIGHT_HOSTS.length * 3 ? 180000 : 8000);
-        if (!FLIGHTS.ok && FLIGHTS.fails === FLIGHT_HOSTS.length * 3) console.warn('Live flights: every CORS passthrough failed — deploy 3d-model/flight-proxy-worker.js (free, ~5 min) and set FLIGHT_PROXY in app.js');
+        // a lone blip on the proxy just retries it in 8 s
+        FLIGHTS.nextT = performance.now() + (FLIGHTS.fails > FLIGHT_GIVE ? 180000 : 8000);
+        if (!FLIGHTS.ok && FLIGHTS.fails === FLIGHT_GIVE) console.warn('Live flights: the proxy is unreachable. Deploy 3d-model/flight-proxy-worker.js (free, about 5 min) and set FLIGHT_PROXY in app.js');
         flightStatus();
       });
   }
@@ -45543,13 +45749,14 @@ float pinOccGate() {
   function flightStatus() {
     if (!btnFlights) return;
     // never-fed and out of hosts: say why instead of a lying zero
-    btnFlights.title = (!FLIGHTS.ok && FLIGHTS.fails >= FLIGHT_HOSTS.length * 3)
+    btnFlights.title = (!FLIGHTS.ok && FLIGHTS.fails >= FLIGHT_GIVE)
       ? 'Live Flights (X): Feed Unreachable. Set FLIGHT_PROXY In app.js (See flight-proxy-worker.js)'
       : 'Live Flights (X): ' + flightMap.size + ' Aircraft Tracked';
     const fc = document.getElementById('flightCount');
     if (fc) fc.textContent = flightMap.size ? String(flightMap.size) : '';
   }
   function flightCard(p) {
+    gaCard('plane', p);   // Round 279
     const alt = p.ground ? 'On The Ground' : Math.round((p.dy + 8.34) / 0.3048 / 25) * 25 + ' ft, ' +
       (p.vy > 2 ? 'Climbing' : p.vy < -2 ? 'Descending' : 'Level');
     cardSet(p,
@@ -45580,7 +45787,7 @@ float pinOccGate() {
     if (!septaCanFetch) { if (btnFlights) btnFlights.style.display = 'none'; return; }
     if (!flightReady) { if (septaMats.body) flightsInit(); return; }
     if (now >= FLIGHTS.nextT) {
-      FLIGHTS.nextT = now + (FLIGHT_PROXY && FLIGHTS.host === 0 ? 10000 : 90000);
+      FLIGHTS.nextT = now + 10000;   // (the passthroughs' 90 s went with them, Round 279)
       flightPoll();
     }
     if (!FLIGHTS.on) {
@@ -45596,7 +45803,7 @@ float pinOccGate() {
       if (i >= FLIGHT_CAP) break;
       // dead reckoning: jets cross a block between polls, so fly the last known
       // velocity and ease toward each fresh fix. The feed can go quiet for
-      // minutes behind the public passthroughs, so planes KEEP FLYING their
+      // minutes (the proxy's misses back off to 3 min), so planes KEEP FLYING their
       // track instead of freezing: arrivals settle onto the field, everything
       // else exits the model, and long-stale traffic despawns.
       const age = (now - p.ft) / 1000;
@@ -45682,20 +45889,13 @@ float pinOccGate() {
 
 
   // ---------------------------------------------------------------- live ships
-  // Real AIS traffic on the rivers via the aisstream.io WebSocket (free key,
-  // and WebSockets have no CORS wall, so the page connects DIRECTLY — no
-  // passthrough needed, unlike the flight feed). The layer stays hidden until
-  // a key is pasted into AIS_KEY. Ships dead-reckon between reports (they are
-  // slow, so a few-second cadence renders glassy smooth), moored and anchored
-  // vessels hold station, and the card knows a tug from a tanker.
-  const AIS_KEY = IN_APP ? '' : 'f9148033287fd7b2fd6c82142e0b78ac0f1906cf';   // the app runs from the relay alone (Round 154)   // aisstream.io, Mike's free key
-  // The free key streams to ONE client at a time, so a direct socket makes the
-  // layer single-viewer. ops/ais_relay.py holds that one socket on the VPS and
-  // writes ais.json every 4 s for everyone; the page polls it and falls back
-  // to the direct socket only while the relay is unavailable. Once the relay
-  // is live the key above is to be rotated and removed.
-  const AIS_RELAY = 'https://philly3d.com/ais.json';
-  const SHIPS = { on: true, ok: false, sock: null, retryT: 0, relay: false, relayT: 0, relayBusy: false, relayFails: 0 };
+  // Real AIS traffic on the rivers from a relay's file of fixes (SHIP_FEED, near the top: empty since Round 279, which
+  // hides the layer). Ships dead-reckon between reports (they are slow, so a few-second cadence renders glassy smooth),
+  // moored and anchored vessels hold station, and the card knows a tug from a tanker. Rounds 30 to 278 read aisstream.io,
+  // first over its WebSocket with a key in this file and from Round 154 through ops/ais_relay.py's ais.json; Round 279
+  // took the socket, the key and the relay's address out (no terms a commercial product can rely on). The museum ships
+  // are models and stay
+  const SHIPS = { on: SHIPS_LIVE, ok: false, relay: false, relayT: 0, relayBusy: false, relayFails: 0 };
   const shipMap = new Map();
   let shipAnchor = null, shipReady = false, pickedShip = null;
   // one hull per AIS class (SHIP_KIND), each its own instanced mesh; shipPick[kind][instance]
@@ -46018,50 +46218,8 @@ float pinOccGate() {
     }
     shipReady = true;
   }
-  const shipDecoder = new TextDecoder();
-  function shipMsg(ev) {
-    // aisstream delivers binary frames: with binaryType 'arraybuffer' they
-    // decode synchronously (JSON.parse on a Blob fails silently)
-    let d;
-    try { d = JSON.parse(typeof ev.data === 'string' ? ev.data : shipDecoder.decode(ev.data)); } catch (e) { return; }
-    const meta = d.MetaData || {};
-    const mmsi = meta.MMSI;
-    if (!mmsi) return;
-    let v = shipMap.get(mmsi);
-    // stamped at birth so a vessel that never fixes inside the box still ages out
-    if (!v) { v = { mmsi, ft: performance.now(), len: 30, beam: 8, tn: 'Vessel', sog: 0, cog: 0, moored: false }; shipMap.set(mmsi, v); }
-    if (meta.ShipName && meta.ShipName.trim()) v.name = meta.ShipName.trim();
-    if (d.MessageType === 'PositionReport' && d.Message && d.Message.PositionReport) {
-      const m = d.Message.PositionReport;
-      const x = (m.Longitude - SITE.lon) * 111320 * Math.cos(SITE.lat * DEG);
-      const z = -(m.Latitude - SITE.lat) * 110574;
-      if (x < -12500 || x > 17000 || z < -22000 || z > 10000) return;
-      v.fx = x; v.fz = z; v.ft = performance.now();
-      v.sog = m.Sog || 0;
-      const hd = (m.TrueHeading != null && m.TrueHeading < 360) ? m.TrueHeading : (m.Cog != null ? m.Cog : v.cog);
-      v.cog = m.Cog != null ? m.Cog : hd;
-      v.hdg = hd; v.th = m.TrueHeading != null && m.TrueHeading < 360;   // v.th: the heading is the ship's own compass (Round 152)
-      v.moored = m.NavigationalStatus === 1 || m.NavigationalStatus === 5 || v.sog < 0.25;
-      const gms = v.sog * 0.5144;
-      v.vx = Math.sin((v.cog || 0) * DEG) * gms;
-      v.vz = -Math.cos((v.cog || 0) * DEG) * gms;
-      if (v.dx === undefined) { v.dx = x; v.dz = z; shipStatus(); }   // first fix inside the box: now it counts
-      else if (Math.hypot(x - v.dx, z - v.dz) > 1500) { v.dx = x; v.dz = z; }
-      SHIPS.ok = true;
-    } else if (d.MessageType === 'ShipStaticData' && d.Message && d.Message.ShipStaticData) {
-      const s = d.Message.ShipStaticData;
-      if (s.Name && s.Name.trim()) v.name = s.Name.trim();
-      if (s.Dimension) {
-        const L = (s.Dimension.A || 0) + (s.Dimension.B || 0), B = (s.Dimension.C || 0) + (s.Dimension.D || 0);
-        if (L > 4) v.len = clamp(L, 8, 340);
-        if (B > 1) v.beam = clamp(B, 3, 52);
-      }
-      if (s.Type) { v.tc = s.Type; v.tn = SHIP_TYPE(s.Type); }
-      if (s.Destination && s.Destination.trim()) v.dest = s.Destination.trim();
-    }
-  }
-  // one relay record -> the same vessel state shipMsg builds from the stream.
-  // The fix time rides along, so dead reckoning runs from the fix, not the poll.
+  // one relay record -> a vessel's state (Round 279: the relay's records are the only ingest; the stream's decoder went
+  // with aisstream's socket). The fix time rides along, so dead reckoning runs from the fix, not the poll.
   function shipUpsertRelay(s, nowP, nowS) {
     if (!s || !s.mmsi || s.lat == null || s.lon == null) return;
     let v = shipMap.get(s.mmsi);
@@ -46089,22 +46247,21 @@ float pinOccGate() {
     else if (Math.hypot(x - v.dx, z - v.dz) > 1500) { v.dx = x; v.dz = z; }
   }
   function shipRelayPoll(now) {
-    if (!septaCanFetch || SHIPS.relayBusy || now < SHIPS.relayT) return;
+    if (!SHIP_FEED || !septaCanFetch || SHIPS.relayBusy || now < SHIPS.relayT) return;
     SHIPS.relayBusy = true;
     // 4 s while it answers; after a miss, back off up to 5 min before asking again
     SHIPS.relayT = now + (SHIPS.relay ? 4000 : Math.min(300000, 15000 * Math.pow(2, Math.min(SHIPS.relayFails, 4))));
     const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
     const miss = () => { clearTimeout(timer); SHIPS.relayBusy = false; SHIPS.relayFails++; SHIPS.relay = false; };
-    fetch(AIS_RELAY, { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+    fetch(SHIP_FEED, { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
       .then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.json().then((d) => ({ d, now: serverNow(r) })); })
       .then(({ d, now: sNow }) => {
         clearTimeout(timer);
         // stale write time = relay down; a fresh write with an old upstream time = the
-        // relay alive but its aisstream socket dead (bad key, outage): fall back too
+        // relay alive but its own source dead (bad key, outage): a miss too
         if (!d || !Array.isArray(d.ships) || !(d.t > 0) || sNow - d.t > 60 || (d.src > 0 && sNow - d.src > 900)) { miss(); return; }
-        SHIPS.relayBusy = false; SHIPS.relayFails = 0;
-        if (!SHIPS.relay) { SHIPS.relay = true; shipRelease(); }   // the relay owns the feed: drop the direct socket
+        SHIPS.relayBusy = false; SHIPS.relayFails = 0; SHIPS.relay = true;
         // the fixes' ages against the server's own clock (the response's Date), not the viewer's, which may be minutes off (Round 152 review)
         const nowP = performance.now(), nowS = sNow;
         for (const rec of d.ships) shipUpsertRelay(rec, nowP, nowS);
@@ -46112,31 +46269,9 @@ float pinOccGate() {
       })
       .catch(miss);
   }
-  function shipConnect() {
-    if (!SHIPS.on || !AIS_KEY || !septaCanFetch || SHIPS.sock || SHIPS.relay) return;
-    try {
-      const ws = new WebSocket('wss://stream.aisstream.io/v0/stream');
-      ws.binaryType = 'arraybuffer';
-      SHIPS.sock = ws;
-      ws.onopen = () => {
-        try {
-          ws.send(JSON.stringify({ APIKey: AIS_KEY, BoundingBoxes: [[[39.80, -75.45], [40.08, -74.82]]], FilterMessageTypes: ['PositionReport', 'ShipStaticData'] }));
-        } catch (e) { /* closed */ }
-      };
-      ws.onmessage = (ev) => { SHIPS.backoff = 15000; shipMsg(ev); };
-      ws.onclose = () => {
-        SHIPS.sock = null;
-        SHIPS.backoff = Math.min((SHIPS.backoff || 15000) * 2, 240000);
-        SHIPS.retryT = performance.now() + SHIPS.backoff * (0.7 + Math.random() * 0.6);
-      };
-      ws.onerror = () => { try { ws.close(); } catch (e) {} };
-    } catch (e) {
-      SHIPS.sock = null;
-      SHIPS.retryT = performance.now() + 60000;
-    }
-  }
-  function shipTest() {
+  function shipTest() {   // ?dev: eight vessels injected (no feed is asked), the layer's flag raised so they draw
     const now = performance.now();
+    SHIPS.on = true;
     const mk = (mmsi, x, z, hdg, sog, len, beam, name, tc, dest, moored) => {
       const gms = sog * 0.5144;
       shipMap.set(mmsi, { mmsi, fx: x, fz: z, ft: now, dx: x, dz: z, sog, cog: hdg, hdg,
@@ -46156,8 +46291,8 @@ float pinOccGate() {
   }
   function shipStatus() {
     if (!btnShips) return;
-    // only vessels with a fix inside the model box count; the stream's bounding
-    // box also hears river traffic 10 km out that never renders
+    // only vessels with a fix inside the model box count; a relay's box may also
+    // hear river traffic 10 km out that never renders
     let n = 0;
     for (const v of shipMap.values()) if (v.fx !== undefined) n++;
     btnShips.title = 'Live Ships (H): ' + n + ' Vessels Tracked';
@@ -46165,6 +46300,7 @@ float pinOccGate() {
     if (sc) sc.textContent = n ? String(n) : '';
   }
   function shipCard(v) {
+    gaCard('ship', v);   // Round 279
     const move = v.moored ? 'Moored' : Math.round(v.sog * 10) / 10 + ' kt';
     cardSet(v,
       '<span class="vroute" style="background:#1f4f7a">' + septaEsc(v.tn) + '</span>' +
@@ -46173,7 +46309,7 @@ float pinOccGate() {
       (v.dest ? '<div class="vmeta">' + septaEsc('Bound For ' + v.dest) + '</div>' : '') +
       shipLink(v));
   }
-  // the vessel's page on VesselFinder, by its MMSI (the AIS positions come from aisstream.io, which has no page per
+  // the vessel's page on VesselFinder, by its MMSI (the AIS positions came from aisstream.io, which has no page per
   // ship). Round 61 linked MarineTraffic's /ais/details/ships/mmsi:N, which by Oct 2026 redirected every ship to the
   // same world map (Mike: all ships go to the same URL); its ship pages now need MarineTraffic's own ship id, which AIS
   // does not carry. VesselFinder's /vessels/details/ takes the MMSI itself (checked with the Freedom, 368417620)
@@ -46183,41 +46319,29 @@ float pinOccGate() {
     return '<a class="vlink" href="https://www.vesselfinder.com/vessels/details/' + m + '" target="_blank" rel="noopener">Track MMSI ' + m + ' on VesselFinder</a>';
   }
   function syncShipsBtn() { syncLayerBtn(btnShips, SHIPS.on); }
-  function shipRelease() {
-    // the key allows one stream: give it up whenever this tab cannot use it
-    if (SHIPS.sock) { const s = SHIPS.sock; SHIPS.sock = null; try { s.onclose = null; s.close(); } catch (e) {} }
-  }
   function toggleShips() {
-    if (!septaCanFetch || (!AIS_KEY && !AIS_RELAY)) return;   // the relay works without a key
+    if (!SHIPS_LIVE || !septaCanFetch) return;   // Round 279: no licensed source, no layer to turn on
     SHIPS.on = !SHIPS.on;
     syncShipsBtn();
-    // off parks the retry clock too: shipRelease nulls onclose, so nothing
-    // else would ever push retryT past the next frame
-    if (!SHIPS.on) { shipRelease(); SHIPS.retryT = Infinity; if (pickedShip) { pickedShip = null; vehinfoEl.hidden = true; } }
-    else { SHIPS.backoff = 15000; SHIPS.retryT = 0; }
+    if (!SHIPS.on) { if (pickedShip) { pickedShip = null; vehinfoEl.hidden = true; } }
+    else SHIPS.relayT = 0;
   }
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) shipRelease();
-    else if (SHIPS.on) { SHIPS.backoff = 15000; SHIPS.retryT = performance.now() + 1200; }
-  });
+  if (btnShips && !SHIPS_LIVE) btnShips.style.display = 'none';   // Round 279: out of the Layers panel (and so the first-run picker) from the first paint
   if (btnShips) btnShips.addEventListener('click', toggleShips);
   syncShipsBtn();
   function updateShips(now, dt) {
     if (!btnShips) return;
     if (!shipReady) { if (septaMats.body) shipsInit(); return; }
-    // without a key the layer stays out of the panel, but injected test
+    // without a source the layer stays out of the panel, but injected test
     // vessels (__dbg.shipTest) still render so the pipeline stays provable
-    if (!septaCanFetch || (!AIS_KEY && !AIS_RELAY)) { btnShips.style.display = 'none'; if (!shipMap.size) return; }
+    if (!SHIPS_LIVE || !septaCanFetch) { btnShips.style.display = 'none'; if (!shipMap.size) return; }
     if (!SHIPS.on) {
       if (shipWake) shipWake.count = 0;
       if (shipLamps) shipLamps.end();
       if (shipAnchor.count || shipMeshes.some((m) => m.count)) { for (const m of shipMeshes) { m.count = 0; m.instanceMatrix.needsUpdate = true; } shipAnchor.count = 0; shipAnchor.instanceMatrix.needsUpdate = true; }   // Round 202: hulls past the pins' mile have none
       return;
     }
-    if (!document.hidden) {   // only while the layer is on
-      shipRelayPoll(now);
-      if (!SHIPS.relay && !SHIPS.sock && now >= SHIPS.retryT) shipConnect();
-    }
+    if (!document.hidden) shipRelayPoll(now);   // only while the layer is on
     _aqB.copy(camera.quaternion);   // fresh billboard pose for the anchor badges
     // the age prune is its own pass: the draw loop stops at SHIP_CAP, and a
     // vessel heard but never fixed inside the box must age out too
@@ -46534,6 +46658,7 @@ float pinOccGate() {
     if (cc) cc.textContent = off && !np ? 'Offline' : (n + np) ? String(n + np) : '';
   }
   function amtrakCard(p) {
+    gaCard('amtrak', p);   // Round 279
     const n = AMTRAK_CONSIST[p.kind].length, mph = Math.round(p.v / 0.44704);
     const fixAge = (performance.now() - p.fixT) / 1000;
     let html = '<span class="vroute" style="background:' + AMTRAK_CHIP[p.kind] + ';color:#fdfbf6">' + septaEsc(p.route || 'Amtrak') + '</span>' +
@@ -46761,6 +46886,7 @@ float pinOccGate() {
     return v * (u - r / 2);
   }
   function patcoCard(p) {
+    gaCard('patco', p);   // Round 279
     const until = Math.round((p.t1 % 86400) / 60);   // the run ends at the next stop
     let html = '<span class="vroute" style="background:' + PATCO_RED + ';color:#fdfbf6">PATCO</span>' +
       '<span class="vdest">' + septaEsc((p.d === 1 ? 'Eastbound to ' : 'Westbound to ') + p.dest) + '</span>' +
@@ -46773,11 +46899,13 @@ float pinOccGate() {
   // ---- the RiverLink ferry, M/V Freedom, on its own AIS (Round 151 built the model and ran it on the timetable; Round 152,
   // Mike: "Does the ferry show up on our marine traffic website?", then, seeing the ships layer's box and card beside it,
   // "this boat is the riverlink so get rid of the riverlink schedule and label M/V Freedom as the Riverlink"). The Freedom
-  // broadcasts AIS as MMSI 368417620 and the aisstream relay carries it, so there is no timetable any more: the ferry
+  // broadcasts AIS as MMSI 368417620 and the ships' feed carried it, so there is no timetable any more: the ferry
   // model and its pin stand wherever the ships layer has the vessel (its fix eased by the ships loop, which no longer draws
   // it as a generic hull), under the ships layer's own rules (the 30 minute despawn, live whatever the model clock says),
   // and its card calls it the RiverLink Ferry, M/V Freedom. Heading: its own compass (TrueHeading, `v.th`), else its course
   // while under way, else the heading it last had; moored with neither, it lies across the river toward its landing.
+  // Round 279: with the live ships hidden (SHIP_FEED empty) the ships layer is off and the ferry with it: no model, pin,
+  // card or VesselFinder link, until a licensed ships source returns
   const FERRY = { phl: [436.7, -83.4], cam: [1035.6, 133.7], ready: false, mesh: null, pin: null, lastH: null, rec: { ferry: true, x: 0, y: 0, z: 0, vis: false } };
   const FERRY_MMSI = 368417620;
   const FERRY_BLUE = '#1d4f91';
@@ -46822,6 +46950,7 @@ float pinOccGate() {
   function ferryCard(p) {
     const v = p.v;
     if (!v) return;
+    gaCard('ship', p);   // Round 279: the one ferry counts as a ship, since a kind of one would say which
     const age = Math.max(0, Math.round((performance.now() - v.ft) / 1000));
     const where = p.docked ? (p.docked === 'cam' ? 'Docked at Camden, Wiggins Park' : 'Docked at Penn&#8217;s Landing')
       : v.sog >= 0.5 ? septaEsc('Under Way, ' + v.sog.toFixed(1) + ' kn, ' + (p.toCam ? 'Toward Camden' : 'Toward Philadelphia')) : 'Stopped on the Delaware';
@@ -54572,6 +54701,7 @@ float pinOccGate() {
   const CLOSURE_CHIP = { 3: ['Closed', '#e07a1f'], 2: ['Partly Closed', '#d9a441'], 1: ['Sidewalk Closed', '#8a8580'] };
   function closureDate(s) { return new Date(s * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' }); }
   function closureCard(rec) {
+    gaCard('closure', rec);   // Round 279
     const [chip, col] = CLOSURE_CHIP[rec.o] || CLOSURE_CHIP[2];
     const nowS = Date.now() / 1000;
     let html = '<span class="vroute" style="background:' + col + '">' + chip + '</span><span class="vdest">' + septaEsc(rec.addr || 'Street Closure') + '</span>';
@@ -54732,6 +54862,7 @@ float pinOccGate() {
     }
   }
   function marketCard(m) {
+    gaCard('market', m);   // Round 279
     const dow = new Date(Date.UTC(clock.y, clock.m - 1, clock.d)).getUTCDay();
     const h = m.h && m.h[dow];
     const open = marketOpen(m);
@@ -54917,6 +55048,7 @@ float pinOccGate() {
     flushInst(markerPin, -1); flushInst(artPin, -1);
   }
   function markerCard(r) {
+    gaCard('marker', r);   // Round 279
     const kind = r.type === 0 ? 'Roadside marker' : r.type === 1 ? 'City marker' : 'Plaque';
     vehinfoBody.innerHTML =
       '<span class="vroute" style="background:#1f4e9c;color:#f2d27a">PHMC</span>' +
@@ -54927,6 +55059,7 @@ float pinOccGate() {
       '<div class="vmeta">Pennsylvania Historical and Museum Commission</div>';
   }
   function artCard(r) {
+    gaCard('art', r);   // Round 279
     vehinfoBody.innerHTML =
       '<span class="vroute" style="background:#b8862b">Art</span>' +
       '<span class="vdest">' + septaEsc(r.title) + '</span>' +
@@ -55328,6 +55461,7 @@ float pinOccGate() {
   }
   const railClock = (t) => { const m = /(\d{2}):(\d{2})/.exec(String(t || '').split(' ')[1] || ''); if (!m) return ''; const h = +m[1]; return (h % 12 || 12) + ':' + m[2] + (h < 12 ? ' AM' : ' PM'); };
   function stopCard(st) {
+    gaCard(st.rec.kind === 'subway' ? 'subway_station' : st.rec.kind === 'bus' ? 'bus_stop' : 'rail_station', st);   // Round 279
     if (st.rec.kind === 'subway') { subwayCard(st); return; }   // Round 267
     const rec = st.rec, bus = rec.kind === 'bus';
     const tag = bus ? '<span class="vroute" style="background:#1f4fa3">Bus Stop</span>' : '<span class="vroute" style="background:#45637a">Regional Rail</span>';
@@ -55441,6 +55575,7 @@ float pinOccGate() {
     flushInst(libPin, -1); flushInst(recPin, -1);
   }
   function civicCard(rec) {
+    gaCard(rec.kind === 'site' ? 'relief_center' : rec.kind === 'lib' ? 'library' : 'rec_center', rec);   // Round 279: a cooling or warming center is a relief center
     if (rec.kind === 'site') {   // a cooling or warming center from the near me card (Round 131's OEM layer)
       vehinfoBody.innerHTML = '<span class="vroute" style="background:' + (rec.warm ? '#9a5b2e' : '#2e6e9a') + '">' + (rec.warm ? 'Warming Center' : 'Cooling Center') + '</span><span class="vdest">' + septaEsc(rec.n) + '</span>' +
         (rec.addr ? '<div class="vmeta">' + septaEsc(rec.addr) + '</div>' : '') + (rec.hours ? '<div class="vmeta">' + septaEsc(rec.hours) + '</div>' : '') +
@@ -55704,41 +55839,12 @@ float pinOccGate() {
   // Northeast Airport (presentWeather carries TS when thunder is heard there)
   // and the active alerts for the site. The API is CORS-open; nothing is keyed.
   const NWS_STATIONS = ['KPHL', 'KPNE'];
-  // Real lightning: ops/lightning_relay.py keeps one subscription to the
-  // Blitzortung community relay and writes lightning.json every 2 s (strikes
-  // within 110 km for 15 min). The page polls it every 4 s and draws a bolt at
-  // each new strike's real position, so the storm over New Jersey shows from
-  // here. While the feed is live the synthetic random bolts stand down.
-  const LIGHTNING_URL = DEV_LOCAL ? '/lightning.json' : 'https://philly3d.com/lightning.json';
-  const LTN = { live: false, ok: false, busy: false, fails: 0, nextT: 0, lastSeen: 0, queue: [], n10: 0, nearestKm: null, n: 0, drawn: 0, nextDraw: 0 };
-  const LTN_DRAW_KM = 80;   // 50 miles
-  function ltnPoll(now) {
-    if (!wxCanFetch || WX_PRESETS[wxForced] || LTN.busy || now < LTN.nextT || document.hidden) return;
-    LTN.busy = true;
-    LTN.nextT = now + (LTN.live ? 4000 : Math.min(300000, 20000 * Math.pow(2, Math.min(LTN.fails, 4))));
-    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
-    const miss = () => { clearTimeout(timer); LTN.busy = false; LTN.fails++; if (LTN.fails >= 2 && LTN.live) { LTN.live = false; wxSetTargets(); } };
-    fetch(LIGHTNING_URL, { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
-      .then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.json().then((d) => ({ d, now: serverNow(r) })); })
-      .then(({ d, now: sNow }) => {
-        clearTimeout(timer);
-        if (!d || !Array.isArray(d.strikes) || !(d.t > 0) || sNow - d.t > 30) { miss(); return; }   // stale: the relay is down
-        LTN.busy = false; LTN.fails = 0; LTN.ok = true;
-        const wasLive = LTN.live, wasN = LTN.n10;
-        LTN.live = true;
-        LTN.n = d.strikes.length; LTN.n10 = d.n10 || 0; LTN.nearestKm = d.nearest_km == null ? null : d.nearest_km;
-        // queue only what is new; a first poll (or a long gap) shows the last few, not the backlog
-        // a storm cell flickers many times a minute; the page shows one strike at a
-        // time, the nearest of what arrived, so a busy night reads as lightning
-        // in the distance rather than a strobe
-        const fresh = d.strikes.filter((st) => st[0] > LTN.lastSeen && st[3] <= LTN_DRAW_KM);
-        if (fresh.length) { fresh.sort((a, b) => a[3] - b[3]); LTN.queue = fresh.slice(0, 2); }
-        for (const st of d.strikes) if (st[0] > LTN.lastSeen) LTN.lastSeen = st[0];
-        if (!wasLive || (wasN >= 3) !== (LTN.n10 >= 3)) { wxSetTargets(); refreshTimeUI(); }
-      })
-      .catch(miss);
-  }
+  // Round 279: the lightning is the live weather's own. Rounds 46 to 278 drew real strikes from the Blitzortung.org
+  // community network (ops/lightning_relay.py's lightning.json, polled every 4 s), whose terms bar any commercial interest,
+  // so the page asks for no strike feed. A storm is what the weather already knows: Open-Meteo's thunderstorm codes (95,
+  // 96, 99), thunder in the latest observation at PHL or PNE (the METAR's TS) and the NWS's thunderstorm warnings and
+  // watches (wxSetTargets reads all three), and while it stands the bolts fall as ?wx=storm draws them, out beyond the
+  // skyline around the eye at the storm's own cadence (spawnBolt)
   let nwsBusy = false;
   // ---- weather alerts (Round 131, Mike picked it from the list of things residents would use): every
   // active National Weather Service alert for the model's point, from the same alerts call fetchNws already
@@ -55966,7 +56072,7 @@ float pinOccGate() {
   const WXFX = {
     rain: 0, snow: 0, gloom: 0, fog: 0, hail: 0, snowGround: 0, snowFall: 0, tSnowFall: 0, wet: 0, haze: 1, hazeTint: 0, cirrus: 0,
     tRain: 0, tSnow: 0, tGloom: 0, tFog: 0, tHail: 0, tSnowGround: 0, tWet: 0, tHaze: 1, tHazeTint: 0, tCirrus: 0, cirrusPin: null,   // cirrus: the realism pass two (R5), WX.high or a pin
-    storm: false, seeded: false, flash: 0, nextBolt: 0, boltEnd: 0, boltFlash: 0, boltSoft: false, dayF: 1, boltGap: [2600, 9000],
+    storm: false, seeded: false, flash: 0, nextBolt: 0, boltEnd: 0, boltFlash: 0, boltSoft: false, dayF: 1, boltGap: [2600, 9000], boltN: 0,
   };
   function wxSetTargets() {
     const F = WXFX, c = WX.code;
@@ -55978,24 +56084,27 @@ float pinOccGate() {
     let rainI = c === 55 || c === 65 || c === 82 ? 1 : c === 53 || c === 63 || c === 81 ? 0.6 : c === 51 || c === 61 || c === 80 ? 0.3 : 0;
     // Open-Meteo's current code is a model estimate and rarely says 95 while it
     // is actually thundering, so the NWS decides too: thunder observed at PHL or
-    // PNE within the hour, a Severe Thunderstorm (or Tornado) Warning, or a
-    // Severe Thunderstorm Watch while it is raining. NWS facts expire after 20 min.
-    const nwsFresh = WX.nwsT > 0 && performance.now() - WX.nwsT < 20 * 60 * 1000;
+    // PNE within the hour, or a Severe Thunderstorm (or Tornado) Warning. A watch
+    // (or a statement that names thunder or lightning) brings the bolts only while the rain is
+    // moderate or heavier (WMO 53, 55, 63, 65, 81, 82); with lighter rain it brings
+    // the storm's gloom and nothing more (Round 279's review: a watch over a drizzle
+    // drew bolts every 7 to 25 s). NWS facts expire after NWS_TTL (wxLapse).
+    const nwsFresh = wxNwsFresh();
     const raining = rainCode || WX.precip > 0.3 || rainI >= 0.6;
-    const nwsStorm = nwsFresh && (WX.tsObs || WX.tsWarn || (WX.tsWatch && raining));
-    // real strikes: three or more within 40 km in the last ten minutes is a storm here
-    const ltnStorm = LTN.live && LTN.n10 >= 3 && LTN.nearestKm != null && LTN.nearestKm <= 40;
-    F.storm = (c >= 95 && c <= 99) || nwsStorm || ltnStorm;
+    const wmoStorm = c >= 95 && c <= 99, nwsBolts = nwsFresh && (WX.tsObs || WX.tsWarn);
+    const watchStorm = nwsFresh && WX.tsWatch && rainI >= 0.6, watchGloom = nwsFresh && WX.tsWatch && raining;
+    const nwsStorm = nwsBolts || watchStorm;
+    F.storm = wmoStorm || nwsStorm;   // (Round 279: no strike feed; until then three real strikes within 40 km in ten minutes made one too)
     // bolts come thick under a warning or observed thunder, sparser under a watch
-    F.boltGap = (c >= 95 && c <= 99) || (nwsFresh && (WX.tsObs || WX.tsWarn)) ? [2600, 9000] : [7000, 18000];
-    if ((c >= 95 && c <= 99) || nwsStorm) rainI = Math.max(rainI, c >= 96 ? 1 : 0.6);   // lightning alone does not make it rain here
+    F.boltGap = wmoStorm || nwsBolts ? [2600, 9000] : [7000, 18000];
+    if (F.storm) rainI = Math.max(rainI, c >= 96 ? 1 : 0.6);   // lightning alone does not make it rain here
     F.tRain = (rainCode || F.storm || (!snowCode && !iceCode && WX.precip > 0.1))
       ? clamp(Math.max(rainI, WX.precip / 6), 0.18, 1) : 0;
     const snowI = c === 75 || c === 86 ? 1 : c === 73 ? 0.65 : c === 71 || c === 77 || c === 85 ? 0.35 : 0;
     F.tSnow = (snowCode || WX.snowfall > 0.02) ? clamp(Math.max(snowI, WX.snowfall / 2.5), 0.2, 1) : 0;
     if (iceCode) { F.tRain = Math.max(F.tRain, 0.45); F.tSnow = Math.max(F.tSnow, 0.25); }   // sleet: both at once
     F.tHail = c === 96 || c === 99 ? 1 : 0;
-    F.tGloom = F.storm ? clamp(0.55 + 0.45 * F.tRain, 0, 1) : 0.5 * F.tRain;
+    F.tGloom = F.storm || watchGloom ? clamp(0.55 + 0.45 * F.tRain, 0, 1) : 0.5 * F.tRain;   // a watch over light rain: the gloom, never the bolts
     F.tSnowGround = F.tSnow > 0.02 ? clamp(0.35 + 0.5 * F.tSnow, 0, 0.85) : 0;
     if (WX.temp != null && WX.temp > 38) F.tSnowGround *= 0.25;   // too warm to stick: slush at best
     // Round 252 (the plan's REALDATA-3, behind ?snowlies=1): the snow lies as long as the feed's depth says it does (today
@@ -56012,6 +56121,21 @@ float pinOccGate() {
       F.rain = F.tRain; F.snow = F.tSnow; F.gloom = F.tGloom; F.fog = F.tFog; F.hail = F.tHail;
       F.snowGround = F.tSnowGround; F.snowFall = F.tSnowFall; F.wet = F.tWet; F.haze = F.tHaze; F.hazeTint = F.tHazeTint; F.cirrus = F.tCirrus;
     }
+    F.nwsFresh = nwsFresh;
+  }
+  // Round 279 (the review): the NWS facts expire after NWS_TTL, but wxSetTargets ran only when a report landed, so a
+  // thunderstorm report outlived a feed that stopped answering (the storm and its bolts stood until the next good fetch).
+  // The frame (updateWeatherFX) calls wxLapse: the targets are made again the moment the facts go stale and once a minute
+  // besides, from what WX already holds (no fetch, no new state)
+  const NWS_TTL = 20 * 60 * 1000;
+  function wxNwsFresh() { return WX.nwsT > 0 && performance.now() - WX.nwsT < NWS_TTL; }
+  function wxLapse(now) {
+    const F = WXFX;
+    if (!WX.ok) return false;
+    if (wxNwsFresh() === !!F.nwsFresh && now - (F.lapseT || 0) < 60000) return false;
+    F.lapseT = now;
+    wxSetTargets();
+    return true;
   }
   // ---- weather on surfaces: snow lies on whatever faces up (roofs, roads,
   // parks, bridge decks, tree crowns), rain varnishes the same faces — one
@@ -58150,23 +58274,22 @@ float pinOccGate() {
   scene.add(boltMesh);
   // Round 192 (the review): a storm's synthetic bolts fall at random moments, so two captures of one storm differ by a flash
   // (3 to 4 levels over the whole frame) and its parity could not be settled; ?bolts=0, or __dbg.bolts(false), stands them
-  // down as a live lightning feed does (a held strike, __dbg.boltHold, still works)
+  // down (a held strike, __dbg.boltHold, still works)
   const BOLTS_OFF = { on: /[?&]bolts=0\b/.test(location.search) };
-  function spawnBolt(now) {   // a synthetic strike, for storm mode without a lightning feed (and __dbg.bolt)
+  function spawnBolt(now) {   // a strike while the weather says thunderstorm (Round 279: the only lightning; and __dbg.bolt)
     const az = Math.random() * Math.PI * 2, dist = 1300 + Math.random() * 2800;
     spawnBoltAt(now, camera.position.x + Math.sin(az) * dist, camera.position.z + Math.cos(az) * dist);
     WXFX.nextBolt = now + WXFX.boltGap[0] + Math.random() * WXFX.boltGap[1];
   }
-  // a real strike: lat/lon through the SEPTA frame; anything past the apron's
-  // edge is pulled in along its bearing from the world's centre so the bolt
-  // still stands on ground at the horizon instead of in the void
+  // a strike at a latitude and longitude (__dbg.strike, a dev probe; Round 279 left no feed of real strikes): through the
+  // SEPTA frame, and anything past the apron's edge pulled in along its bearing from the world's centre so the bolt still
+  // stands on ground at the horizon instead of in the void
   const LTN_CENTER = { x: 2250, z: -6000 }, LTN_CLAMP = 55000;
   function spawnStrike(now, st) {
     let x = (st[2] - SEPTA_GEO.lon0) * SEPTA_GEO.mx, z = -(st[1] - SEPTA_GEO.lat0) * SEPTA_GEO.mz;
     const dx = x - LTN_CENTER.x, dz = z - LTN_CENTER.z, d = Math.hypot(dx, dz);
     if (d > LTN_CLAMP) { x = LTN_CENTER.x + dx / d * LTN_CLAMP; z = LTN_CENTER.z + dz / d * LTN_CLAMP; }
     spawnBoltAt(now, x, z);
-    LTN.drawn++;
   }
   function spawnBoltAt(now, px, pz) {
     const dist = Math.hypot(px - camera.position.x, pz - camera.position.z);
@@ -58206,7 +58329,7 @@ float pinOccGate() {
     }
     boltGeo.attributes.position.needsUpdate = true;
     boltGeo.setDrawRange(0, BOLT_RIB ? n * 6 : n * 2);
-    WXFX.boltEnd = now + 240;
+    WXFX.boltEnd = now + 240; WXFX.boltN++;
     WXFX.boltFlash = clamp(1100 / dist, 0.05, 1);   // a strike overhead lights the world; one 40 km out barely flickers the deck
     WXFX.boltSoft = dist > 9000;                     // far off: one soft pulse instead of the triple strobe
   }
@@ -58215,6 +58338,7 @@ float pinOccGate() {
   const snowVel = new THREE.Vector3(), snowOff = new THREE.Vector3();
   function updateWeatherFX(now, dt) {
     const F = WXFX;
+    wxLapse(now);   // Round 279: a stale thunderstorm report lapses though no new report lands
     const e = 1 - Math.exp(-dt / 1.8);
     F.rain += (F.tRain - F.rain) * e;
     F.snow += (F.tSnow - F.snow) * e;
@@ -58277,9 +58401,7 @@ float pinOccGate() {
       if (REAL) wxSnowStep(F, hi, vis);
     }
     wxShellStep(F, vis, dt);
-    ltnPoll(now);
-    if (LTN.queue.length && now >= LTN.nextDraw) { spawnStrike(now, LTN.queue.shift()); LTN.nextDraw = now + 2500 + Math.random() * 2500; }   // real strikes, one every 2.5 to 5 s at most
-    else if (F.storm && !LTN.live && !BOLTS_OFF.on) {   // no lightning feed: the synthetic bolts stand in (?bolts=0: none, for a storm's parity captures)
+    if (F.storm && !BOLTS_OFF.on) {   // the weather's thunderstorm: its bolts (?bolts=0: none, for a storm's parity captures)
       if (!F.nextBolt) F.nextBolt = now + 1200 + Math.random() * F.boltGap[1] * 0.5;
       if (now >= F.nextBolt && F.boltHold == null) spawnBolt(now);
     } else F.nextBolt = 0;
@@ -58747,9 +58869,7 @@ float pinOccGate() {
       + (activeAlerts().length ? fact('Weather alert', activeAlerts().map((a) => a.event + alertSpan(a)).join(', '), true) : '')
       + (ALERTS.sites.length && alertKind() ? fact(ALERTS.sitesKind === 'warm' ? 'Warming centers' : 'Cooling centers', ALERTS.sites.length + ' open', true) : '')
       + fact('Moon', phase + ', ' + Math.round(mp.k * 100) + '%' + (mp.el > 0 ? ', up ' + oct : ', set'), true)
-      + (THEME.label ? fact('Skyline lights', THEME.label, true) : '')
-      + (LTN.live && LTN.n10 > 0 ? fact('Lightning', LTN.n10 + (LTN.n10 === 1 ? ' strike' : ' strikes')
-        + ' in 10 min, nearest ' + Math.max(1, Math.round(LTN.nearestKm * 0.6214)) + ' mi', true) : '');
+      + (THEME.label ? fact('Skyline lights', THEME.label, true) : '');   // (Round 279: the strike count went with the strike feed)
     refreshViewContext();
   }
   function toggleTimePanel(open) { openPanel('time', open); }
@@ -59038,9 +59158,10 @@ float pinOccGate() {
       let file = null;
       try { file = new File([blob], name, { type: 'image/png' }); } catch (e) { }
       if (isTouch && file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: 'Philly3D' }).catch(() => { });
+        navigator.share({ files: [file], title: 'Philly3D' }).then(() => { gaEvent('screenshot', { method: 'native' }); }, () => { });   // Round 279: a picture sent, not a sheet dismissed
         return;
       }
+      gaEvent('screenshot', { method: 'download' });   // Round 279
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = name;
@@ -59132,6 +59253,7 @@ float pinOccGate() {
     { const l1 = by(CIVIC_S.lib, (q) => q.x, (q) => q.z, 2500, 1)[0]; if (l1) st.lib = { r: l1.o, d: l1.d }; }
     pickedVeh = null; pickedStation = null; pickedTree = null; pickedPlane = null; pickedShip = null; pickedMarket = null; pickedMarker = null; pickedArt = null; pickedClosure = null; pickedTrain = null; pickedBldg = null; pickedStop = null; pickedCivic = null;
     pickedNear = st; nearCardRender(st); vehinfoEl.hidden = false;
+    GA_EV.card = undefined;   // Round 279: the card it replaced is gone, so opening that one again is counted again
     for (const b of st.bus) busComing(b.rec).then((rows) => { b.rows = rows; if (pickedNear === st) st.dirty = true; }).catch(() => { b.rows = null; if (pickedNear === st) st.dirty = true; });
     if (st.rail) railDepartures(st.rail.rec).then((rows) => { st.rail.rows = rows; if (pickedNear === st) st.dirty = true; });
   }
@@ -59139,7 +59261,7 @@ float pinOccGate() {
     const b = e.target.closest && e.target.closest('.vnear');
     if (!b || !pickedNear) return;
     const act = pickedNear.acts && pickedNear.acts[+b.dataset.k];
-    if (act) act();
+    if (act) gaQuiet(act);   // Round 279: a card opened from here says nothing (gaCard)
   });
   function updateNearPick() {
     if (!pickedNear) return;
@@ -59155,6 +59277,9 @@ float pinOccGate() {
   // string; WKWebView's navigator.geolocation asked a second time, naming "localhost", and could ask again on later launches
   const appGeo = () => { const C = IN_APP && window.Capacitor; return (C && C.Plugins && C.Plugins.Geolocation) || null; };
   const LOC_DECLINED = 'Location access was declined. Here is City Hall instead.', LOC_FAILED = 'Your location could not be found. Here is City Hall instead.';
+  // Round 279: the locate event says only whether a position was found (found, declined, failed), never the fix and never
+  // whether it lies inside the city (the privacy policy's promise: the location never leaves the device)
+  function gaLocate(result) { gaEvent('locate', { result }); }
   function locateMe() {
     if (!veil.classList.contains('hidden')) return;
     closePanels();
@@ -59164,21 +59289,24 @@ float pinOccGate() {
       G.getCurrentPosition({ enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }).then((pos) => {
         locateBusy(false);
         locateFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy || 0);
+        gaLocate('found');
       }, () => {
         locateBusy(false);
         // the plugin's errors are strings per platform: the permission state says whether it was a refusal
-        const done = (denied) => locateCityHall(denied ? LOC_DECLINED : LOC_FAILED);
+        const done = (denied) => { gaLocate(denied ? 'declined' : 'failed'); locateCityHall(denied ? LOC_DECLINED : LOC_FAILED); };
         Promise.resolve(G.checkPermissions ? G.checkPermissions() : null).then((p) => done(!!p && (p.location === 'denied' || p.coarseLocation === 'denied')), () => done(false));
       });
       return;
     }
-    if (!navigator.geolocation) { locateCityHall('This browser cannot share your location. Here is City Hall instead.'); return; }
+    if (!navigator.geolocation) { gaLocate('failed'); locateCityHall('This browser cannot share your location. Here is City Hall instead.'); return; }
     locateBusy(true);
     navigator.geolocation.getCurrentPosition((pos) => {
       locateBusy(false);
       locateFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy || 0);
+      gaLocate('found');
     }, (err) => {
       locateBusy(false);
+      gaLocate(err && err.code === 1 ? 'declined' : 'failed');
       locateCityHall(err && err.code === 1 ? LOC_DECLINED : LOC_FAILED);
     }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
   }
@@ -59267,6 +59395,7 @@ float pinOccGate() {
       window.addEventListener('focus', bootRun);
       window.addEventListener('blur', bootClear);
     }, 20000);
+    try { VISIT.b = visitCount(Date.now()); } catch (e) { VISIT.b = ''; }   // Round 279: this load's visit, counted as it stands (vc on the ready beacon)
     beacon('ready', { ms: PERF.ready, fail: failures, sf: SF.state });   // Round 219: whether the shopfronts were built, or why not
     ENTER.fail = failures;   // Round 229: the Ready line, the button and the full bar wait for the first frame (enterLight)
   }
@@ -60525,7 +60654,7 @@ float pinOccGate() {
       devHud.id = 'devhud';
       devHud.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:30;padding:4px 8px;font:11px/1.4 ui-monospace,Menlo,monospace;color:#efe9dc;background:rgba(23,21,18,.72);border-radius:3px;pointer-events:none;white-space:pre';
       document.body.appendChild(devHud);
-      window.__dbg = { astc: () => ({ pick: ASTC_PICK, on: astcOn(), ...ASTC, ms: Math.round(ASTC.ms), tones: { grass: texU.uGrassTone.value.toArray().map((v) => +v.toFixed(4)), grass2: texU.uGrassTone2.value.toArray().map((v) => +v.toFixed(4)), grassK: +texU.uGrassK.value.toFixed(3), yard: +texU.uYardTone.value.toFixed(4), stM: texU.uStM.value.toArray().map((v) => +v.toFixed(4)), stBrick: texU.uStBrick.value.toArray().map((v) => +v.toFixed(4)), lawnLin: (vegU.lawnLin || []).map((v) => +v.toFixed(4)) }, sets: FRONTS.set ? Object.keys(FRONTS.set).filter((k) => FRONTS.set[k] && FRONTS.set[k].ready).length : 0, mapCompressed: Object.values(FRONTS.set || {}).filter((r) => r && r.map && r.map.isCompressedTexture).length }), probe4: () => ({ on: PROBE4_ON, ix: PROBE4.ix, ax: PROBE4.ax, db: !!PROBE4.db }), astcProbe, ixWrite, ovp: ovpProbe, signals: furnProbe, ovpCars: (x0, x1, z0, z1) => { const out = []; for (const r of trafficBusy) for (const car of r.cars) if (car.x >= x0 && car.x <= x1 && car.z >= z0 && car.z <= z1) out.push([+car.x.toFixed(1), +car.y.toFixed(2), +car.z.toFixed(1), +car.alpha.toFixed(2), car.un ? 1 : 0, car.dir, r.cls, car.id === undefined ? out.length : car.id]); return out; }, gpuMem: PERF.gpuMem, staged: PERF.staged, beaconQuery: PERF.beaconQuery, stepExtra: PERF.stepExtra, glass: glassProbe, real: () => ({ REAL, ao: AO.on, copied: AO.copied, w: AO.w, h: AO.h, grade: gradeU, aoU: AO.mat && AO.mat.uniforms, roof: roofArtU, yard: { on: texU.uYardOn.value, tone: texU.uYardTone.value } }), bootCtx, kept: () => ({ on: KEPT.on, ready: KEPT.ready, pending: [...KEPT.pending], restored: KEPT.restored.slice(), copied: KEPT.copied.slice(), reloaded: KEPT.reloaded, failed: KEPT.failed }), paceBeacon, paceState: () => ({ on: PACE.on, fps: PACE.fps, pick: gfxPick(), drawn: PACE.drawn, refreshes: PACE.refreshes, idleMs: Math.round(PACE.idleMs), liveMs: Math.round(PACE.liveMs), lastInput: Math.round(PACE.lastInput), moved: Math.round(PACE.moved) }), events: () => ({ hidden: { ...hiddenEv }, games: SCORES.games.map((g) => ({ id: g.id, k: g.k, hidden: !!g.hidden, y: g.y })), shows: CONCERTS.shown.map((q) => ({ venue: q.venue, hidden: q.hidden, x: Math.round(q.x), z: Math.round(q.z), r: q.r, y: Math.round(q.y) })) }), eventHide, eventTapRestore, concertsSetTest: (evs) => { CONCERTS.events = evs; CONCERTS.tick = -1; CONCERTS.shownKey = null; concertsRefresh(); return CONCERTS.shown.length; }, dpr: () => ({ cur: DPR.cur, k: DPR.k, levels: DPR.levels.slice(), live: DPR.live, trial: DPR.trial && { ...DPR.trial }, hist: DPR.hist.slice(), ...dprBeacon() }), dprJudge, rebuilds: () => REBUILT.map((r) => ({ ...r })), comcast: (show) => ({ ...(show != null ? (CMR.hidden = !show, {}) : {}), on: CMR.on, hidden: CMR.hidden, lod: CMR.lod, tris: { ...CMR.tris }, n: { ...CMR.n }, draws: (CMR.near && CMR.near.visible ? 1 : 0) + (CMR.far && CMR.far.visible ? 1 : 0) + (CMR.tex ? 1 : 0) + (CMR.screen ? 1 : 0), art: CMR.art || null }), gloryGo: () => { if (!GLORY.ref) return false; const e = searchLocal('glory beer').find((q) => q.kind === 'bar'); if (!e) return false; searchGoToLocal(e); return vehinfoBody.innerHTML; }, glory: () => ({ on: GLORY.on, lod: GLORY.lod, near: !!(GLORY.near && GLORY.near.visible), open: GLORY.open, openU: gloryU.uGlOpen.value.toArray().map((v) => +v.toFixed(3)), tris: GLORY.tris, draws: GLORY.near ? (GLORY.near.visible ? 1 : 0) + (GLORY.far.visible ? 1 : 0) : 0, artLoaded: GLORY.artLoaded, roomsLoaded: GLORY.roomsLoaded, pending: !!GLORY.pend, door: GLORY.door, uploads: GLORY.uploads.slice(), queued: GLORY.upq.length, paved: REBUILD_PAVED.length, hours: gloryHours(clock.y, clock.m, clock.d, clock.minutes), card: gloryCardHead(), lamps: GLORY.lamps, ref: GLORY.ref && { door: GLORY.ref.door, y0: GLORY.ref.y0 }, u: gloryU }), cityHall: cityHallProbe, elAt, ground: (x, z) => siteY(x, z, 'ground'), collideFly: (x, y, z, vx, vy, vz, secs, fps) => { const p = new V3(x, y, z), v = new V3(), n = Math.round((secs || 1) * (fps || 60)); for (let f = 0; f < n; f++) { v.set(vx, vy, vz); hitFly(p, v, 1 / (fps || 60)); } return [p.x, p.y, p.z].map((q) => +q.toFixed(2)); }, collide: (x, z) => ({ on: HIT.on, tiles: HIT.dense.size + HIT.packed.size, dense: HIT.dense.size, cells: HIT.cells, notes: HIT.notes, kb: Math.round((HIT.bytes + HIT.dense.size * HIT_TILE * HIT_TILE) / 1024), packs: HIT.packs, unpacks: HIT.unpacks, occ: HIT.occN, pushes: HIT.pushes, stops: HIT.stops, lands: HIT.lands, lifts: HIT.lifts, ...(x != null ? { top: +hitTop(Math.floor(x / HIT_CELL), Math.floor(z / HIT_CELL)).toFixed(1), near: +hitMax(x, z, HIT_R, -Infinity, Infinity).toFixed(1) } : {}) }), lbell: () => ({ on: LBELL.on, built: LBELL.built, err: LBELL.err, tris: LBELL.tris, at: LBELL.at, ring: LBELL.ring && LBELL.ring.length, body: LBELL.body && LBELL.body.length, cut: +LBELL.cut.toFixed(2), u: lbU.uLb.value.toArray() }), indhall: () => ({ on: IH_ON, built: !!IH.mesh, tris: IH.tris, art: IH.art, err: IH.err, parts: { ...IH.parts }, u: ihU }), bridges: bridgesProbe, nj: njProbe, olympia: olProbe, venues: venuesProbe, liberty: () => ({ on: LIB.on, near: LIB.near, framesOn: LIB.framesOn, asked: { ...LIB.asked }, ready: { ...LIB.ready }, loaded: LIB.loaded, tris: { ...LIB.tris }, parts: { ...LIB.parts }, base: !!(LIB.base && LIB.base.visible), frames: !!(LIB.frames && LIB.frames.visible), lit: libU.uLibLit.value, specs: LIB_SPECS.map((t) => t.name), feet: LIB.feet.map((f) => f.map((v) => +v.toFixed(2))), crowns: LIB.crowns.map((f) => f.map((v) => +v.toFixed(2))) }), sht: shtProbe, famine: famineProbe, fronts: frontsProbe, towerArt: townProbe, frontsRadius: (r) => { if (r != null) { FRONTS.r = +r; frR.value = Math.max(1, +r); FRONTS.at = 0; } return FRONTS.r; }, frontNear: (x, z, set) => { if (!FRONTS.side) return null; let best = null, bd = 1e18; const B = FRONTS.buf; for (let k = 0; k < FRONTS.n; k++) { const o = k * FR_STRIDE; if (set != null && FR_SETS[(B[o + 9] | 0) & 15] !== set) continue; const d = (B[o] - x) ** 2 + (B[o + 1] - z) ** 2; if (d >= bd) continue; let s2 = FRONTS.side[k]; if (s2 === -2) s2 = FRONTS.side[k] = frontSide(k); if (s2 < 0) continue; bd = d; best = k; } if (best == null) return null; const o = best * FR_STRIDE, ux = B[o + 2], uz = B[o + 3], s2 = FRONTS.side[best], nx = s2 === 0 ? ux : s2 === 1 ? -ux : s2 === 2 ? -uz : uz, nz = s2 === 0 ? uz : s2 === 1 ? -uz : s2 === 2 ? ux : -ux, h = s2 < 2 ? B[o + 4] : B[o + 5]; return { set: FR_SETS[(B[o + 9] | 0) & 15], x: B[o] + nx * h, z: B[o + 1] + nz * h, nx, nz, base: B[o + 6], top: B[o + 7] }; },rebuildOcc: () => REBUILD_OCC.map((o) => ({ id: o.id, n: o.ring.length, top: o.top, pad: o.pad, bb: o.bb.map(Math.round) })), rebuildAt, rebuildCrownAt, orbit, walk, fly, camera, renderer, scene, WX, WXFX, detFar: detFarUniform, storefronts: () => STOREFRONT_N, sf: sfProbe, sfU: SF_U, walls: () => WALL_N, wallPull: () => ({ want: WALLS.want, on: WALLS.on, meshes: WALLS.meshes, walls: WALLS.walls, texMB: +(WALLS.texB / 1048576).toFixed(1), quadMB: +(WALLS.quadB / 1048576).toFixed(1), idxKB: WALLS.idx ? Math.round(WALL_PER * 12 / 1024) : 0, binds: WALLS.binds, full: WALLS.full }), wallPullCheck, pinOccMat, towers: () => ({ specs: TOWER_SPECS.length, crowns: TOWER_CROWN_N, log: TOWER_MATCH_LOG }), roofPlan, roofQuad, scores: () => ({ games: SCORES.games, fails: SCORES.fails }), scoreTest: () => { SCORES.nextT = performance.now() + 600000; scoresSet([{ id: 'mlb:t1', start: Date.now() - 3600000, k: 'mlb', live: true, us: 'PHI', uscore: '4', them: 'NYM', tscore: '2', color: 'e81828', logo: 'https://a.espncdn.com/i/teamlogos/mlb/500/phi.png', at: 'Away', detail: 'Bot 7th, Away' }, { id: 'nfl:t2', start: Date.now() - 3600000, k: 'nfl', live: true, us: 'PHI', uscore: '17', them: 'DAL', tscore: '10', color: '06424d', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/phi.png', at: 'Home', detail: '3rd 8:41, Home' }, { id: 'nhl:t3', start: Date.now() - 3600000, k: 'nhl', live: false, us: 'PHI', uscore: '2', them: 'PIT', tscore: '3', color: 'f74902', logo: 'https://a.espncdn.com/i/teamlogos/nhl/500/phi.png', at: 'Home', detail: 'Final/OT, Home' }, { id: 'nba:t4', start: Date.now() - 3600000, k: 'nba', live: false, pre: true, us: 'PHI', uscore: '', them: 'BOS', tscore: '', color: '006bb6', logo: 'https://a.espncdn.com/i/teamlogos/nba/500/phi.png', at: 'Away', detail: '7:30 PM ET, Away' }]); }, scoreDayStart, los: losClear, lunar, solar, moon: () => moonNow, colStats: () => { const o = {}; for (const k in COL_STAT) { const a = COL_STAT[k]; if (typeof a === 'number') { o[k] = a; continue; } o[k] = { n: a[3], mean: a[3] ? [a[0] / a[3], a[1] / a[3], a[2] / a[3]].map((v) => +v.toFixed(3)) : null }; } o.reservoir = WIDE_COLS.length; return o; }, markets: () => ({ n: markets.length, tents: marketTentN, open: marketOpenList.map((m) => m.n) }), markers: () => ({ markers: markerRecs.length, posts: markerMeshes.reduce((a, m) => a + m.count, 0), art: artRecs.length, plinths: artMeshes.reduce((a, m) => a + m.count, 0), first: markerRecs.slice(0, 3).map((r) => [r.name, Math.round(r.x), Math.round(r.z)]) }), setClock: (y, m, d, min) => { applyClock(y, m, d, min); refreshTimeUI(); }, nameIx: () => (nameIx || (nameIx = buildNameIx())), search: searchLocal, closures: () => ({ on: CLOSURES.on, ok: CLOSURES.ok, fails: CLOSURES.fails, recs: CLOSURES.recs.length, full: CLOSURES.recs.filter((r) => r.o >= 3).length, posted: closureInv.X.length, drawn: (barrelMesh ? barrelMesh.count : 0) + (coneMesh ? coneMesh.count : 0), paving: CLOSURES.paving.length, runsClosed: CLOSURES.runsClosed, first: CLOSURES.recs.slice(0, 6).map((r) => [r.addr, r.o, Math.round(r.mx), Math.round(r.mz)]) }), closureNear: (x, z, o) => { let best = null, bd = Infinity; for (const r of CLOSURES.recs) { if (o && r.o !== o) continue; const d = Math.hypot(r.mx - x, r.mz - z); if (d < bd) { bd = d; best = r; } } if (!best) return null; const inv = closureInv; let i0 = -1, i1 = -1; for (let i = 0; i < inv.R.length; i++) if (inv.R[i] === best) { if (i0 < 0) i0 = i; i1 = i; } return { addr: best.addr, id: best.id, o: best.o, x: Math.round(best.mx), z: Math.round(best.mz), y: +best.my.toFixed(1), d: Math.round(bd), permits: best.permits.length, p0: i0 >= 0 ? [Math.round(inv.X[i0]), +inv.Y[i0].toFixed(1), Math.round(inv.Z[i0])] : null, p1: i1 >= 0 ? [Math.round(inv.X[i1]), +inv.Y[i1].toFixed(1), Math.round(inv.Z[i1])] : null }; }, pavingNear: (x, z) => { let best = null, bd = Infinity; for (const p of CLOSURES.paving) { const d = Math.hypot(p.mx - x, p.mz - z); if (d < bd) { bd = d; best = p; } } return best && { addr: best.addr, k: best.k, x: Math.round(best.mx), z: Math.round(best.mz), d: Math.round(bd) }; }, closureTest: () => { CLOSURES.nextT = performance.now() + 600000; CLOSURES.ok = true; const t0 = Date.now() / 1000; closuresProject({ closures: [
+      window.__dbg = { astc: () => ({ pick: ASTC_PICK, on: astcOn(), ...ASTC, ms: Math.round(ASTC.ms), tones: { grass: texU.uGrassTone.value.toArray().map((v) => +v.toFixed(4)), grass2: texU.uGrassTone2.value.toArray().map((v) => +v.toFixed(4)), grassK: +texU.uGrassK.value.toFixed(3), yard: +texU.uYardTone.value.toFixed(4), stM: texU.uStM.value.toArray().map((v) => +v.toFixed(4)), stBrick: texU.uStBrick.value.toArray().map((v) => +v.toFixed(4)), lawnLin: (vegU.lawnLin || []).map((v) => +v.toFixed(4)) }, sets: FRONTS.set ? Object.keys(FRONTS.set).filter((k) => FRONTS.set[k] && FRONTS.set[k].ready).length : 0, mapCompressed: Object.values(FRONTS.set || {}).filter((r) => r && r.map && r.map.isCompressedTexture).length }), probe4: () => ({ on: PROBE4_ON, ix: PROBE4.ix, ax: PROBE4.ax, db: !!PROBE4.db }), astcProbe, ixWrite, ovp: ovpProbe, signals: furnProbe, ovpCars: (x0, x1, z0, z1) => { const out = []; for (const r of trafficBusy) for (const car of r.cars) if (car.x >= x0 && car.x <= x1 && car.z >= z0 && car.z <= z1) out.push([+car.x.toFixed(1), +car.y.toFixed(2), +car.z.toFixed(1), +car.alpha.toFixed(2), car.un ? 1 : 0, car.dir, r.cls, car.id === undefined ? out.length : car.id]); return out; }, gpuMem: PERF.gpuMem, staged: PERF.staged, beaconQuery: PERF.beaconQuery, stepExtra: PERF.stepExtra, glass: glassProbe, real: () => ({ REAL, ao: AO.on, copied: AO.copied, w: AO.w, h: AO.h, grade: gradeU, aoU: AO.mat && AO.mat.uniforms, roof: roofArtU, yard: { on: texU.uYardOn.value, tone: texU.uYardTone.value } }), bootCtx, kept: () => ({ on: KEPT.on, ready: KEPT.ready, pending: [...KEPT.pending], restored: KEPT.restored.slice(), copied: KEPT.copied.slice(), reloaded: KEPT.reloaded, failed: KEPT.failed }), paceBeacon, paceState: () => ({ on: PACE.on, fps: PACE.fps, pick: gfxPick(), drawn: PACE.drawn, refreshes: PACE.refreshes, idleMs: Math.round(PACE.idleMs), liveMs: Math.round(PACE.liveMs), lastInput: Math.round(PACE.lastInput), moved: Math.round(PACE.moved) }), events: () => ({ hidden: { ...hiddenEv }, games: SCORES.games.map((g) => ({ id: g.id, k: g.k, hidden: !!g.hidden, y: g.y })), shows: CONCERTS.shown.map((q) => ({ venue: q.venue, hidden: q.hidden, x: Math.round(q.x), z: Math.round(q.z), r: q.r, y: Math.round(q.y) })) }), eventHide, eventTapRestore, concertsSetTest: (evs) => { CONCERTS.events = evs; CONCERTS.tick = -1; CONCERTS.shownKey = null; concertsRefresh(); return CONCERTS.shown.length; }, dpr: () => ({ cur: DPR.cur, k: DPR.k, levels: DPR.levels.slice(), live: DPR.live, trial: DPR.trial && { ...DPR.trial }, hist: DPR.hist.slice(), ...dprBeacon() }), dprJudge, rebuilds: () => REBUILT.map((r) => ({ ...r })), comcast: (show) => ({ ...(show != null ? (CMR.hidden = !show, {}) : {}), on: CMR.on, hidden: CMR.hidden, lod: CMR.lod, tris: { ...CMR.tris }, n: { ...CMR.n }, draws: (CMR.near && CMR.near.visible ? 1 : 0) + (CMR.far && CMR.far.visible ? 1 : 0) + (CMR.tex ? 1 : 0) + (CMR.screen ? 1 : 0), art: CMR.art || null }), gloryGo: () => { if (!GLORY.ref) return false; const e = searchLocal('glory beer').find((q) => q.kind === 'bar'); if (!e) return false; searchGoToLocal(e); return vehinfoBody.innerHTML; }, glory: () => ({ on: GLORY.on, lod: GLORY.lod, near: !!(GLORY.near && GLORY.near.visible), open: GLORY.open, openU: gloryU.uGlOpen.value.toArray().map((v) => +v.toFixed(3)), tris: GLORY.tris, draws: GLORY.near ? (GLORY.near.visible ? 1 : 0) + (GLORY.far.visible ? 1 : 0) : 0, artLoaded: GLORY.artLoaded, roomsLoaded: GLORY.roomsLoaded, pending: !!GLORY.pend, door: GLORY.door, uploads: GLORY.uploads.slice(), queued: GLORY.upq.length, paved: REBUILD_PAVED.length, hours: gloryHours(clock.y, clock.m, clock.d, clock.minutes), card: gloryCardHead(), lamps: GLORY.lamps, ref: GLORY.ref && { door: GLORY.ref.door, y0: GLORY.ref.y0 }, u: gloryU }), cityHall: cityHallProbe, elAt, ground: (x, z) => siteY(x, z, 'ground'), collideFly: (x, y, z, vx, vy, vz, secs, fps) => { const p = new V3(x, y, z), v = new V3(), n = Math.round((secs || 1) * (fps || 60)); for (let f = 0; f < n; f++) { v.set(vx, vy, vz); hitFly(p, v, 1 / (fps || 60)); } return [p.x, p.y, p.z].map((q) => +q.toFixed(2)); }, collide: (x, z) => ({ on: HIT.on, tiles: HIT.dense.size + HIT.packed.size, dense: HIT.dense.size, cells: HIT.cells, notes: HIT.notes, kb: Math.round((HIT.bytes + HIT.dense.size * HIT_TILE * HIT_TILE) / 1024), packs: HIT.packs, unpacks: HIT.unpacks, occ: HIT.occN, pushes: HIT.pushes, stops: HIT.stops, lands: HIT.lands, lifts: HIT.lifts, ...(x != null ? { top: +hitTop(Math.floor(x / HIT_CELL), Math.floor(z / HIT_CELL)).toFixed(1), near: +hitMax(x, z, HIT_R, -Infinity, Infinity).toFixed(1) } : {}) }), lbell: () => ({ on: LBELL.on, built: LBELL.built, err: LBELL.err, tris: LBELL.tris, at: LBELL.at, ring: LBELL.ring && LBELL.ring.length, body: LBELL.body && LBELL.body.length, cut: +LBELL.cut.toFixed(2), u: lbU.uLb.value.toArray() }), indhall: () => ({ on: IH_ON, built: !!IH.mesh, tris: IH.tris, art: IH.art, err: IH.err, parts: { ...IH.parts }, u: ihU }), bridges: bridgesProbe, nj: njProbe, olympia: olProbe, venues: venuesProbe, liberty: () => ({ on: LIB.on, near: LIB.near, framesOn: LIB.framesOn, asked: { ...LIB.asked }, ready: { ...LIB.ready }, loaded: LIB.loaded, tris: { ...LIB.tris }, parts: { ...LIB.parts }, base: !!(LIB.base && LIB.base.visible), frames: !!(LIB.frames && LIB.frames.visible), lit: libU.uLibLit.value, specs: LIB_SPECS.map((t) => t.name), feet: LIB.feet.map((f) => f.map((v) => +v.toFixed(2))), crowns: LIB.crowns.map((f) => f.map((v) => +v.toFixed(2))) }), sht: shtProbe, famine: famineProbe, fronts: frontsProbe, towerArt: townProbe, frontsRadius: (r) => { if (r != null) { FRONTS.r = +r; frR.value = Math.max(1, +r); FRONTS.at = 0; } return FRONTS.r; }, frontNear: (x, z, set) => { if (!FRONTS.side) return null; let best = null, bd = 1e18; const B = FRONTS.buf; for (let k = 0; k < FRONTS.n; k++) { const o = k * FR_STRIDE; if (set != null && FR_SETS[(B[o + 9] | 0) & 15] !== set) continue; const d = (B[o] - x) ** 2 + (B[o + 1] - z) ** 2; if (d >= bd) continue; let s2 = FRONTS.side[k]; if (s2 === -2) s2 = FRONTS.side[k] = frontSide(k); if (s2 < 0) continue; bd = d; best = k; } if (best == null) return null; const o = best * FR_STRIDE, ux = B[o + 2], uz = B[o + 3], s2 = FRONTS.side[best], nx = s2 === 0 ? ux : s2 === 1 ? -ux : s2 === 2 ? -uz : uz, nz = s2 === 0 ? uz : s2 === 1 ? -uz : s2 === 2 ? ux : -ux, h = s2 < 2 ? B[o + 4] : B[o + 5]; return { set: FR_SETS[(B[o + 9] | 0) & 15], x: B[o] + nx * h, z: B[o + 1] + nz * h, nx, nz, base: B[o + 6], top: B[o + 7] }; },rebuildOcc: () => REBUILD_OCC.map((o) => ({ id: o.id, n: o.ring.length, top: o.top, pad: o.pad, bb: o.bb.map(Math.round) })), rebuildAt, rebuildCrownAt, orbit, walk, fly, camera, renderer, scene, WX, WXFX, detFar: detFarUniform, storefronts: () => STOREFRONT_N, sf: sfProbe, sfU: SF_U, walls: () => WALL_N, wallPull: () => ({ want: WALLS.want, on: WALLS.on, meshes: WALLS.meshes, walls: WALLS.walls, texMB: +(WALLS.texB / 1048576).toFixed(1), quadMB: +(WALLS.quadB / 1048576).toFixed(1), idxKB: WALLS.idx ? Math.round(WALL_PER * 12 / 1024) : 0, binds: WALLS.binds, full: WALLS.full }), wallPullCheck, pinOccMat, towers: () => ({ specs: TOWER_SPECS.length, crowns: TOWER_CROWN_N, log: TOWER_MATCH_LOG }), roofPlan, roofQuad, scores: () => ({ games: SCORES.games, fails: SCORES.fails }), scoreTest: () => { SCORES.nextT = performance.now() + 600000; scoresSet([{ id: 'mlb:t1', start: Date.now() - 3600000, k: 'mlb', live: true, us: 'PHI', uscore: '4', them: 'NYM', tscore: '2', color: 'e81828', at: 'Away', detail: 'Bot 7th, Away' }, { id: 'nfl:t2', start: Date.now() - 3600000, k: 'nfl', live: true, us: 'PHI', uscore: '17', them: 'DAL', tscore: '10', color: '06424d', at: 'Home', detail: '3rd 8:41, Home' }, { id: 'nhl:t3', start: Date.now() - 3600000, k: 'nhl', live: false, us: 'PHI', uscore: '2', them: 'PIT', tscore: '3', color: 'f74902', at: 'Home', detail: 'Final/OT, Home' }, { id: 'nba:t4', start: Date.now() - 3600000, k: 'nba', live: false, pre: true, us: 'PHI', uscore: '', them: 'BOS', tscore: '', color: '006bb6', at: 'Away', detail: '7:30 PM ET, Away' }]); }, scoreDayStart, los: losClear, lunar, solar, moon: () => moonNow, colStats: () => { const o = {}; for (const k in COL_STAT) { const a = COL_STAT[k]; if (typeof a === 'number') { o[k] = a; continue; } o[k] = { n: a[3], mean: a[3] ? [a[0] / a[3], a[1] / a[3], a[2] / a[3]].map((v) => +v.toFixed(3)) : null }; } o.reservoir = WIDE_COLS.length; return o; }, markets: () => ({ n: markets.length, tents: marketTentN, open: marketOpenList.map((m) => m.n) }), markers: () => ({ markers: markerRecs.length, posts: markerMeshes.reduce((a, m) => a + m.count, 0), art: artRecs.length, plinths: artMeshes.reduce((a, m) => a + m.count, 0), first: markerRecs.slice(0, 3).map((r) => [r.name, Math.round(r.x), Math.round(r.z)]) }), setClock: (y, m, d, min) => { applyClock(y, m, d, min); refreshTimeUI(); }, nameIx: () => (nameIx || (nameIx = buildNameIx())), search: searchLocal, closures: () => ({ on: CLOSURES.on, ok: CLOSURES.ok, fails: CLOSURES.fails, recs: CLOSURES.recs.length, full: CLOSURES.recs.filter((r) => r.o >= 3).length, posted: closureInv.X.length, drawn: (barrelMesh ? barrelMesh.count : 0) + (coneMesh ? coneMesh.count : 0), paving: CLOSURES.paving.length, runsClosed: CLOSURES.runsClosed, first: CLOSURES.recs.slice(0, 6).map((r) => [r.addr, r.o, Math.round(r.mx), Math.round(r.mz)]) }), closureNear: (x, z, o) => { let best = null, bd = Infinity; for (const r of CLOSURES.recs) { if (o && r.o !== o) continue; const d = Math.hypot(r.mx - x, r.mz - z); if (d < bd) { bd = d; best = r; } } if (!best) return null; const inv = closureInv; let i0 = -1, i1 = -1; for (let i = 0; i < inv.R.length; i++) if (inv.R[i] === best) { if (i0 < 0) i0 = i; i1 = i; } return { addr: best.addr, id: best.id, o: best.o, x: Math.round(best.mx), z: Math.round(best.mz), y: +best.my.toFixed(1), d: Math.round(bd), permits: best.permits.length, p0: i0 >= 0 ? [Math.round(inv.X[i0]), +inv.Y[i0].toFixed(1), Math.round(inv.Z[i0])] : null, p1: i1 >= 0 ? [Math.round(inv.X[i1]), +inv.Y[i1].toFixed(1), Math.round(inv.Z[i1])] : null }; }, pavingNear: (x, z) => { let best = null, bd = Infinity; for (const p of CLOSURES.paving) { const d = Math.hypot(p.mx - x, p.mz - z); if (d < bd) { bd = d; best = p; } } return best && { addr: best.addr, k: best.k, x: Math.round(best.mx), z: Math.round(best.mz), d: Math.round(bd) }; }, closureTest: () => { CLOSURES.nextT = performance.now() + 600000; CLOSURES.ok = true; const t0 = Date.now() / 1000; closuresProject({ closures: [
         { id: 't1', o: 3, addr: '300 Block of Locust St', g: [[-75.14680, 39.94540], [-75.14830, 39.94570]], permits: [{ n: '2026-00001', type: 'Utility Work Excavation', why: 'Trench and Install Water Main', from: t0 - 86400, until: t0 + 30 * 86400, url: '' }] },
         { id: 't2', o: 2, addr: '300 Block of Spruce St', g: [[-75.14700, 39.94430], [-75.14850, 39.94460]], permits: [{ n: '2026-00002', type: 'Equipment Placement', why: 'Crane Placement', from: t0, until: t0 + 5 * 86400, url: '' }] },
         { id: 't3', o: 1, addr: '200 Block of S 3rd St', g: [[-75.14640, 39.94480], [-75.14610, 39.94600]], permits: [{ n: '2026-00003', type: 'Equipment Placement', why: 'Sidewalk Shed', from: t0, until: t0 + 60 * 86400, url: '' }] }],
@@ -60572,11 +60701,11 @@ float pinOccGate() {
         }
         return { sheet: +SH.toFixed(2), samples: n, aboveSheet: over.length, highest: +worst.toFixed(2), highestAt: worstAt, over: over.slice(0, 20) };
       },
-      groundAt: (x, z) => ({ mesh: groundMeshY(x, z), dem: demY(x, z), river: delawareAt(x, z), beyondDem: beyondDem(x, z), south: southReach(x, z), east: eastOfDelaware(x, z) }), boot: () => ({ found: bootPrev, died: bootDied, sticky: liteSticky, lite: LITE, fails: bootFails, touch: isTouch }), theme: () => ({ mesh: themeMesh, mat: themeMat, sheet: themeSheet, sheetMat: themeSheetMat, u: themeU }), pins: () => ({ tracked: pinBorn.size, rise: PIN_RISE }), roads: () => ({ strips: ROAD_STATS, decks: PERF.decks || null, wideSegs: wideRoadSegs.length / 4, lamp: lampUniform.value, glint: glintK, wwbLamps: WWB_LAMP_N, bridgeLampPts: bfbLampPts ? bfbLampPts.length / 3 : 0 }), drape: (ring, y) => { const out = []; const ok = drapeConvex(ring, y, (x, y2, z) => out.push([x, y2, z])); return { ok, out }; }, gridAt: (x, z) => { const G = groundGridAt(x, z); return G ? { x0: G.x0, x1: G.x1, z0: G.z0, z1: G.z1, nx: G.nx, nz: G.nz, cell: G.cell, hole: G.hole, skip: !!G.skip } : null; }, landY: groundMeshLandY, concerts: () => ({ on: CONCERTS.on, ok: CONCERTS.ok, fails: CONCERTS.fails, events: CONCERTS.events.length, shown: CONCERTS.shown.map((s) => ({ venue: s.venue, shows: s.rows.map((e) => (e.artist || e.name) + ' ' + (e.time || 'TBA')), x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z) })) }), roofAt, concertTest: () => { CONCERTS.nextT = performance.now() + 600000; const t0 = Date.now() / 1000; const mk = (id, artist, venue, lat, lon, time) => ({ id, name: artist, artist, genre: 'Rock', url: 'https://www.ticketmaster.com/event/' + id, image: '', venue: { id: 'v' + id, name: venue, lat, lon }, date: '2026-09-11', time, tba: !time, start: t0 + 3600, from: t0 - 60, until: t0 + 5 * 3600, status: 'onsale' }); CONCERTS.ok = true; CONCERTS.events = [mk('t1', 'The War on Drugs', 'The Met Philadelphia', 39.9701, -75.1591, '20:00'), mk('t2', 'Japanese Breakfast', 'Union Transfer', 39.9614, -75.1553, '19:30'), mk('t3', 'Kurt Vile', 'The Fillmore Philadelphia', 39.9695, -75.1335, '20:00'), mk('t4', 'Bruce Springsteen', 'Wells Fargo Center', 39.9012, -75.1720, '19:30'), mk('t5', 'Hall and Oates', 'Freedom Mortgage Pavilion', 39.9345, -75.1292, ''), mk('t6', 'Sun Ra Arkestra', "Johnny Brenda's", 39.9720, -75.1345, '21:00')]; CONCERTS.tick = -1; CONCERTS.shownKey = null; concertsRefresh(); return CONCERTS.shown.length; }, wxSurfU, waterU, flightTest, shipTest, DPR, PERF, perf: perfStats, fetchWeather, fetchNws, lightning: () => ({ live: LTN.live, ok: LTN.ok, fails: LTN.fails, n: LTN.n, n10: LTN.n10, nearestKm: LTN.nearestKm, queued: LTN.queue.length, drawn: LTN.drawn }), strike: (lat, lon) => spawnStrike(performance.now(), [Date.now() / 1000, lat, lon, 0]),
+      groundAt: (x, z) => ({ mesh: groundMeshY(x, z), dem: demY(x, z), river: delawareAt(x, z), beyondDem: beyondDem(x, z), south: southReach(x, z), east: eastOfDelaware(x, z) }), boot: () => ({ found: bootPrev, died: bootDied, sticky: liteSticky, lite: LITE, fails: bootFails, touch: isTouch }), theme: () => ({ mesh: themeMesh, mat: themeMat, sheet: themeSheet, sheetMat: themeSheetMat, u: themeU }), pins: () => ({ tracked: pinBorn.size, rise: PIN_RISE }), roads: () => ({ strips: ROAD_STATS, decks: PERF.decks || null, wideSegs: wideRoadSegs.length / 4, lamp: lampUniform.value, glint: glintK, wwbLamps: WWB_LAMP_N, bridgeLampPts: bfbLampPts ? bfbLampPts.length / 3 : 0 }), drape: (ring, y) => { const out = []; const ok = drapeConvex(ring, y, (x, y2, z) => out.push([x, y2, z])); return { ok, out }; }, gridAt: (x, z) => { const G = groundGridAt(x, z); return G ? { x0: G.x0, x1: G.x1, z0: G.z0, z1: G.z1, nx: G.nx, nz: G.nz, cell: G.cell, hole: G.hole, skip: !!G.skip } : null; }, landY: groundMeshLandY, concerts: () => ({ on: CONCERTS.on, ok: CONCERTS.ok, fails: CONCERTS.fails, events: CONCERTS.events.length, shown: CONCERTS.shown.map((s) => ({ venue: s.venue, shows: s.rows.map((e) => (e.artist || e.name) + ' ' + (e.time || 'TBA')), x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z) })) }), roofAt, concertTest: () => { CONCERTS.nextT = performance.now() + 600000; const t0 = Date.now() / 1000; const mk = (id, artist, venue, lat, lon, time) => ({ id, name: artist, artist, genre: 'Rock', url: 'https://www.ticketmaster.com/event/' + id, image: '', venue: { id: 'v' + id, name: venue, lat, lon }, date: '2026-09-11', time, tba: !time, start: t0 + 3600, from: t0 - 60, until: t0 + 5 * 3600, status: 'onsale' }); CONCERTS.ok = true; CONCERTS.events = [mk('t1', 'The War on Drugs', 'The Met Philadelphia', 39.9701, -75.1591, '20:00'), mk('t2', 'Japanese Breakfast', 'Union Transfer', 39.9614, -75.1553, '19:30'), mk('t3', 'Kurt Vile', 'The Fillmore Philadelphia', 39.9695, -75.1335, '20:00'), mk('t4', 'Bruce Springsteen', 'Wells Fargo Center', 39.9012, -75.1720, '19:30'), mk('t5', 'Hall and Oates', 'Freedom Mortgage Pavilion', 39.9345, -75.1292, ''), mk('t6', 'Sun Ra Arkestra', "Johnny Brenda's", 39.9720, -75.1345, '21:00')]; CONCERTS.tick = -1; CONCERTS.shownKey = null; concertsRefresh(); return CONCERTS.shown.length; }, wxSurfU, waterU, flightTest, shipTest, DPR, PERF, perf: perfStats, fetchWeather, fetchNws, lightning: () => ({ storm: WXFX.storm, code: WX.code, tsObs: !!WX.tsObs, tsWarn: !!WX.tsWarn, tsWatch: !!WX.tsWatch, gap: WXFX.boltGap.slice(), off: BOLTS_OFF.on, drawn: WXFX.boltN }), strike: (lat, lon) => spawnStrike(performance.now(), [Date.now() / 1000, lat, lon, 0]),
       wx: (n) => applyWx({ current: WX_PRESETS[n] || { weather_code: +n || 0, cloud_cover: 90, precipitation: 2, temperature_2m: 60 } }), aqi: (n) => applyAqi(n == null ? null : aqiPreset(n)), aqiState: () => AQI, fetchAqi, lights: lightsPin, lightsSettle, lightsState, lightsThemeAt, fetchLightsCal, rail: () => RAIL_STATS, railSnap, elTracks: () => EL_STATS,
       near: (m) => { if (m > 0) { NEAR_R = +m; closureReconAt = 0; markerReconAt = 0; indegoReconAt = 0; marketReconAt = 0; } return NEAR_R; },
       nearState: () => ({ r: NEAR_R, septa: septaSolid ? septaSolid.count : 0, badges: septaBadge ? septaBadge.count : 0, docks: indegoSolid ? indegoSolid.count : 0, bikes: indegoBike ? indegoBike.count : 0, trains: amtrakCoach ? amtrakLoco.count + amtrakAcela.count + amtrakCoach.count : 0, trainPins: amtrakPin ? amtrakPin.count : 0, drums: barrelMesh ? barrelMesh.count : 0, cones: coneMesh ? coneMesh.count : 0, closurePins: closurePin ? closurePin.count + closurePinPart.count : 0, blocks: CLOSURES.drawn.length, posts: markerMeshes.reduce((a, m) => a + m.count, 0), plinths: artMeshes.reduce((a, m) => a + m.count, 0), markerPins: markerPin ? markerPin.count : 0, artPins: artPin ? artPin.count : 0, tents: marketTentN, openMarkets: marketOpenList.length }),
-      bolt: () => spawnBolt(performance.now()), bolts: (on) => { if (on !== undefined) BOLTS_OFF.on = !on; return !BOLTS_OFF.on; }, ships: () => ({ n: shipMap.size, ok: SHIPS.ok, sock: !!SHIPS.sock, list: [...shipMap.values()].map((v) => ({ name: v.name || v.mmsi, tn: v.tn, tc: v.tc, kind: SHIP_KIND(v.tc || 0, v.len), x: Math.round(v.dx || v.fx || 0), z: Math.round(v.dz || v.fz || 0), sog: v.sog, len: v.len })) }), flights: () => ({ n: flightMap.size, ok: FLIGHTS.ok, fails: FLIGHTS.fails, host: FLIGHTS.host }), indego: () => ({ n: indegoSt.size, drawn: indegoLive.length, ok: INDEGO.ok, fails: INDEGO.fails }), trafficChurn: (reset) => { const o = Object.assign({}, CARC, { ageMean: CARC.ageN ? Math.round(CARC.ageSum / CARC.ageN) : 0 }); if (reset) { CARC.born = CARC.bornSeen = CARC.dieRetire = CARC.dieEnd = CARC.dieSeen = CARC.ageSum = CARC.ageN = 0; CARC.ageMin = 1e9; CARC.transfers = CARC.blockedBirths = 0; } return o; }, traffic: () => ({ runs: trafficRuns.length, active: trafficCars, cap: TRAFFIC.cap, drawn: TRAFFIC.n, models: trafficFleet.map((f,i)=>({name:CAR_MODELS[i].name,n:f.n})), scale: +TRAFFIC.scale.toFixed(3), km: Math.round(trafficRuns.reduce((a, r) => a + r.len, 0) / 1000) }), post: POST, postMats: () => ({ bright: postBright, blur: postBlur, comp: postComp }), postU, envSky, refreshEnv, cloudDeck, clouds: () => ({ lowpoly: CLOUD_LOWPOLY, n: CLOUD_FIELD.n, key: CLOUD_FIELD.key, cap: CLOUD_FIELD.cap, cover: WX.cover, layers: CLOUD_LAYERS.map(l => ({ min: l.base, max: l.base + l.spread + l.thickness, steps: l.steps })) }), skyMat, sunLight: sun, hemi, frameOnce: () => frame(performance.now(), true), goWalk: (x, z, yaw) => { setMode(MODE.WALK); walk.pos.set(x, 1.7, z); walk.yaw = yaw; walk.pitch = 0.12; }, goFly: (x, y, z, yaw, pitch) => { setMode(MODE.FLY); fly.pos.set(x, y, z); walk.yaw = yaw; walk.pitch = pitch || 0; } };
+      bolt: () => spawnBolt(performance.now()), bolts: (on) => { if (on !== undefined) BOLTS_OFF.on = !on; return !BOLTS_OFF.on; }, ships: () => ({ n: shipMap.size, ok: SHIPS.ok, live: SHIPS_LIVE, on: SHIPS.on, relay: SHIPS.relay, list: [...shipMap.values()].map((v) => ({ name: v.name || v.mmsi, tn: v.tn, tc: v.tc, kind: SHIP_KIND(v.tc || 0, v.len), x: Math.round(v.dx || v.fx || 0), z: Math.round(v.dz || v.fz || 0), sog: v.sog, len: v.len })) }), flights: () => ({ n: flightMap.size, ok: FLIGHTS.ok, fails: FLIGHTS.fails, host: FLIGHTS.host }), indego: () => ({ n: indegoSt.size, drawn: indegoLive.length, ok: INDEGO.ok, fails: INDEGO.fails }), trafficChurn: (reset) => { const o = Object.assign({}, CARC, { ageMean: CARC.ageN ? Math.round(CARC.ageSum / CARC.ageN) : 0 }); if (reset) { CARC.born = CARC.bornSeen = CARC.dieRetire = CARC.dieEnd = CARC.dieSeen = CARC.ageSum = CARC.ageN = 0; CARC.ageMin = 1e9; CARC.transfers = CARC.blockedBirths = 0; } return o; }, traffic: () => ({ runs: trafficRuns.length, active: trafficCars, cap: TRAFFIC.cap, drawn: TRAFFIC.n, models: trafficFleet.map((f,i)=>({name:CAR_MODELS[i].name,n:f.n})), scale: +TRAFFIC.scale.toFixed(3), km: Math.round(trafficRuns.reduce((a, r) => a + r.len, 0) / 1000) }), post: POST, postMats: () => ({ bright: postBright, blur: postBlur, comp: postComp }), postU, envSky, refreshEnv, cloudDeck, clouds: () => ({ lowpoly: CLOUD_LOWPOLY, n: CLOUD_FIELD.n, key: CLOUD_FIELD.key, cap: CLOUD_FIELD.cap, cover: WX.cover, layers: CLOUD_LAYERS.map(l => ({ min: l.base, max: l.base + l.spread + l.thickness, steps: l.steps })) }), skyMat, sunLight: sun, hemi, frameOnce: () => frame(performance.now(), true), goWalk: (x, z, yaw) => { setMode(MODE.WALK); walk.pos.set(x, 1.7, z); walk.yaw = yaw; walk.pitch = 0.12; }, goFly: (x, y, z, yaw, pitch) => { setMode(MODE.FLY); fly.pos.set(x, y, z); walk.yaw = yaw; walk.pitch = pitch || 0; } };
     }
     try { vdepthInit(); } catch (e) { VDEPTH.on = false; PERF.failed.push('vdepth'); }   // Round 168: after the weather's hooks (Round 229: build()'s last wxHookAll), so the twins compile the hooks the frames use; a failure leaves every facade on fragment depth
     if (window.__dbg) window.__dbg.vdepth = vdepthDbg;
@@ -60590,8 +60719,10 @@ float pinOccGate() {
     if (window.__dbg) window.__dbg.facade = () => ({ wall: wallArtU, occ: occU.uOcc.value.toArray(), snowAsked: snowArtAsked, dayRoom: FAB_DAYROOM });   // the realism pass: the walls' art and the rooms' clock
     if (window.__dbg) Object.assign(window.__dbg, { bankCheck });   // the realism round two (R1): the Schuylkill's banks
     if (window.__dbg) { window.__dbg.lmemo = (op) => (op === 'clear' ? lmemoDrop() : { ...LMEMO, hit: !!LMEMO.hit, db: !!LMEMO.db }); window.__dbg.veg = vegProbe; window.__dbg.bshadow = bshProbe; window.__dbg.vegShow = (on) => (canU.uCanShow.value = on ? 1 : 0); window.__dbg.woods = (on) => { WOOD.off = !on; return WOOD.on; }; }   // the realism pass: the ground's and the trees' state
+    if (window.__dbg) window.__dbg.ga = () => ({ on: GA_EV.on, dev: GA_EV.dev, n: GA_EV.n, card: GA_EV.card !== undefined, page: GA_PAGE, stripped: campaignDone, vc: VISIT.b });   // Round 279
     if (hashView.p) applyHashView(hashView.p);
     prefsReady = true;   // the init syncs inside the build steps must not write the blob
+    GA_EV.layers = layerFlags();   // Round 279: the layers as the city opens, which gaLayers counts changes from
     requestAnimationFrame(frame);   // Round 229: Enter lights at this frame's end (enterLight); enterArm, at this block's head, is the page's way in when no animation frame comes
     if (window.__dbg && window.__dbg.facade) { const f0 = window.__dbg.facade; window.__dbg.facade = () => Object.assign(f0(), { pitched: PITCH_N }); }   // the realism pass: the packed tiers' pitched roofs beside the facade's state
   });

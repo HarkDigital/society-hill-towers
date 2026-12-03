@@ -10,8 +10,8 @@
 //     deck and its two street-level wings, so the generic extrusion stood a 16 m office box round the tracks: it is
 //     skipped (the app keeps its roof note and its flight wall).
 //   Mike's photograph: the station house sits on the El over the cross street, its long sides navy blue panels over a
-//     silver band at the deck, silver tiled towers at its corners, the SEPTA mark and 'Girard Station' on the corner
-//     tower, two windows of four lights high on the blue; under it the El's steel in light blue, a lattice truss across
+//     silver band at the deck, silver tiled towers at its corners, the agency's mark and 'Girard Station' on the corner
+//     tower (the model draws a rail car of its own in the mark's place since Round 279), two windows of four lights high on the blue; under it the El's steel in light blue, a lattice truss across
 //     the avenue; beyond it the platforms under their roofs.
 //   Side platforms at the cars' floor outboard of the two tracks (the cars are 2.84 m wide, the tracks 3.7 m apart:
 //     EL_RAIL), 110 m long for a six-car train (M-4 cars, 16.8 m), the house over the middle 40 m and a roof on columns
@@ -185,7 +185,8 @@
       for (const o of grp.children) if (o.material === mStrip || o.material === mPane) o.userData.noShadow = true;
       return grp;
 
-      // the SEPTA mark over the station's name, on a white tile panel: the page draws it (no art file)
+      // a rail car's front over the station's name, on a white tile panel: the page draws it (no art file). Round 279: this
+      // was the agency's own mark (the two chevrons of the S) until the clean feed profile; it is a pictogram of our own now
       function signPlane(name, w, h, mat0) {
         if (mat0) { const m0 = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat0); m0.userData.noShadow = true; return m0; }
         const cv = document.createElement('canvas'); cv.width = 512; cv.height = Math.round(512 * h / w);
@@ -194,12 +195,16 @@
         const m = Wc * 0.1, s = Wc * 0.8, y0 = Hc * 0.08;
         g.fillStyle = '#ffffff'; g.strokeStyle = '#c42a2f'; g.lineWidth = Wc * 0.02;
         g.beginPath(); g.rect(m, y0, s, s * 0.82); g.fill(); g.stroke();
-        // the mark: a blue chevron over a red one, the two arrows of the S
+        // the pictogram: a rail car's front in blue, its windscreen and lamps white, a red band, on its rail
         const cx = Wc / 2, cy = y0 + s * 0.41, a = s * 0.32;
-        g.fillStyle = '#1f3d8f';
-        g.beginPath(); g.moveTo(cx - a, cy - a * 0.15); g.lineTo(cx - a * 0.1, cy - a * 0.85); g.lineTo(cx + a * 0.55, cy - a * 0.85); g.lineTo(cx - a * 0.2, cy - a * 0.2); g.lineTo(cx + a * 0.2, cy + a * 0.05); g.lineTo(cx - a * 0.35, cy + a * 0.05); g.closePath(); g.fill();
-        g.fillStyle = '#d0202e';
-        g.beginPath(); g.moveTo(cx + a, cy + a * 0.15); g.lineTo(cx + a * 0.1, cy + a * 0.85); g.lineTo(cx - a * 0.55, cy + a * 0.85); g.lineTo(cx + a * 0.2, cy + a * 0.2); g.lineTo(cx - a * 0.2, cy - a * 0.05); g.lineTo(cx + a * 0.35, cy - a * 0.05); g.closePath(); g.fill();
+        const rr = (x, y, w2, h2, r) => { g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w2 - r, y); g.quadraticCurveTo(x + w2, y, x + w2, y + r); g.lineTo(x + w2, y + h2 - r); g.quadraticCurveTo(x + w2, y + h2, x + w2 - r, y + h2); g.lineTo(x + r, y + h2); g.quadraticCurveTo(x, y + h2, x, y + h2 - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath(); g.fill(); };
+        g.fillStyle = '#1f3d8f'; rr(cx - a * 0.62, cy - a * 0.92, a * 1.24, a * 1.6, a * 0.22);
+        g.fillStyle = '#ffffff'; rr(cx - a * 0.48, cy - a * 0.74, a * 0.96, a * 0.62, a * 0.08);
+        g.fillStyle = '#d0202e'; g.fillRect(cx - a * 0.62, cy + a * 0.0, a * 1.24, a * 0.16);
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(cx - a * 0.36, cy + a * 0.42, a * 0.1, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(cx + a * 0.36, cy + a * 0.42, a * 0.1, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#1f3d8f'; g.fillRect(cx - a * 0.8, cy + a * 0.8, a * 1.6, a * 0.1);
         g.fillStyle = '#1f3d8f'; g.textAlign = 'center'; g.textBaseline = 'middle';
         const words = name.split(' ');
         g.font = '700 ' + Math.round(Wc * 0.15) + 'px Arial, sans-serif';

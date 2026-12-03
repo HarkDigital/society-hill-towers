@@ -396,7 +396,7 @@ class Wiring(unittest.TestCase):
         # material carries an instanceColor, or it draws with a program that reads the missing one as black
         b = cut('  function flightsInit() {', '  function flightPoll() {')
         self.assertIn('for (const m of [flightMesh, heliMesh, heliRotor]) { for (let k = 0; k < FLIGHT_CAP; k++) m.setColorAt(k, _sc.setRGB(1, 1, 1));', b)
-        for a, z in (('  function shipsInit() {', '  const shipDecoder'), ('  function ferryInit() {', '  function ferryCard('), ('    indegoSolid = new THREE.InstancedMesh(', '    indegoSolid.castShadow')):
+        for a, z in (('  function shipsInit() {', '  function shipUpsertRelay('), ('  function ferryInit() {', '  function ferryCard('), ('    indegoSolid = new THREE.InstancedMesh(', '    indegoSolid.castShadow')):
             self.assertIn('setColorAt(', cut(a, z))
 
     def test_textures_uploaded_once(self):

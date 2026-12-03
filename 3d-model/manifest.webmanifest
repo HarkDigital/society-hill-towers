@@ -1,7 +1,7 @@
 {
  "name": "Philly3D: A Living Model of Philadelphia",
  "short_name": "Philly3D",
- "description": "Fly a living 3D model of Philadelphia: a quarter million buildings at true measured height, live SEPTA vehicles, flights, ships, and the real sun over the city.",
+ "description": "Fly a living 3D model of Philadelphia: more than a quarter million buildings, most at their measured height, with live buses, trolleys, trains and flights, under the real sun and weather.",
  "id": "./",
  "start_url": "./",
  "scope": "./",

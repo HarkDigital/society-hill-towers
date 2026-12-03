@@ -72,13 +72,15 @@ class Files(unittest.TestCase):
             text = (ROOT / m).read_text()
             cls.named += paths(json.loads(text))
             assert 'data:image/' not in text, m
+        # Round 279: the landing page's flyover and poster, named by landing.html itself (bake_landing.py rewrites its paths)
+        cls.named += re.findall(r'"(art/landing/[^"]+)"', (ROOT / 'landing.html').read_text())
 
     def test_every_named_file_is_there_under_its_hash(self):
         self.assertGreater(len(self.named), 400)
         for p in self.named:
             f = ROOT / p
             self.assertTrue(f.exists(), p)
-            m = re.fullmatch(r'art/(fronts|tiles|trees|ground|walls|land|water|streets|vehicles|storefronts|cityhall|glory|glass|tavern|indhall|towers|sht|liberty|comcast|stadiums|nj|moshulu|olympia|bridges|blades|people|floors|astc-[a-z]+)/[a-z0-9-]+\.([0-9a-f]{10})\.(webp|png|astc)', p)
+            m = re.fullmatch(r'art/(fronts|tiles|trees|ground|walls|land|water|streets|vehicles|storefronts|cityhall|glory|glass|tavern|indhall|towers|sht|liberty|comcast|stadiums|nj|moshulu|olympia|bridges|blades|people|floors|landing|astc-[a-z]+)/[a-z0-9-]+\.([0-9a-f]{10})\.(webp|png|astc|jpg|mp4)', p)   # landing, jpg, mp4: Round 279
             self.assertTrue(m, p)
             self.assertEqual(hashlib.sha256(f.read_bytes()).hexdigest()[:10], m.group(2), p)
 
@@ -92,7 +94,7 @@ class Files(unittest.TestCase):
         on_disk = [f for f in (ROOT / 'art').rglob('*') if f.is_file()]
         self.assertGreater(len(on_disk), 700)
         for f in on_disk:
-            m = re.fullmatch(r'[a-z0-9-]+\.([0-9a-f]{10})\.(webp|png|astc)', f.name)   # astc: Round 256's twins
+            m = re.fullmatch(r'[a-z0-9-]+\.([0-9a-f]{10})\.(webp|png|astc|jpg|mp4)', f.name)   # astc: Round 256's twins; jpg, mp4: Round 279's landing page
             self.assertTrue(m, f)
             self.assertEqual(hashlib.sha256(f.read_bytes()).hexdigest()[:10], m.group(1), f)
             self.assertEqual(len(f.relative_to(ROOT / 'art').parts), 2, f)   # art/<kind>/<file>, nothing deeper or loose
@@ -107,6 +109,8 @@ class Files(unittest.TestCase):
             if p.startswith('art/glass/rooms.'):   # Round 192's review: the glass's room pictures are a computer's (a phone never draws them)
                 continue
             if p.split('/')[1].startswith('astc-'):   # Round 256: an ASTC twin is itself a phone's copy (of a half or a full picture)
+                continue
+            if p.split('/')[1] == 'landing':   # Round 279: the landing page's flyover and poster are one copy, made for a phone
                 continue
             kind, name = p.split('/')[1], p.split('/')[2].split('.')[0]
             if name.endswith('-sharp'):   # Round 227: a sharp copy is a computer's; a phone takes its record's half

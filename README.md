@@ -3,7 +3,7 @@
 A living, single-file 3D model of Philadelphia: every block of the city at its true
 measured height, from the detailed Society Hill core (including Society Hill Towers,
 I.M. Pei, 1964) out to the full city fabric, with real terrain, the Delaware
-waterfront, the bridges, live SEPTA vehicles, flights and ships, live weather, and a
+waterfront, the bridges, live SEPTA vehicles and flights, live weather, and a
 real solar clock over it all.
 
 **Live model:** https://philly3d.com/
@@ -14,12 +14,12 @@ See [the design review](DESIGN-REVIEW.md) for the interface refresh and prioriti
   sets cruise speed. Any first touch takes off.
 - **Sun and sky** (T): any date and time of day with real Philadelphia solar
   geometry, dusk and night with lit windows, and the real moon.
-- **Weather.** Live conditions from Open-Meteo: rain, snow, fog and lightning as they
+- **Weather.** Live conditions from Open-Meteo: rain, snow, fog and a thunderstorm's lightning as they
   happen, snow settling on roofs and lawns, wet streets. `?wx=storm` (or clear,
   overcast, fog, drizzle, rain, downpour, hail, snow, blizzard, sleet) pins a preset.
   The haze follows the city's own air monitors: a smoke day shortens the view and tints
   the sky tan (`?aqi=unhealthy` pins it).
-- **Layers** (F): live SEPTA vehicles, Indego bike share, flights, ships, Amtrak trains
+- **Layers** (F): live SEPTA vehicles, Indego bike share, flights, Amtrak trains
   riding the real Northeast Corridor and Keystone tracks, concerts, typical traffic, live
   street closures (barrels and cones from the Streets Department's permits, fresh asphalt on
   the season's paved blocks), historical markers, public art, streetlights, street names,
@@ -33,7 +33,7 @@ See [the design review](DESIGN-REVIEW.md) for the interface refresh and prioriti
   full text a tap away, and the city's Percent for Art works on their plinths.
 - **Close by.** Everything that stands on the ground (vehicles, docks, trains, markers, art,
   closures, tents) draws only within half a mile of you, each closed block, marker and
-  artwork under its own pin; flights and ships stay visible across the city.
+  artwork under its own pin; flights stay visible across the city.
 - **Rail.** Amtrak's corridor is one continuous track bed across the city, its bridges on piers,
   and it runs into 30th Street Station's lower level through two open cuts. On a game night the
   Comcast crowns and the FMC Tower stripe the team's pair while the skyline holds its colour.
@@ -87,8 +87,7 @@ assets live in `3d-model/brand/`; `make_brand.py` regenerates `brand/dist/`.
   districts, farmers' markets, Percent for Art and the named places of the city basemap: City
   of Philadelphia via OpenDataPhilly (CC-BY); historical markers: Pennsylvania Historical and Museum Commission (public
   domain); traffic volumes: PennDOT RMSTRAFFIC.
-- Live: SEPTA TransitView, Indego / Bicycle Transit Systems, adsb.fi (ADS-B), aisstream.io
-  (AIS), Amtraker (Amtrak positions, ODC-By), Open-Meteo (weather), Air Management
+- Live: SEPTA TransitView, Indego / Bicycle Transit Systems, adsb.fi (ADS-B), Amtraker (Amtrak positions, ODC-By), Open-Meteo (weather), Air Management
   Services (air quality), the Streets Department (closures), ESPN's public scoreboards (scores
   and the game days that colour the skyline), BOMA Philadelphia's Building Illumination
   Calendar (the other nights' colours), OpenStreetMap Nominatim (search).

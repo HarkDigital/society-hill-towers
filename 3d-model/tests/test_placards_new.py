@@ -25,7 +25,7 @@ class PlacardsNew(unittest.TestCase):
         self.assertIn("const PLACARDS_NEW = !/[?&]placards=old\\b/.test(location.search);", s)
         sset = s[s.index('  function scoresSet(games) {'):s.index('  const EVENT_PIN_R = 1609.34;')]
         # the old path is untouched: its markup, its border colour, its ball
-        self.assertIn("} else el.innerHTML = logo + '<span class=\"txt\"><span class=\"live\"></span>'", sset)
+        self.assertIn("} else el.innerHTML = '<span class=\"txt\"><span class=\"live\"></span>'", sset)   # Round 279: no ESPN logo
         self.assertIn("if (ok && !PLACARDS_NEW) el.style.borderColor = '#' + g.color;", sset)
         self.assertIn("new THREE.SphereGeometry(2.4, 10, 8)", sset)
         cset = s[s.index('  function concertsSet(events) {'):s.index('  function concertsRender() {')]

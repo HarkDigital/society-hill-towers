@@ -100,7 +100,7 @@ const IN = JSON.parse(fs.readFileSync(0, 'utf8'));
   const now = M.artTouch(named);
   console.log(JSON.stringify({
     touch: IN.pairs.map((p) => touch(p[0], p[1] || undefined)), computer: IN.pairs.map((p) => computer(p[0], p[1] || undefined)),
-    carry: now.carry, leave: now.leave, twins: now.twins, keepAstc: [...M.KEEP_ASTC].sort(), keepFull: [...M.KEEP_FULL].sort(),
+    carry: now.carry, leave: now.leave, twins: now.twins, keepAstc: [...M.KEEP_ASTC].sort(), keepFull: [...M.KEEP_FULL].sort(), siteOnly: [...M.SITE_ONLY].sort(),
     fronts: M.artTouch(named, new Set(['fronts'])), none: M.artTouch(named, new Set()),
     page: M.artNamed(fs.readFileSync(IN.page, 'utf8')),
   }));
@@ -171,7 +171,11 @@ class TheListIsArtSrc(unittest.TestCase):
     def test_the_table_is_keyed_by_art_kind(self):
         r = self.r
         kinds = {kind(p) for p in self.named}
-        self.assertEqual({p.name for p in (ROOT / 'art').iterdir() if p.is_dir()}, kinds)
+        # Round 279: the folders under art/ are the page's kinds and the website's own (SITE_ONLY: the landing page's
+        # flyover and poster), which the page never names and the app never carries
+        self.assertEqual(r['siteOnly'], ['landing'])
+        self.assertFalse(set(r['siteOnly']) & kinds)
+        self.assertEqual({p.name for p in (ROOT / 'art').iterdir() if p.is_dir()}, kinds | set(r['siteOnly']))
         # empty today. A kind that keeps its full size must also be asked for by the page (its artSrc call), and this pin
         # moves in the same commit: until then its full-size files would ride in the bundle unread
         self.assertEqual(r['keepFull'], [])
@@ -414,8 +418,8 @@ class EveryRequestGoesThroughArtSrc(unittest.TestCase):
         feeds = Counter({
             'src': 3, 'url': 2, 'u': 1,   # the art prefetches and artAstc; the beacon and the Amtrak pull; the weather stations
             'SEPTA_BAKED': 1, 'SEPTA_V2 + path': 1, 'CARTO_SQL + encodeURIComponent(q)': 1, 'SCORE_URL(k)': 1,
-            "SCORE_URL(t.k) + '?dates=' + key.replace(/-/g, '')": 1, 'CONCERTS_URL': 1, 'INDEGO_URL': 1, 'FLIGHT_HOSTS[FLIGHTS.host]': 1,
-            'AIS_RELAY': 1, 'LIGHTS_URL': 1, 'CLOSURES_URL': 1, 'LIGHTNING_URL': 1, 'ALERT_SITES_URL': 1, 'AQI_URL': 1,
+            "SCORE_URL(t.k) + '?dates=' + key.replace(/-/g, '')": 1, 'CONCERTS_URL': 1, 'INDEGO_URL': 1, 'FLIGHT_PROXY': 1,
+            'SHIP_FEED': 1, 'LIGHTS_URL': 1, 'CLOSURES_URL': 1, 'ALERT_SITES_URL': 1, 'AQI_URL': 1,   # Round 279: no lightning feed, the ships' behind SHIP_FEED (off)
         })
         web = Counter({a: n for a, n in got.items() if a.startswith("'https://")})
         self.assertEqual(sorted(a.split('?')[0] for a in web), ["'https://api.open-meteo.com/v1/forecast", "'https://nominatim.openstreetmap.org/search"])
@@ -441,10 +445,10 @@ class EveryRequestGoesThroughArtSrc(unittest.TestCase):
         # every .src that is set: the analytics script, artImage's own image, the two JSONP scripts, the street names'
         # atlas from inlined bytes, and the skyline theme's source word (not an element)
         self.assertEqual(Counter(re.findall(r'([\w$.\]]+)\.src\s*=(?!=)', s)), Counter({'script': 2, 'ga': 1, 'im': 1, 'img': 1, 'THEME': 1}))
-        # the three <img> the cards write are ESPN's and Ticketmaster's own pictures, never an art file (Round 246's new
-        # concert card writes Ticketmaster's picture a second way, under ?placards=new)
-        self.assertEqual(s.count('<img'), 3)
-        for field in ('g.logo', 'first.image'):
+        # the two <img> the cards write are Ticketmaster's own pictures, never an art file (Round 246's new concert card
+        # writes it a second way, under ?placards=new); ESPN's team logo on the score card is gone since Round 279
+        self.assertEqual(s.count('<img'), 2)
+        for field in ('first.image',):
             self.assertEqual(s.count('\'<img class="logo" alt="" src="\' + septaEsc(' + field + ') + \'" onerror="this.remove()">\''), 1, field)
         self.assertEqual(s.count('\'<img class="ci" alt="" src="\' + septaEsc(first.image) + \'" onerror="this.remove()">\''), 1)
         # two images are made in the page: artImage's, and the street names' atlas from the bytes the page inlines

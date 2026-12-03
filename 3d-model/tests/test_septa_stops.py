@@ -71,7 +71,8 @@ class LayerLink(unittest.TestCase):
         keys = src[src.index('  const LAYER_KEYS'):src.index('  const CIVIC = { on: false };')]
         mask = src[src.index('  function layersFromMask('):]
         mask = mask[:mask.index('\n') + 1]
-        script = keys + mask + r'''
+        # Round 279: LAYER_DEFAULTS reads SHIPS_LIVE (the ships' one switch, `!!SHIP_FEED`, empty today), defined far above the cut
+        script = 'const SHIPS_LIVE = false;\n' + keys + mask + r'''
 const out = {};
 const all = {}; LAYER_KEYS.forEach((k, i) => { all[k] = i % 2 === 0; });
 let m = LAYER_MASK_V5; LAYER_KEYS.forEach((k, i) => { if (all[k]) m |= 1 << i; });

@@ -141,6 +141,11 @@ cp manifest.webmanifest sw.js "$TMP/"
 # the privacy policy (Round 164: published at /privacy.html, linked from About; the App Store wants it reachable in the app)
 [ -s privacy.html ] || fatal "missing privacy.html"
 cp privacy.html "$TMP/"
+# Round 279 (the phone plan's F3): the light landing page a phone is sent to (template.html's first script, LANDING_ON),
+# published at /landing.html beside the privacy policy; its flyover and poster are art (art/landing/, named by their hash),
+# so the art step below ships them before the page, and build.py has refused a landing page that names a missing one
+[ -s landing.html ] || fatal "missing landing.html"
+cp landing.html "$TMP/"
 grep -q "FLIGHT_PROXY = 'https://philly3d.com/adsb'" "$TMP/index.html" \
   || fatal "refusing to ship a proxyless build (FLIGHT_PROXY is not the philly3d.com /adsb passthrough)"
 grep -q 'property="og:image"' "$TMP/index.html" \
@@ -222,7 +227,7 @@ echo "== rsync"
 rsync -az --delay-updates "$TMP/index.html" "$TMP/index.html.gz" \
   "$TMP/favicon.ico" "$TMP/favicon.svg" \
   "$TMP/apple-touch-icon.png" "$TMP/og.png" \
-  "$TMP/manifest.webmanifest" "$TMP/sw.js" "$TMP/privacy.html" \
+  "$TMP/manifest.webmanifest" "$TMP/sw.js" "$TMP/privacy.html" "$TMP/landing.html" \
   "$HOST:$WEB/"
 [ -d "$TMP/bench" ] && rsync -az "$TMP/bench/" "$HOST:$WEB/bench/"   # Round 264: the device benchmarks
 
@@ -232,6 +237,17 @@ verify_live "$WANT"
 curl -fsS --max-time 60 -H 'Cache-Control: no-cache' -o "$TMP/live-privacy.html" "${URL}privacy.html?deploy=$(date +%s)" \
   || fatal "could not fetch ${URL}privacy.html"
 [ "$(sha "$TMP/live-privacy.html")" = "$(sha "$TMP/privacy.html")" ] || fatal "the live privacy.html does not match this one"
+curl -fsS --max-time 60 -H 'Cache-Control: no-cache' -o "$TMP/live-landing.html" "${URL}landing.html?deploy=$(date +%s)" \
+  || fatal "could not fetch ${URL}landing.html"
+[ "$(sha "$TMP/live-landing.html")" = "$(sha "$TMP/landing.html")" ] || fatal "the live landing.html does not match this one"
+# and the art it names (its flyover and poster, Round 279), each fetched over https and compared byte for byte: build.py
+# refuses any art/landing/ reference not named by its hash, so this grep finds every file the page names
+LANDING_ART=$(grep -o 'art/landing/[a-z0-9-]*\.[0-9a-f]\{10\}\.[a-z0-9]*' "$TMP/landing.html" | sort -u)
+[ -n "$LANDING_ART" ] || fatal "landing.html names no art/landing/ file"
+for p in $LANDING_ART; do
+  curl -fsS --max-time 120 -o "$TMP/live-art" "${URL}$p" || fatal "could not fetch ${URL}$p"
+  [ "$(sha "$TMP/live-art")" = "$(sha "$TMP/$p")" ] || fatal "the live $p does not match this one"
+done
 # one art file of each kind, fetched over https and compared byte for byte (nginx serves art/ as plain files)
 for kind in fronts tiles trees ground; do
   f=$(cd "$TMP/art" && ls "$kind" 2>/dev/null | head -1)

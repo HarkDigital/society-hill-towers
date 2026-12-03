@@ -320,7 +320,7 @@ def icon(name, size, purpose):
 manifest = {
     "name": "Philly3D: A Living Model of Philadelphia",
     "short_name": "Philly3D",
-    "description": "Fly a living 3D model of Philadelphia: a quarter million buildings at true measured height, live SEPTA vehicles, flights, ships, and the real sun over the city.",
+    "description": "Fly a living 3D model of Philadelphia: more than a quarter million buildings, most at their measured height, with live buses, trolleys, trains and flights, under the real sun and weather.",   # Round 279: no ships, no agency named as a claim
     "id": "./",
     "start_url": "./",
     "scope": "./",
@@ -331,6 +331,32 @@ manifest = {
     "icons": [icon("icon-192.png", 192, "any"), icon("icon-512.png", 512, "any"), icon("icon-512-maskable.png", 512, "maskable")],
 }
 MANIFEST.write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+
+# Round 279 (the phone plan's F3): the light landing page a phone is sent to (template.html's first script, LANDING_ON). It is
+# no part of this page: a static file deployed beside it as privacy.html is, with its flyover and poster under art/landing/
+# named by their hash (bake_landing.py). Held to the art's rule (every file it names is there) and to its budget: the page,
+# the video and the poster under LANDING_MAX, which is the plan's 3 MB less what Google's tag adds on the site. Every
+# art/landing/ reference counts, quoted or not and whatever its extension, and each must be named by its hash, which is
+# exactly the set the deploy's grep (LANDING_ART in deploy_philly3d.sh) checks live. tests/test_landing.py runs this block
+# alone, from LANDING_MAX to the </script> check, against pages of its own: it reads only re, sys, ROOT and path_of.
+LANDING_MAX = 2_850_000
+_landing_p = path_of("landing.html")
+if _landing_p:
+    _landing = _landing_p.read_text(encoding="utf-8")
+    _landing_art = sorted(set(re.findall(r"art/landing/[^\s\"'<>()]+", _landing)))
+    _landing_odd = [p for p in _landing_art if not re.fullmatch(r"art/landing/[a-z0-9-]+\.[0-9a-f]{10}\.[a-z0-9]+", p)]
+    if _landing_odd:
+        sys.exit(f"FATAL: landing.html names {_landing_odd[0]}, which is not an art file named by its hash (run bake_landing.py)")
+    _landing_missing = [p for p in _landing_art if not (ROOT / p).exists()]
+    if _landing_missing:
+        sys.exit(f"FATAL: landing.html names {len(_landing_missing)} missing file(s), first {_landing_missing[0]} (run bake_landing.py)")
+    if not any(p.endswith(".mp4") for p in _landing_art):
+        sys.exit("FATAL: landing.html names no flyover under art/landing/ (run bake_landing.py)")
+    if re.search(r"\{\{[A-Z_0-9]+\}\}", _landing):
+        sys.exit("FATAL: landing.html carries a {{PLACEHOLDER}}: it is served as it is, never filled in")
+    LANDING_BYTES = _landing_p.stat().st_size + sum((ROOT / p).stat().st_size for p in _landing_art)
+    if LANDING_BYTES > LANDING_MAX:
+        sys.exit(f"FATAL: the landing page is {LANDING_BYTES:,} bytes with its video and poster, over LANDING_MAX {LANDING_MAX:,} (bake_landing.py --kbps lower)")
 
 # </script> inside embedded JS strings would terminate the tag early
 for name, blob in (("three", three), ("pg", PG_JS), ("app", app), ("rebuilds", rebuilds), ("css", css), ("about", about_body),
@@ -373,3 +399,5 @@ except Exception:
     delta = ""
 print(f"wrote {OUT} ({size/1e6:.2f} MB){delta}")
 print(f"art: {len(ART_FILES)} files, {ART_BYTES/1e6:.1f} MB under art/ (loaded on demand)")
+if _landing_p:
+    print(f"landing: landing.html with {len(_landing_art)} art file(s), {LANDING_BYTES:,} bytes of LANDING_MAX {LANDING_MAX:,}")

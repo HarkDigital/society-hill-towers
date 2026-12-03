@@ -4,7 +4,7 @@ This is the plan the project is working from now, and where it stands. Any sessi
 should read this file first, then `CLAUDE.md` for the rules and `devlog.md` for the round it is about to touch. Keep
 this file current: when a round ships, move its line from "in flight" to "shipped" and correct anything it changed.
 
-Last updated: Dec 2, 2026, after Round 278 (the phone-and-profit plan's second deploy).
+Last updated: Dec 2, 2026, after Round 279 (the Foundation's F1 free half, F3 built off, F4).
 
 ## The work in front: the phone-and-profit plan (approved Dec 2, 2026)
 
@@ -35,9 +35,10 @@ one outside visitor a day, and all three iPhone Safari visitors failed.
 
 **Rules it adds to the ones below:** no megabytes for the lighter phone tiers while website iPhones run out of memory;
 an item that adds triangles or a pass stays on only after the cost trial (`?abtrial=`, a long press on the word
-Graphics in the app) has priced it on the iPhone; the non-commercial feeds (Blitzortung, adsb.fi, keyless Open-Meteo,
-ESPN) and SEPTA's logo bind the whole product, a free tier included, so the clean feed profile (F1) comes before any
-revenue, sponsor or mailing list; server changes are asked one at a time.
+Graphics in the app) has priced it on the iPhone; the non-commercial feeds and other parties' marks bind the whole
+product, a free tier included, so the clean feed profile (F1) comes before any revenue, sponsor or mailing list (Round
+279 took out Blitzortung, aisstream, SEPTA's logo, ESPN's logos and the CORS proxies; adsb.fi, keyless Open-Meteo and
+ESPN's scoreboard wait for their paid swaps); server changes are asked one at a time.
 
 ### The phone plan: where it stands
 
@@ -56,10 +57,10 @@ The foundation, in order:
 
 | # | Do | Status |
 |---|---|---|
-| F1 | A clean feed profile for the whole product: paid weather through the server, a licensed aircraft feed, licensed scores, our own bus badge, Indego from its official feed, ships hidden until permission or our own receiver, lightning from the weather service's cue with drawn bolts | Not started. Each server change needs Mike's go. |
+| F1 | A clean feed profile for the whole product: paid weather through the server, a licensed aircraft feed, licensed scores, our own bus badge, Indego from its official feed, ships hidden until permission or our own receiver, lightning from the weather service's cue with drawn bolts | The free half shipped (Round 279): the lightning from the weather's own storm cue (no Blitzortung), the live ships hidden behind `SHIP_FEED` (no aisstream socket or key), our own bus and trolley badge (no SEPTA logo), no ESPN logo, no public CORS proxy. Waiting on Mike: his go to retire the lightning and AIS relays on the server and to revoke the aisstream key; the accounts for the paid swaps (Open-Meteo's API Standard plan, a licensed aircraft key, licensed scores); Indego's written permission (the F8 emails); the subway bullets on SEPTA navy for the lawyer's hour. |
 | F2 | A corner credit that folds away after 5 s; an ODbL offer line in About; `DATA-LICENSE.md` corrected | Shipped (Round 277). Open: a contact address for the offer line. |
-| F3 | A light landing page for phones (under 3 MB: a flyover video and the App Store button); website phones that enter get the compressed art | The compressed art half shipped (Round 278: every twin but the storefronts' pair); a slow first visit reaches Ready about twice as late; nginx gzips `.astc` since Round 278's coda (Mike's go, Dec 2: 77.5 to 46.9 MB on the wire). The landing page is not started. |
-| F4 | Measurement inside the policy: share, screenshot, card and store-click events; tagged links; App Store analytics | Not started. |
+| F3 | A light landing page for phones (under 3 MB: a flyover video and the App Store button); website phones that enter get the compressed art | The compressed art half shipped (Round 278: every twin but the storefronts' pair); a slow first visit reaches Ready about twice as late; nginx gzips `.astc` since Round 278's coda (Mike's go, Dec 2: 77.5 to 46.9 MB on the wire). The landing page is built (Round 279), routing OFF: `landing.html` (70 KB), a 25 s portrait flyover (2.25 MB) and its poster (131 KB), 2.45 MB of `LANDING_MAX` 2.85 MB, live at philly3d.com/landing.html. It goes on with two lines on the day the App Store listing exists (`LANDING_ON = true` in template.html, `APP_STORE_URL` in landing.html). Waiting on Mike: the listing, and whether Google's smartphone crawler should be sent too. |
+| F4 | Measurement inside the policy: share, screenshot, card and store-click events; tagged links; App Store analytics | Shipped (Round 279): eight GA4 events on the website (share_open, share, screenshot, card_open, search, select_content, locate, layer_toggle), tagged share links, click identifiers off the address before GA reads it, links followed from the model kept from GA, the visit bucket on the ready beacon (`vc`). Waiting on Mike: the GA custom definitions (`result`, `layer`, `state`, the landing page's `store`), the Enhanced measurement switches as a second guard (outbound clicks, file downloads, form interactions, site search off; history page views stay off), the stores' own analytics, and the channel tags on his own posts (the table is in devlog Round 279). |
 | F5 | A preview picture per shared link (`/at/<neighbourhood>#view` for 158 neighbourhoods), then about 60 hand-written place pages and a sitemap | Not started. |
 | F6 | The privacy policy rewritten for membership email, orders and sponsored tags | Not started (his read). |
 | F7 | The App Store pack: screenshots from Save a Picture, review notes and a recording, privacy labels; no team names, SEPTA or Rocky in the listing | Not started. |
@@ -78,6 +79,8 @@ illustrative, not a certified study.
 **Order of work:** Step 0 and Batch 1 in two deploys (Rounds 277 and 278); the Foundation's F1 to F4 alongside,
 then F5 to F7 and the iOS submission; phone Batch 2, the massing tool, the showcase and kiosk mode; phone Batch 3 and
 the spend choices once the readings are in; prints, then Plus.
+
+Open notes from Round 279: the lightning and AIS relays still run on the server until Mike's go (the page no longer reads them; pages and app builds before Round 279 still do), and the aisstream key needs revoking in its account. Nothing drawn changed but the vehicles' badge, the El stations' signs and the ships' absence. The landing page is live at its own address and reached by nothing until the switch.
 
 Open notes from Round 278: nothing in it has run on a real iPhone either. For Mike's review in the app: the roof lips' one neutral grey (by day a light stroke on a dark tar roof; a computer's is its wall's colour), the walkers on their compressed atlas (faint colour blotches on clothes at 2x), the air in ground fog (7 to 9 levels brighter than a computer's), the reach factor (1.6 times the eye's height changes nothing visible under 60 m; 3 to 4 would show), and the street pace (shift near the ground is scaled too: 41 m/s at 1.7 m). The far city 2 to 4 km out is still darker and warmer than a computer's until Batch 3 mixes the fog in linear light. nginx gzips `.astc` since the round's coda (Mike's go, Dec 2).
 

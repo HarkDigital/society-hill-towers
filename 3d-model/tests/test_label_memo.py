@@ -27,7 +27,11 @@ class LabelMemo(unittest.TestCase):
         # if no street's lettering can differ under it (tests/test_credit_chip.py runs this line for the hatch)
         # the merge: Round 277's other flags joined by the same rule, none of them anything a label is fitted to
         # Round 278: its six hatches joined too (the air's colours, the trees, the walkers' feet and reach, the roof kit, the pace)
-        self.assertIn("/^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius|airgrade|forest|peoplefeet|peoplereach|roofkit|streetpace)(=|$)/", SRC)
+        # Round 279: landing too (the phone routing's preview and the landing page's way back in: where a load goes, not what it draws)
+        self.assertIn("/^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius|airgrade|forest|peoplefeet|peoplereach|roofkit|streetpace|landing)(=|$)/", SRC)
+        # Round 279: a link's campaign tags and the click identifiers other services add, in any case, on a second test of their
+        # own (they shape nothing; the page takes them off the address: tests/test_measure_events.py)
+        self.assertIn("      || /^(utm_[a-z_]+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|ttclid|twclid|igshid|yclid|mc_cid|mc_eid|_gl)(=|$)/i.test(kv));", SRC)
         self.assertIn("!/[?&]memo=0\\b/.test(location.search)", SRC)
 
     def test_read_before_the_ground(self):

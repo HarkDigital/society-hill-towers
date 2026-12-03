@@ -39,7 +39,7 @@ kind: no phone asks for one.
   `capacitor://` scheme on iOS, or by `https://localhost` on Android.
 - Always builds the phone city (an iPad with a trackpad would otherwise build the desktop one).
 - Reads every live feed from `https://philly3d.com` (the server allows the app's origins since Round 155), shares
-  `https://philly3d.com/` links, runs ships from the relay only, sends its load beacons to philly3d.com, and registers
+  `https://philly3d.com/` links, draws no live ships (Round 279: none until `SHIP_FEED` names a licensed source), sends its load beacons to philly3d.com, and registers
   no service worker.
 - Hides the screenshot button where the web view has no share sheet (Android's).
 - Keeps the layers, the Graphics pick, the dismissed events and the guide's seen mark in `@capacitor/preferences` as well as

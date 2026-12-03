@@ -19,6 +19,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSyn
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { artNamed, artTouch } from './art-touch.mjs';
+import { SITE_ONLY } from './art-touch.mjs';   // Round 279: the website's own kinds (the landing page's flyover), never the app's
 
 const here = dirname(fileURLToPath(import.meta.url));
 const from = process.env.SHT_APP_SRC ? resolve(process.env.SHT_APP_SRC) : resolve(here, '../../3d-model');
@@ -75,7 +76,8 @@ const bytes = (list) => list.reduce((a, p) => a + size.get(p), 0);
 // The page and its folder agree exactly, or nothing ships: the bakes prune art/ and build.py refuses a missing file, so
 // a file here the scan did not find is art newer than the page or a name the scan cannot see, and either way the app
 // would be short of something its page asks for. (The Finder's dotfiles are not art.)
-const unnamed = walk(join(from, 'art')).filter((f) => !basename(f).startsWith('.')).map((f) => artPath(from, f)).filter((p) => !size.has(p));
+// (Round 279: nor is a kind the website keeps for itself, SITE_ONLY: the landing page's video is named by landing.html, never by the page)
+const unnamed = walk(join(from, 'art')).filter((f) => !basename(f).startsWith('.')).map((f) => artPath(from, f)).filter((p) => !SITE_ONLY.has(p.split('/')[1])).filter((p) => !size.has(p));
 if (unnamed.length) fatal(unnamed.length + ' file(s) under art/ are not named by this page, first ' + unnamed[0] + ': the page and its art do not agree (art newer than the page? run python3 build.py; if the page does name it, artNamed in art-touch.mjs cannot see how)');
 
 mkdirSync(www, { recursive: true });

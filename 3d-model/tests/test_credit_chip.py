@@ -546,8 +546,8 @@ class Wiring(unittest.TestCase):
 
     def test_a_copied_link_never_carries_the_hatch(self):
         q = cut('  const shareQuery = () => {', '\n  };\n')
-        self.assertIn("location.search.replace(/[?&](?:abtrial|credit)=[^&#]*/g, '').replace(/[?&](?:cold|coldms|probe)=[^&#]*/g, '').replace(/[?&]gfx=[^&#]*/g, '').replace(/^&/, '?')", q)   # one strip with the cost trial's flag (the merge)
-        strip = lambda x: re.sub(r'^&', '?', re.sub(r'[?&]gfx=[^&#]*', '', re.sub(r'[?&](?:cold|coldms|probe)=[^&#]*', '', re.sub(r'[?&](?:abtrial|credit)=[^&#]*', '', x))))
+        self.assertIn("location.search.replace(/[?&](?:abtrial|credit|landing)=[^&#]*/g, '').replace(/[?&](?:cold|coldms|probe)=[^&#]*/g, '').replace(/[?&]gfx=[^&#]*/g, '').replace(/^&/, '?')", q)   # one strip with the cost trial's flag (the merge) and Round 279's landing flag
+        strip = lambda x: re.sub(r'^&', '?', re.sub(r'[?&]gfx=[^&#]*', '', re.sub(r'[?&](?:cold|coldms|probe)=[^&#]*', '', re.sub(r'[?&](?:abtrial|credit|landing)=[^&#]*', '', x))))
         self.assertEqual([strip(x) for x in ('?credit=0', '?credit=0&dev=1', '?dev=1&credit=0', '?wx=snow&credit=0&gfx=auto&dev=1', '?dev=1', '?uncredit=0&discredit=1')],
                          ['', '?dev=1', '?dev=1', '?wx=snow&dev=1', '?dev=1', '?uncredit=0&discredit=1'])
         for fn in ('  function writePrefs() {', '  function layerFlags() {', '  function viewState('):

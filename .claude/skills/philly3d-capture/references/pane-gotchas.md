@@ -53,7 +53,7 @@ symptom shows up later as a wrong conclusion rather than a failure.
 
   Then drive `frameOnce()` and allow about 2.5 s of real time for the fetch.
 - **Feeds can be served from the scratch directory.** On localhost the page reads
-  `/concerts.json`, `/lightning.json`, `/amtrak.json` and friends from the origin,
+  `/concerts.json`, `/amtrak.json` and friends from the origin (no `/lightning.json` since Round 279),
   so a fixture beside `after.html` exercises the real code path. Bake fixtures
   through the real baker's `project()` so the contract under test is the baker's,
   not your idea of it.

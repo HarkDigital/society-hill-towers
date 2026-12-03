@@ -23,6 +23,11 @@ export const KEEP_FULL = new Set([]);
 // storefronts' pair, ASTC_SF in app.js; ?astc=0 refuses them anywhere). A kind named here goes into the bundle; a kind left
 // out stays on the server alone.
 export const KEEP_ASTC = new Set(['astc-bridges', 'astc-cityhall', 'astc-floors', 'astc-fronts', 'astc-ground', 'astc-indhall', 'astc-liberty', 'astc-moshulu', 'astc-nj', 'astc-olympia', 'astc-people', 'astc-sht', 'astc-stadiums', 'astc-storefronts', 'astc-streets', 'astc-tavern', 'astc-tiles', 'astc-towers', 'astc-vehicles', 'astc-water']);   // Round 257: the house fronts at 4x4, Mike's pick (Nov 18); Rounds 259 and 260: every kind artPic and artInto read; Round 265: the lit street floors; Round 278: the walking people's three half atlases (9,403,860 bytes more in the bundle)
+// Round 279 (the phone plan's F3): the kinds under art/ that are the website's own and never the city's, so the page the
+// app carries names none of them and the app never carries them. 'landing': the landing page's flyover video and poster
+// (bake_landing.py, landing.html), which the site sends a phone to and the app has no use for (2.3 MB it would only carry).
+// copy-web.mjs leaves them out of its check that every file under art/ is one the page names.
+export const SITE_ONLY = new Set(['landing']);
 // 'art/<kind>/<name>.<hash>.<ext>': the kind, and the folder and name without the hash, which is what a twin shares
 const artKind = (p) => p.split('/')[1];
 const artStem = (p) => { const cut = p.lastIndexOf('/') + 1; return p.slice(0, cut) + p.slice(cut).split('.')[0]; };

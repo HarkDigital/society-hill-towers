@@ -744,8 +744,8 @@ class Wiring(unittest.TestCase):
 
     def test_a_copied_link_never_carries_it(self):
         q = cut(SRC, '  const shareQuery = () => {', '\n  };\n')
-        self.assertIn("location.search.replace(/[?&](?:abtrial|credit)=[^&#]*/g, '').replace(/[?&](?:cold|coldms|probe)=[^&#]*/g, '')", q)   # one strip with the credit chip's hatch (the merge)
-        strip = lambda x: re.sub(r'^&', '?', re.sub(r'[?&](?:abtrial|credit)=[^&#]*', '', x))
+        self.assertIn("location.search.replace(/[?&](?:abtrial|credit|landing)=[^&#]*/g, '').replace(/[?&](?:cold|coldms|probe)=[^&#]*/g, '')", q)   # one strip with the credit chip's hatch (the merge) and Round 279's landing flag
+        strip = lambda x: re.sub(r'^&', '?', re.sub(r'[?&](?:abtrial|credit|landing)=[^&#]*', '', x))
         self.assertEqual([strip(x) for x in ('?abtrial=bsh', '?abtrial=bsh,null&dev=1', '?dev=1&abtrial=0', '?wx=snow&abtrial=null&dev=1', '?dev=1', '?crabtrial=1')],
                          ['', '?dev=1', '?dev=1', '?wx=snow&dev=1', '?dev=1', '?crabtrial=1'])
 

@@ -72,9 +72,9 @@ const WX = { cover: 0.22, high: undefined, nwsCover: 0, nwsT: 0, windX: 0, windZ
 const SNOW_LIES = false, smoothstep01 = (t) => t;   // Round 252: the lying snow, off
 const waterU = { uWAmp: { value: 0 }, uWDir: { value: { set() {} } } };
 const wxWind = { set() {} };
-const mkWx = new Function('WX', 'clamp', 'waterU', 'wxWind', 'refreshTimeUI', 'LTN', 'AQI',
+const mkWx = new Function('WX', 'clamp', 'waterU', 'wxWind', 'refreshTimeUI', 'AQI',
   'let lastEnvEl = 0;\n' + __APPLY__ + '\n' + __PRESETS__ + '\n' + __TARGETS__ + '\nreturn { applyWx, WX_PRESETS, WXFX, wxSetTargets };');
-const S = mkWx(WX, clamp, waterU, wxWind, () => {}, { live: false }, { ok: false });
+const S = mkWx(WX, clamp, waterU, wxWind, () => {}, { ok: false });
 S.applyWx({ current: S.WX_PRESETS.cirrus });
 out.cirrus = { high: WX.high, cover: WX.cover, t: S.WXFX.tCirrus, k: S.WXFX.cirrus };
 S.applyWx({ current: { cloud_cover: 60, cloud_cover_low: 4, cloud_cover_mid: 0, cloud_cover_high: 62, weather_code: 2 } });

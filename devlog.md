@@ -15812,3 +15812,226 @@ and `arrayBuffer`, so the encoding never reaches it. Not re-measured: a throttle
 3.5, which may bring it inside `SF_ART_WAIT` at 1 Mbps; `ASTC_SF` still keeps it to the app until a throttled run says so.
 The comments in app.js that say nginx sends `.astc` uncompressed (`ASTC_PICK`, `ASTC_SF`) change with the next round
 that touches the page.
+
+## Round 279 — the Foundation's first three: a clean feed profile, measurement inside the policy, a landing page for phones (Dec 2)
+
+The phone-and-profit plan's Foundation, its F1 (the free half), F3 (the landing page) and F4 (Mike, Dec 2: "Yes, start
+it"). Three branches, each built in its own worktree by an implementer, attacked by a reviewer, fixed and checked again,
+then merged, built and compared by the lead. JavaScript, HTML, data and one new page: no shader text, hook or program key
+changed (progs.js `src` is main's on the phone and the computer paths). Nothing here needed the server: the landing
+page ships with its routing off, and the relays the feeds part leaves idle are still running until Mike's go.
+
+### The clean feed profile's free half (F1)
+
+The plan's F1 is a feed profile the whole product can stand on, and its free half went in as one branch: what the page
+drew or fetched under terms for personal or non-commercial use, and the marks it had no right to, came out, and nothing
+in their place costs a cent. The lightning is the weather's own again. Since Round 46 the bolts had come from
+Blitzortung.org's community network through `ops/lightning_relay.py`, every strike within 50 miles drawn where it struck,
+and its terms bar any commercial interest; now a thunderstorm in the live weather (WMO 95 to 99, a TS report at
+Philadelphia or Northeast Philadelphia, a Weather Service warning, a watch while it rains) brings the storm and its bolts
+exactly as `?wx=storm` always has. The review tightened it before the merge: a watch had brought bolts over a drizzle
+(every 7 to 25 s), so a watch now brings them only over moderate or heavier rain and otherwise the gloom alone, the About
+panel says the rule word for word, and a thunderstorm report that went stale while the feed was silent had stood until
+the next good fetch, so the frame now makes the targets again when the facts lapse (`wxLapse`). The saved preferences no
+longer carry a ships flag, and the manifest's and the page's descriptions name no ships and no agency. In a 25 s run
+under the preset the desktop drew three natural bolts and the phone five, with the held strike (`__dbg.boltHold`) drawn
+on both.
+
+The live ships are hidden. aisstream.io publishes no terms a commercial product can rely on, and its key had sat in
+app.js since Round 30; the socket, the key and the `ais.json` poll are gone, the layer is out of the panel, the picker,
+the guide's copy and the H key, a link's ships bit reads and does nothing, and the whole layer waits behind one constant
+in the source, `SHIP_FEED`, never a flag a link could set. The Freedom rides the same feed and hides with it; the
+Olympia, the Becuna, the Moshulu and the New Jersey stay.
+
+The SEPTA badge every bus and trolley had worn since Round 17 was the agency's own mark, traced from its logo; it is now
+a bus from the front and a trolley under its wire, in the layer's blue and red on the same cream casing, drawn by the
+page into the same 256 by 320 canvas at half width a cell, the trolley's cell on a quad back to back with the bus's that
+its instance turns toward the eye: one texture, one mesh, no new program and no megabyte. The Layers row's icon and the
+El stations' signs at Girard and Berks lost the mark too (a rail car over the station's name). The subway entrances'
+line bullets on SEPTA navy (Round 267) are the agency's wayfinding rather than its logo and were left for Mike's hour
+with the lawyer. The score card's old path drew ESPN's team logo; it draws the team in words now, as the new card always
+did, and the scoreboard fetch stays for its paid swap. The flights' last two public passthroughs, allorigins and
+codetabs, dead since August and third parties a product must not route through, are deleted, and the philly3d.com proxy
+stands alone.
+
+Indego was looked at and left: the page already reads the end of Indego's own published feed, its GBFS twin is
+CORS-open and a sixth of the bytes but carries no licence and no battery levels, and the rideindego.com terms reserve
+commercial use of the Website and its content to the operator's approval, so neither feed grants what a product that may
+earn money needs; that waits on a word from Indego. The About panel, the privacy policy, DATA-LICENSE.md and the README
+follow, and `tests/test_feeds_clean.py` holds every removal (the old key by its hash, never the key) and runs the storm
+rule under Node: a watch over drizzle, light rain or a sprinkle draws nothing, over moderate rain a sparse storm, a
+warning, an observed thunder or WMO 95 a thick one, and a warning 25 minutes stale with no new report none. Captures,
+desktop and a phone at Mike's 956 by 440: the bolt over Center City, both badges on Chestnut Street and a live G1 on
+Girard Avenue in its trolley badge, the Girard Station sign, the Delaware with its museum ships and no live hull; across
+three loads the page asked 264 to 310 requests and opened no socket, none of them to Blitzortung, aisstream, `ais.json`,
+`lightning.json`, ESPN's CDN or a CORS proxy, with no console error.
+
+Left for Mike's go on the server: `systemctl disable --now lightning-relay.service ais-relay.service`; the `/ais.json`
+and `/lightning.json` locations out of the vhost and `ops/philly3d.vhost.live` together; the two files and their `.gz`
+twins deleted; `/etc/philly3d/ais.env` deleted and the aisstream key revoked in its account (it is in git history and in
+every page and app build before this round, and once the relay stops those older pages open their own socket with it,
+so revoking it is what ends that contact). `ops/ais_relay.py` and `ops/lightning_relay.py` stay in the repo as the
+recipe for a licensed source; older app builds lose ships and lightning when the relays stop.
+
+### Measurement inside the privacy policy (F4)
+
+The market review's third recommendation: GA4 events for the parts of the model people use, tagged share links, the
+stores' own analytics for installs, a visit bucket with no id. Google Analytics now counts eight events on the website
+and nothing else, through one sender: share_open, share (copy or native), screenshot (download or native), card_open
+(the card's kind only: bus, trolley, building, indego, plane, ship, amtrak, patco, closure, market, marker, art, tree,
+rail_station, bus_stop, subway_station, library, rec_center, relief_center, museum_ship; never the near me card, which
+opens only inside the city, nor a card opened from its rows), search (that one ran, never its words), select_content
+(the result's kind and whether it was the first result the search flew to or a row tapped), locate (found, declined or
+failed: never the fix and never whether it lies in the city) and layer_toggle (the layer and on or off, from the
+first-run picker on, never the layers a load was seeded with). The sender drops anything that is not a short lowercase
+word under a fixed name, so a slip in a call site sends less, never more, and every event's page_location is the address
+without its tags or its hash. A shared link says it was shared and how (utm_source=share, utm_medium copy or native,
+utm_content=app from the app).
+
+The first cut handed the config call the address with its tags and took them off the address at once; the bench
+(gtag.js loaded with every transport stubbed, no hit sent) showed the automatic page view reads the address itself and
+ignores a page_location in config or set, and that send_page_view: false leaves it in place (two page views). So the
+tags stay on the address until gtag.js has run the config, which a get call queued after it reports, and then come off:
+the bench's page view carried utm_source=share&utm_medium=copy, the address was clean 11 ms later, the events carried the
+clean address and only their words, npa=1, ngs=1, and no history page view followed the strip (the property's history
+page views are still off). A gtag.js that fails to load takes the tags off at its error, one that never answers after
+20 s. The label memo's allow-list takes the tags, since on the site they stand on the address while it is read. The
+visit count is the website's only, kept in the browser ({ n, t }) and sent only as the ready beacon's bucket, vc (1, 2,
+3 to 5, 6 to 20, 21 and up): six bytes, the worst ready beacon 3,151 of its 3,200. The first cut counted in the app too,
+through keepSet, and declared it in the privacy manifest as Product Interaction; it also sent the locate event as inside
+or outside the city and the near me card's card_open. The lead kept F4 inside the policy's promises as they stand: the
+app counts nothing and its manifest, README and tests are as they were, and the locate event says found, declined or
+failed alone (the near me card opens only inside the city, so its card_open would have said the same). The privacy
+policy names every event, the tag, the website's count and its bucket; its summary still says your location never
+leaves your device.
+
+The review found the property's Enhanced measurement on for outbound clicks, file downloads, site search, forms, scrolls
+and video (the served gtag.js carries the six `__ccd_em_` tags), so following a card's link sent its address to Google:
+the Property Record link names a home by its parcel. The page now keeps every link out of gtag.js's sight
+(`gaLinkQuiet`, the first window listener in the capture phase, stops a link's click before gtag.js's own listener on
+the document and leaves its default alone). Proved on a bench around the served gtag.js (a local copy; every transport
+stubbed and the bench's policy refusing any connection, image, frame or script from another host, so nothing left the
+machine): without the guard a click on a Property Record link sent click with link_url
+https://property.phila.gov/?p=<parcel>, a marker's PDF sent file_download and click with its URL, a FlightAware link
+click; with it, the same clicks and a middle click sent nothing, every link's default ran (each navigation reached the
+bench's frame policy), and the credit chip still folded. The lead read every click listener in app.js for one that a
+stopped link click would starve: only the credit chip's, which the guard now calls, and Save a Picture's own download
+link, whose default is untouched. Typing in the search box, which is in no form, sent no form event either way, and the
+page has no form; the page's own address writes are the hash, the strip and the skyline theme's lights and bands, never
+q, s, search, query or keyword. The bench also showed gtag.js's scroll event (percent_scrolled 90) sent once a load about
+5 s in, on a page that cannot scroll, as it has been since Round 247: it carries nothing but that. Also from the review:
+a card opened from a near me row now says nothing (the cooling or warming center's card is reached only from there;
+checked in the pane: all six rows near Spruce and 3rd opened their cards and sent nothing, the same stop opened straight
+sent bus_stop), the near me card forgets the card it replaced (the library card opened again after a locate counts
+again), Glory's business card is a building and the ferry a ship, the click identifiers (fbclid, gclid and eleven more)
+leave the address before gtag.js reads it (the bench's page view carried utm_source and utm_medium and no gclid) and
+never ride a copied link, and the label memo takes the tags and identifiers in any case.
+
+Channel tags for Mike's own posts. Every link he posts carries `utm_source` (where), `utm_medium` (what kind of channel)
+and `utm_campaign` (which push), lowercase with underscores, and optionally `utm_content` (which post or placement); the
+page reads them into the page view and takes them off the address, so a reshare counts as the person's own share. Never a
+name, an email or anything personal in a tag. Click identifiers a service adds by itself are taken off before GA reads
+the address, so tag every link, even ones a service also tags.
+
+| Channel | utm_source | utm_medium | utm_campaign (example) | utm_content (optional) |
+|---|---|---|---|---|
+| Reddit post or comment | `reddit` | `social` | `launch_dec26` | the subreddit: `r_philadelphia` |
+| Instagram bio link | `instagram` | `social` | `bio` | |
+| Instagram post or story | `instagram` | `social` | `launch_dec26` | `story` or `post` |
+| TikTok bio link | `tiktok` | `social` | `bio` | |
+| TikTok video | `tiktok` | `social` | `launch_dec26` | the video's short name: `snow_night` |
+| Press kit, a reporter's link | `press` | `referral` | `press_kit` | the outlet: `inquirer` |
+| Newsletter (the mailing list) | `newsletter` | `email` | `issue_01` | |
+| QR code on print | `qr` | `print` | `poster_fall` | the location: `south_st` |
+| The share button (built in) | `share` | `copy` or `native` | | `app` when made in the app |
+
+A view in a post puts the tags before the hash: `https://philly3d.com/?utm_source=tiktok&utm_medium=social&utm_campaign=launch_dec26#p=...`.
+GA4 reads the four tags without setup. Waiting on Mike: event-scoped custom definitions for `result`, `layer`, `state`
+(and the landing page's `store`); in the web stream's Enhanced measurement, as a second guard, outbound clicks, file
+downloads, form interactions and site search off (scrolls and video optional), history page views kept off; the stores'
+own analytics.
+
+### The landing page and the phone routing (F3, built, shipped off)
+
+The beacons have never seen a website iPhone finish the city (0 for 3, out of memory), and every phone that follows a
+shared link from Instagram or a text message meets either that or the rotate gate. So the plan's first growth item is a
+light page a phone lands on instead: a 25 s portrait flyover, a headline, the App Store button and "Open the 3D city".
+`landing.html` is a static page beside the privacy policy, 70,283 bytes (47 KB of it Montserrat's normal face inlined);
+its art is the flyover (2,249,195 bytes) and the poster (130,507), 2,449,985 bytes together against `LANDING_MAX`
+2,850,000 (3 MB less Google's tag), which build.py now holds it to. Portrait first: the film fills the screen and the
+words sit at its foot over a shade that starts where they do; from a square up (a computer, a tablet, a phone on its
+side) the words stand beside the film in its own frame.
+
+The flyover was flown by render.mjs on the computer path (720 by 1280 at 1.5 times; a phone held upright would show the
+rotate gate): a clear 9:45 on Oct 12 with every layer that carries a pin turned off and the walkers out, from the
+Delaware off Penn's Landing over Independence Mall and Market East to the PSFS and City Hall, 1,914 m at equal steps
+along a Bezier, every frame through the page's own `frame` callback at a 1/30 s clock after one rehearsal pass so
+nothing pops, the last second laid over the first so the loop has no cut. A new 100-line AVAssetWriter tool encoded it
+(`tools/frames_to_mp4.swift`; this Mac has no ffmpeg): H.264 High at 690 kbps, the index first, no sound track, the
+1080 by 1920 frames taken down to 720 by 1280. The first take looked level at the skyline; on a phone the words cover the
+lower half, so the half above them was sky for 20 of the 25 seconds. The second looks 13 to 18 degrees down all the way,
+which holds the horizon in the top third.
+
+The routing is template.html's first script. It stops the page's own load (`window.stop`) before `location.replace`,
+carrying the query (less the flag) and the hash. Measured against the staged build: without the flag a phone stays in
+the city with nothing changed; with `?landing=1` a phone, a phone on its side and Instagram's browser are sent, and the
+app, a tablet, a computer and `?landing=0` are not. Bytes the server wrote before the browser hung up, against a server
+that paced the gzip page: 1,460 at 1.6 Mbps, 5.8 to 8.8 KB at 9, 16 to 50 KB at 30, 88 to 101 KB at 100, against
+14,591,223 for the page (the script then ended at byte 2,254; after the review's two additions it ends at 3,200, the
+first 1.5 KB of its gzip). It ships off (`LANDING_ON = false`) until the App Store listing exists.
+
+The copy names no ships (hidden this round) and not SEPTA (the legal verdict keeps the agency's name out of marketing
+material): the vehicles are named generically, and only those live in the model, buses and trolleys (SEPTA's
+TransitView), trains (Amtrak through Amtraker) and flights; PATCO and the subway run on timetables and are not named. The
+building claim was counted before it was kept. Inside the city line (`city_limit.json`'s `city` ring, a point in polygon
+on each record's centroid) the model draws 258,772 building shapes: the core 2,837 (`scene.json`'s buildings and the
+three towers), the outer districts 111,232 of `wide.b64`'s 112,752 (1,520 are Camden's waterfront), the far ring 144,703
+of `city.b64`'s 180,097; the towns are not counted, and a far-ring shape is one building or a merged row, so "more than
+a quarter million" holds as a floor. The heights (`lidar_report.json`): the core 2,793 of 2,831 measured by the 2022
+LiDAR; the outer districts 111,955 of their 117,442 source records by LiDAR and 422 at their OSM height tag, so at least
+106,333 of the 111,232 shapes in the city; the far ring 424,652 of the 481,963 OSM buildings in its fetch (88%, the rest
+including every suburban building in the fetch), a merged row standing at its members' height rounded to 4 m. Counting
+every far-ring shape that could hold an unmeasured building as unmeasured, at least 196,518 of the 258,772 shapes (76%)
+stand at a measured height. So the line is "More than a quarter million buildings, most at their measured height, with
+live buses, trolleys, trains and flights, under the real sun and weather.", and the city page's description, og and
+twitter lines (the feeds part) and the manifest say the same.
+
+The review (headless Chrome scripts over the staged page; each fix proved again with its scripts): the big "Play the
+flyover" button, shown where autoplay is refused, sat inside the film and the words painted over it (covered at 16 of
+68 portrait sizes, over the words at 13 more); it is now the film's sibling in `main` at z 2, and a sweep of 623 sizes
+(612 portrait, 320 to 430 wide by 440 to 940 high) finds it whole and clear of the words wherever it shows (on the
+shortest screen, 320 by 440, the page then scrolls 73 px). Routed phones would have reached Google as direct (the
+referrer was the city's address): the routing keeps the real referrer's origin and path in sessionStorage for the one
+step and landing.html hands it to Google as `page_referrer` (a routed phone from Reddit: `page_referrer`
+http://www.reddit.com/, nothing kept after), and privacy.html says so. The installed web app is never routed. A small
+phone on its side hid the film but still fetched and played it and sent `video_play`: now 0 mp4 requests sideways,
+started on turning upright, paused on turning back, counted once. Without JavaScript the small play button did nothing:
+it is hidden until the script shows it, and it carries a changing label and no `aria-pressed`. build.py's check matched
+only quoted `.mp4` and `.jpg`: it now takes every `art/landing/` reference, the same set the deploy's grep checks.
+`bake_landing.py` rewrites the page before it prunes the old pair. The tests run the refused autoplay, the hidden film,
+the referrer hand-off, the installed app, build.py's own block, the deploy's own grep line and the bake's last step on
+scratch pages and folders, and fail on the code before the fixes (4 failures and 1 error).
+
+Switching it on (Mike's call first on Google's smartphone crawler, which renders as a phone, 412 px wide with very
+likely a coarse pointer, so it would be sent and mobile search would index the self-canonical landing page rather than
+the city; the other route is to skip the routing for a crawler's user agent): in `3d-model/template.html` change
+`var LANDING_ON = false;` to `true`; in `3d-model/landing.html` set `APP_STORE_URL` to the listing's address (until then
+the page says the iPhone app is coming soon and shows no button; Apple's badge replaces the button's words once it is
+set); in `tests/test_landing.py` move the two pins that assert off (`test_off_by_default_and_the_switch_in_one_place`
+and the empty URL in `test_the_store_button_waits_for_its_listing`); build and deploy.
+
+### The merge
+
+The three branches met in three places: the label memo's allow-list (the measure branch's case-blind second test for the
+campaign tags and click identifiers, the landing branch's `landing` on the first; `tests/test_landing.py`'s match now
+allows the second test after the first), privacy.html (the measure branch's Google Analytics paragraph and the landing
+branch's referrer sentence after it) and handoff.md's rows; the built page was rebuilt each time. Parity, main (980bd94)
+against the merge of feeds and measure, three arms in one batch at the thirteen poses of Round 278's set: the programs'
+fingerprint is main's on both paths (255 programs on the computer, 160 on the phone, `src` and `key` alike), no GL error,
+no failed step; the computer path sits at main's own floor at every pose. The phone path's waterfront by day (0.54% of
+pixels over 24 levels) and the bridge by night (0.16%) differed in the water alone, its ripples and the mirror lights'
+streaks; a main with the aisstream socket's address broken matched main, so the ships were not it, and two runs of the
+merged build differed from each other by as much (0.18% in one batch, 1.9% across batches, while the water's clock runs
+on the real frame interval): noise. The landing merge adds only the routing script's text, inert with the switch off. The whole suite found one thing
+the branches' own runs had not: `tests/test_septa_stops.py` cuts `LAYER_DEFAULTS` out of app.js and runs it under Node,
+and the feeds part's `SHIPS_LIVE` stands far above the cut, so its harness now defines it.

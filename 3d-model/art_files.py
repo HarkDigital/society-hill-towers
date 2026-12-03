@@ -63,12 +63,14 @@ def unhashed(root=ART):
     root (Round 225: the deploy's art rsync runs --ignore-existing, so every deploy stops re-dating all 782 files and
     with them nginx's ETag, which is a file's time and size; a file the server has is therefore never sent again, and
     one that is not named by its hash would be frozen there at its first copy. Measured Nov 10, 2026: 782 files,
-    43,584,928 bytes, 0 exceptions). Anything counts, a .DS_Store too: the deploy stages the folder whole."""
+    43,584,928 bytes, 0 exceptions). Anything counts, a .DS_Store too: the deploy stages the folder whole.
+    Since Round 279 an .mp4 too: the landing page's flyover (bake_landing.py, art/landing/), which rides the same year of
+    caching and the same deploy step as the city's art."""
     bad = []
     for d, _, files in os.walk(root):
         for f in files:
             path = os.path.join(d, f)
-            m = re.fullmatch(r'[a-z0-9-]+\.([0-9a-f]{10})\.(?:webp|png|jpg|astc)', f)
+            m = re.fullmatch(r'[a-z0-9-]+\.([0-9a-f]{10})\.(?:webp|png|jpg|astc|mp4)', f)   # mp4: the landing page's flyover (Round 279)
             with open(path, 'rb') as fh:
                 if not m or hashlib.sha256(fh.read()).hexdigest()[:10] != m.group(1):
                     bad.append(os.path.relpath(path, root))

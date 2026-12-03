@@ -113,9 +113,17 @@ About panel.
 
 ## Live feeds (fetched by the page, not embedded)
 
+Retired in Round 279 (the clean feed profile: each of these carried terms for personal or
+non-commercial use only, or a mark the product may not carry): the Blitzortung.org lightning strikes
+(the page no longer reads `lightning.json`), the aisstream.io AIS ship positions (the page opens no
+socket and reads no `ais.json`; the ships layer is off the panel, its code kept behind one source
+constant, `SHIP_FEED`, for a licensed feed), SEPTA's logo on the vehicles' badges (a bus and a trolley
+drawn by the page) and on the El stations' signs, ESPN's team logos on the score cards, and the
+public CORS proxies (allorigins, codetabs, corsproxy) the flights once fell back to.
+
 SEPTA TransitView (SEPTA's public API; SEPTA marks belong to SEPTA and the page carries a
 non-affiliation notice), Indego station status (Bicycle Transit Systems), adsb.fi community
-ADS-B data through the philly3d.com `/adsb` proxy, aisstream.io AIS positions, Open-Meteo
+ADS-B data through the philly3d.com `/adsb` proxy, Open-Meteo
 (CC-BY 4.0), the Ticketmaster Discovery API for concert listings (philly3d.com keeps a trimmed
 copy of the city's music events for the next three days, refreshed every fifteen minutes, kept
 across a failed refresh and dropped by the page once it is three hours old, holding nothing
@@ -138,17 +146,13 @@ and the page is unaffiliated), PATCO's timetable from its public GTFS feed (the 
 page links, www.ridepatco.org/developers; no licence is stated there or in the Mobility Database's entry
 mdb-3035; baked into the page at each build, the trains shown where the schedule puts them and labelled
 scheduled, never live; PATCO is a service of the Delaware River Port Authority and the page is unaffiliated), ESPN's public team schedules for the four Philadelphia teams,
-read by the page to know a game day (nothing stored; the page is unaffiliated), SEPTA's
+read by the page to know a game day (nothing stored; no team logo is drawn since Round 279; the page is unaffiliated), SEPTA's
 live v2 trips, stops and elevator feeds and its Arrivals departure boards, read when a stop or
 station card is open (nothing stored), the National Weather Service's active alerts and the latest
 observations at Philadelphia International and Northeast Philadelphia airports (KPHL, KPNE; public
 domain, api.weather.gov; read every five minutes, nothing stored: a thunderstorm reported there brings
-the storm in, and the cloud cover feeds the deck), real lightning strikes from the Blitzortung.org
-community network (data © Blitzortung.org and its contributors, offered for personal and
-non-commercial use; `ops/lightning_relay.py` on philly3d.com keeps one subscription to the community
-relay and writes the strikes within 110 km of the last fifteen minutes to `lightning.json` every two
-seconds, and the page draws each new strike within 80 km where it struck; the About panel credits
-Blitzortung.org), the Office of Emergency Management's cooling and warming sites
+the storm in, and the cloud cover feeds the deck; since Round 279 the lightning is drawn from that
+thunderstorm alone, at places the model picks, and no strike data is read), the Office of Emergency Management's cooling and warming sites
 (`Warming_Cooling_Sites_PUBLICVIEW` on the City ArcGIS) while a heat or cold alert stands, the City's
 property records on phl.carto.com (the Office of Property Assessment, the Water Department's parcels,
 the Historical Commission's register and local districts, Licenses and Inspections' permits, read only

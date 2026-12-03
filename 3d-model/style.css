@@ -732,7 +732,7 @@ body.touchfly .pad { display: flex; }
 }
 #vehinfoX:hover { color: var(--paper); }
 
-/* ---------- bar icon SVGs (SEPTA mark, search) ---------- */
+/* ---------- bar icon SVGs (the transit pictogram, search) ---------- */
 #btnTransit svg { width: 22px; height: 16px; display: block; }
 #btnSearch svg { width: 16px; height: 16px; display: block; }
 #btnLayers svg { width: 17px; height: 17px; display: block; }
@@ -833,7 +833,6 @@ body.touchfly .pad { display: flex; }
 .lbl.smark { color: var(--bronze); border-color: var(--bronze-dim); }
 /* live score bubbles over the venues (home games only) */
 .lbl.score { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-align: left; line-height: 1.35; padding: 5px 12px 5px 8px; border-width: 1.5px; background: rgba(30, 36, 42, 0.84); }
-.lbl.score .logo { width: 28px; height: 28px; object-fit: contain; flex: none; }
 .lbl.score .txt { white-space: nowrap; }
 .lbl.score .live { display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: #e0483e; animation: scorelive 1.6s ease-in-out infinite; }
 @keyframes scorelive { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
@@ -983,7 +982,7 @@ body.touchfly .pad { display: flex; }
 }
 #layerspanel .lrow.on { color: var(--paper); }
 #layerspanel .lrow.on .lmark { background: var(--bronze); border-color: var(--bronze); }
-#layerspanel .lseptalogo { width: 20px; height: 15px; flex: 0 0 auto; }
+#layerspanel .ltransit { width: 20px; height: 15px; flex: 0 0 auto; }
 #layerspanel .lbike { width: 20px; height: 12px; flex: 0 0 auto; color: #4fb6cf; }
 #layerspanel .lcount {
   font-family: var(--mono);
@@ -1342,7 +1341,7 @@ button { -webkit-tap-highlight-color: transparent; }
 #guide .pick:hover { border-color: var(--line-strong); color: var(--paper); }
 #guide .pick:focus-visible { outline: 1px solid var(--bronze); outline-offset: -1px; }
 #guide .pick svg { flex: 0 0 18px; width: 18px; height: 18px; }
-#guide .pick svg.lseptalogo { height: 14px; }
+#guide .pick svg.ltransit { height: 14px; }
 #guide .pglyph { flex: 0 0 18px; font: 700 11px/1 var(--display); text-align: center; color: var(--limestone); }
 #guide .pmark { position: relative; flex: 0 0 16px; width: 16px; height: 16px; border-radius: 5px; border: 1px solid var(--line-strong); box-sizing: border-box; }
 #guide .pick[aria-pressed="true"] { color: var(--paper); border-color: var(--bronze-dim); background: rgba(200, 155, 94, 0.10); }

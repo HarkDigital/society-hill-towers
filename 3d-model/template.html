@@ -2,9 +2,44 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Round 279 (the phone plan's F3): the phone routing. A website phone, or a phone in an app's own browser (Instagram,
+     Facebook, TikTok, LinkedIn, Snapchat), is sent to landing.html, the light page with the flyover and the App Store
+     button, before it downloads the city it cannot hold (the beacons: website iPhones 0 for 3, out of memory) or meets the
+     rotate gate. This is the page's FIRST script, ahead of the styles, the icons and every blob: it stops this page's own
+     load (window.stop, so not one more byte of it is read and no later script runs) and replaces the address, carrying the
+     query (less the landing flag) and the hash, so the landing page's "Open the 3D city" comes back to the same view.
+     LANDING_ON is the one switch, false until the App Store listing exists (landing.html's APP_STORE_URL); ?landing=1
+     previews the routing on a phone anywhere, ?landing=0 is the landing page's way back in. Never the app (app.js's IN_APP
+     rule), the installed web app (display-mode standalone, or iOS's navigator.standalone: its start_url is ./ and it opens
+     the city it was installed from), a computer, a tablet (a short side of 600 CSS px or more) or a host other than
+     philly3d.com unless previewed. Since location.replace hands the landing page this page's address as its referrer, the
+     real referrer (an http(s) origin and path only, never a query) is kept in sessionStorage ('philly3d.ref') for the one
+     step; landing.html gives it to Google as page_referrer and clears it. The hud2 class script is the second script. -->
+<script>(function () {
+  var LANDING_ON = false;
+  try {
+    var q = location.search, ua = navigator.userAgent || '', preview = /[?&]landing=1(&|$)/.test(q);
+    if (/[?&]landing=0(&|$)/.test(q) || !(LANDING_ON || preview)) return;
+    if (/Philly3DApp/.test(ua) || location.protocol === 'capacitor:' || (location.protocol === 'https:' && location.hostname === 'localhost')) return;
+    if (navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)) return;
+    if (!preview && !/(^|\.)philly3d\.com$/.test(location.hostname)) return;
+    var side = Math.min(screen.width || 0, screen.height || 0);
+    var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    var inapp = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|LinkedInApp|TikTok|musical_ly|BytedanceWebview|Snapchat/.test(ua) && navigator.maxTouchPoints > 0;
+    if (!(side > 0 && side < 600 && (coarse || inapp))) return;
+    var ref = /^(https?:\/\/[^\/?#\s]+)(\/[^?#\s]*)?/i.exec(document.referrer || '');
+    try {
+      if (ref) sessionStorage.setItem('philly3d.ref', (ref[1] + (ref[2] || '/')).slice(0, 512));
+      else sessionStorage.removeItem('philly3d.ref');
+    } catch (e) { /* no storage: Google reads the city's address as the referrer */ }
+    document.documentElement.style.background = '#161a1e';
+    if (window.stop) window.stop();
+    location.replace('landing.html' + q.replace(/[?&]landing=[^&#]*/g, '').replace(/^&/, '?') + location.hash);
+  } catch (e) { /* the city, as before */ }
+})();</script>
 <title>Philly3D: A Living Model of Philadelphia</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Fly a living 3D model of Philadelphia. A quarter million buildings at true measured height, live SEPTA vehicles, flights, ships, and the real sun over the city.">
+<meta name="description" content="Fly a living 3D model of Philadelphia. More than a quarter million buildings, most at their measured height, with live buses, trolleys, trains and flights, under the real sun and weather.">
 <meta name="theme-color" content="#161a1e">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,7 +53,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Philly3D">
 <meta property="og:title" content="Philly3D: A Living Model of Philadelphia">
-<meta property="og:description" content="Fly a living 3D model of Philadelphia. A quarter million buildings at true measured height, live SEPTA vehicles, flights, ships, and the real sun over the city.">
+<meta property="og:description" content="Fly a living 3D model of Philadelphia. More than a quarter million buildings, most at their measured height, with live buses, trolleys, trains and flights, under the real sun and weather.">
 <meta property="og:url" content="https://philly3d.com/">
 <meta property="og:image" content="https://philly3d.com/og.png">
 <meta property="og:image:width" content="1200">
@@ -26,7 +61,7 @@
 <meta property="og:image:alt" content="An aerial view of Center City Philadelphia at golden hour, rendered as a 3D model: the sun sets behind the Comcast towers, with Liberty Place and City Hall in front, over the Philly3D wordmark">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Philly3D: A Living Model of Philadelphia">
-<meta name="twitter:description" content="Fly a living 3D model of Philadelphia. A quarter million buildings at true measured height, live SEPTA vehicles, flights, ships, and the real sun over the city.">
+<meta name="twitter:description" content="Fly a living 3D model of Philadelphia. More than a quarter million buildings, most at their measured height, with live buses, trolleys, trains and flights, under the real sun and weather.">
 <meta name="twitter:image" content="https://philly3d.com/og.png">
 <style>
 {{CSS}}
@@ -155,7 +190,7 @@
     <div class="gfxnote" id="gfxNote" aria-live="polite"><span id="gfxNoteText">Auto: sharp when this device can keep up.</span><button type="button" id="gfxReload" class="mini" hidden>Reload Now</button></div>
   </div>
   <div class="lgrid">
-  <button class="lrow" id="btnTransit" title="Live SEPTA Vehicles (V)"><span class="lmark"></span><svg class="lseptalogo" viewBox="0 0 500 370" aria-hidden="true"><rect x="54" y="15" width="392" height="340" fill="#ece8dd"/><path fill="#f14728" d="M441.775,14.666H340.441L180.888,127.332h148.665l115.779,115.333L333.556,355.107h108.22c25.555,0,44.221-25.332,44.221-43.331V58.221C485.996,39.998,467.33,14.666,441.775,14.666z"/><path fill="#f14728" d="M206.443,137.998H192.22l87.111,87.107c4.001,3.338,7.11,7.336,13.999,6.893h14.89l-87.555-86.889C216.665,140.664,213.776,137.998,206.443,137.998z"/><path fill="#1f4fa3" d="M58.666,355.107h101.111l159.554-112.219H170.887L54.666,127.332L167.11,14.666H58.666c-25.778,0-44,25.332-44,43.776v253.555C14.666,329.775,32.888,355.107,58.666,355.107z"/></svg><span class="ltext">Live SEPTA Vehicles</span><span class="lcount" id="transitCount"></span><kbd>V</kbd></button>
+  <button class="lrow" id="btnTransit" title="Live SEPTA Vehicles (V)"><span class="lmark"></span><svg class="ltransit" viewBox="0 0 24 18" aria-hidden="true"><rect width="24" height="18" rx="3" fill="#ece8dd"/><rect x="6.5" y="14" width="3" height="2.6" fill="#22201c"/><rect x="14.5" y="14" width="3" height="2.6" fill="#22201c"/><rect x="5" y="1.8" width="14" height="13" rx="2.2" fill="#1f4fa3"/><rect x="6.6" y="4.4" width="10.8" height="4.6" rx=".8" fill="#ece8dd"/><rect x="5" y="10.2" width="14" height="1.3" fill="#f14728"/><circle cx="7.6" cy="12.9" r=".9" fill="#ece8dd"/><circle cx="16.4" cy="12.9" r=".9" fill="#ece8dd"/></svg><span class="ltext">Live SEPTA Vehicles</span><span class="lcount" id="transitCount"></span><kbd>V</kbd></button>
   <button class="lrow" id="btnIndego" title="Indego Bike Share (B)"><span class="lmark"></span><svg class="lbike" viewBox="0 0 24 13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.8" cy="8.7" r="3.4"/><circle cx="19.2" cy="8.7" r="3.4"/><path d="M4.8 8.7 8.9 2.9h4.2l6.1 5.8M8.9 2.9l3.5 5.8H4.8M13.1 2.9l1.4-1.2h1.7M8.9 2.9H6.8"/></svg><span class="ltext">Indego Bike Share</span><span class="lcount" id="indegoCount"></span><kbd>B</kbd></button>
   <button class="lrow" id="btnFlights" title="Live Flights (X)"><span class="lmark"></span><svg class="lbike" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg><span class="ltext">Live Flights</span><span class="lcount" id="flightCount"></span><kbd>X</kbd></button>
   <button class="lrow" id="btnShips" title="Live Ships (H)"><span class="lmark"></span><svg class="lbike" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a3 3 0 0 1 1 5.83V9h3v2h-3v8.35c2.6-.44 4.8-2.1 5.9-4.53l-1.63-.7 3.4-2.09.53 3.95-1.46-.63C18.4 18.9 15.4 21 12 21s-6.4-2.1-7.74-5.65l-1.46.63.53-3.95 3.4 2.09-1.63.7C6.2 17.25 8.4 18.91 11 19.35V11H8V9h3V7.83A3 3 0 0 1 12 2zm0 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg><span class="ltext">Live Ships</span><span class="lcount" id="shipCount"></span><kbd>H</kbd></button>
@@ -290,7 +325,7 @@
     traffic (RMSTRAFFIC, open data); the cars are synthesized typical
     flows at those volumes, not live vehicle positions.
     Vehicle positions: SEPTA real-time API. Live flights: adsb.fi community
-    ADS-B data. Live ships: AIS via aisstream.io. Live train positions: Amtraker (ODC-By). PATCO trains: PATCO's published timetable, scheduled, not live. Weather: Open-Meteo. Air quality: Philadelphia Air Management Services hourly PM2.5 and ozone. Concert listings: Ticketmaster Discovery (unaffiliated). Scores over the venues on Philadelphia game days and the game days that colour the skyline: ESPN's public scoreboards (unaffiliated). The night's colour on other nights: BOMA Philadelphia's Building Illumination Calendar (unaffiliated). Wall colours in the outer districts: Mapillary street-level imagery, CC BY-SA 4.0.
+    ADS-B data. Live train positions: Amtraker (ODC-By). PATCO trains: PATCO's published timetable, scheduled, not live. Weather: Open-Meteo. Air quality: Philadelphia Air Management Services hourly PM2.5 and ozone. Concert listings: Ticketmaster Discovery (unaffiliated). Scores over the venues on Philadelphia game days and the game days that colour the skyline: ESPN's public scoreboards (unaffiliated). The night's colour on other nights: BOMA Philadelphia's Building Illumination Calendar (unaffiliated). Wall colours in the outer districts: Mapillary street-level imagery, CC BY-SA 4.0.
     Address search: Nominatim / OpenStreetMap.
     This is an independent project, not affiliated with or endorsed by SEPTA
     or Indego.

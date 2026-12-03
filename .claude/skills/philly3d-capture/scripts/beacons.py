@@ -173,6 +173,8 @@ ENTER2 = ('cold', 'f1', 'f1p', 'f1k', 'f1t', 'f15', 'lit', 'eb', 'tap')
 RUN2 = ('stl', 'prg', 'db', 'gbs', 'gbf', 'pl', 'pt', 'eh', 'js', 'fgl', 'trm', 'an', 'tf', 'tt', 'cv', 'ax', 'wp', 'as')   # Round 277: tf, tt, cv (tests/test_astc.py keeps 'as' last)
 RUN2 += ('ab', 'wk')   # Round 277: the cost trials (ABTRIAL), and the wake lock's answer beside them
 RUN2 += ('sl',)   # Round 278: the street pace's seconds under 30 m and the mean ground speed there
+READY2 += ('vc',)   # Round 279 (F4): the website's visit bucket, on its own line (tests/test_probe4.py reads READY2's first line)
+VISITS = {'1': 'first', '2': 'second', '3': '3-5', '6': '6-20', '21': '21+'}   # Round 279: vc's buckets, each its lowest count (app.js's visitBucket)
 
 
 def num(v):
@@ -222,6 +224,8 @@ def decode(key, value):
                     d['flat'] = True   # every window alike to a tenth: the display paced both arms, and a cost under one refresh would not show
             out.append(d)
         return out
+    if key == 'vc':   # Round 279: the visits this browser has made to the website, as a bucket (never the count)
+        return VISITS.get(value, value)
     if key == 'wk':   # Round 277: the wake lock's answer
         return AB_WAKE.get(num(value), value)
     if key in ('l5', 'f15'):
@@ -384,6 +388,7 @@ def main():
     coldms = next((float(a.split('=', 1)[1]) for a in sys.argv[2:] if a.startswith('--coldms=')), None)
     agg = collections.defaultdict(list)
     probes = []
+    visits = collections.Counter()   # Round 279: the website's ready beacons by device kind and visit bucket (vc)
     for L in loads_of(path):
         ev = L['ev']; q0 = ev[0][2]
         ready = [e for e in ev if e[0] == 'ready']; steps = [e for e in ev if e[0] and e[0].startswith('step:')]
@@ -399,6 +404,8 @@ def main():
         if not ready or not steps:
             continue
         rt = ready[0][1]; rms = int(ready[0][2]['ms']); t0 = rt - rms
+        if 'Philly3DApp' not in L['ua']:   # the app sends no vc
+            visits[(kind, VISITS.get(ready[0][2].get('vc', ''), 'not sent'))] += 1
         first = steps[0]; boot = first[1] - int(first[2].get('ms', 0)) - t0
         bsum = sum(int(q.get('ms', 0)) for st, t, q in steps)
         eg = (int(enter[0][2]['ms']) - rt) if enter else None
@@ -448,6 +455,11 @@ def main():
     for k, v in agg.items():
         med = lambda i: statistics.median([x[i] for x in v if x[i] is not None]) if any(x[i] is not None for x in v) else None
         print(k, 'n=', len(v), [med(i) for i in range(6)])
+    if visits:   # Round 279: how many loads are a device's first, second, third to fifth, sixth to twentieth or later visit
+        print('\nVISITS by device kind (vc, the website\'s ready beacon\'s bucket; a load from before Round 279 or one whose storage refused the count reads not sent)')
+        for k in sorted({k for k, b in visits}):
+            row = {b: n for (kk, b), n in visits.items() if kk == k}
+            print(' ', k, ', '.join(f'{b} {row[b]}' for b in ('first', 'second', '3-5', '6-20', '21+', 'not sent') if b in row))
     if probes:
         print('\nLINK PROBES (part two), a load a line. No load is a verdict: read the engine medians under them')
         by = collections.defaultdict(list)

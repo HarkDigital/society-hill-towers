@@ -112,6 +112,7 @@ class File { constructor(parts, name, o) { this.name = name; this.type = o.type;
 const navigator = CFG.noShare ? {} : { canShare: () => true, share: (d) => { shared.push([d.files[0].name, d.files[0].type, d.title]); return Promise.resolve(); } };
 const URL = { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }, setTimeout = () => 0;
 const performance = { now: () => 5000.25 };
+const gaEvent = () => false;   // Round 279: Save a Picture's analytics event (tests/test_measure_events.py)
 __BLOCK__
 const out = { n: SHOT_N, max: SHOT_MAX_PX };
 '''
