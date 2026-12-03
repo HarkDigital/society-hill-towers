@@ -131,6 +131,12 @@ server {
     # year without asking. No `always`: an error answer must not carry the year
     location ^~ /art/ {
         add_header Cache-Control "public, max-age=31536000, immutable";
+        # Round 278 coda (Mike's go, Dec 2, 2026: "Yes, gzip them"): the ASTC twins (.astc, which nginx types as the
+        # default application/octet-stream) go out gzipped at nginx's default level 1: all 167 from 77.5 to 46.9 MB, the
+        # tower tiles 'Cladding the towers' waits for 52% smaller, the people 69% (level 6 saved about 1.4 points more
+        # at 1.7 times the CPU). Nothing else under art/ takes that type; the webp and png are already compressed. The
+        # page reads a twin with fetch and arrayBuffer, so the encoding is the browser's business
+        gzip_types application/octet-stream;
     }
 
     location / {

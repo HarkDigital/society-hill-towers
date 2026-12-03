@@ -58,7 +58,7 @@ The foundation, in order:
 |---|---|---|
 | F1 | A clean feed profile for the whole product: paid weather through the server, a licensed aircraft feed, licensed scores, our own bus badge, Indego from its official feed, ships hidden until permission or our own receiver, lightning from the weather service's cue with drawn bolts | Not started. Each server change needs Mike's go. |
 | F2 | A corner credit that folds away after 5 s; an ODbL offer line in About; `DATA-LICENSE.md` corrected | Shipped (Round 277). Open: a contact address for the offer line. |
-| F3 | A light landing page for phones (under 3 MB: a flyover video and the App Store button); website phones that enter get the compressed art | The compressed art half shipped (Round 278: every twin but the storefronts' pair); a slow first visit reaches Ready about twice as late until nginx gzips `.astc` (asked of Mike). The landing page is not started. |
+| F3 | A light landing page for phones (under 3 MB: a flyover video and the App Store button); website phones that enter get the compressed art | The compressed art half shipped (Round 278: every twin but the storefronts' pair); a slow first visit reaches Ready about twice as late; nginx gzips `.astc` since Round 278's coda (Mike's go, Dec 2: 77.5 to 46.9 MB on the wire). The landing page is not started. |
 | F4 | Measurement inside the policy: share, screenshot, card and store-click events; tagged links; App Store analytics | Not started. |
 | F5 | A preview picture per shared link (`/at/<neighbourhood>#view` for 158 neighbourhoods), then about 60 hand-written place pages and a sitemap | Not started. |
 | F6 | The privacy policy rewritten for membership email, orders and sponsored tags | Not started (his read). |
@@ -79,7 +79,7 @@ illustrative, not a certified study.
 then F5 to F7 and the iOS submission; phone Batch 2, the massing tool, the showcase and kiosk mode; phone Batch 3 and
 the spend choices once the readings are in; prints, then Plus.
 
-Open notes from Round 278: nothing in it has run on a real iPhone either. For Mike's review in the app: the roof lips' one neutral grey (by day a light stroke on a dark tar roof; a computer's is its wall's colour), the walkers on their compressed atlas (faint colour blotches on clothes at 2x), the air in ground fog (7 to 9 levels brighter than a computer's), the reach factor (1.6 times the eye's height changes nothing visible under 60 m; 3 to 4 would show), and the street pace (shift near the ground is scaled too: 41 m/s at 1.7 m). The far city 2 to 4 km out is still darker and warmer than a computer's until Batch 3 mixes the fog in linear light. Waiting on Mike: nginx gzip for `.astc` (a server change).
+Open notes from Round 278: nothing in it has run on a real iPhone either. For Mike's review in the app: the roof lips' one neutral grey (by day a light stroke on a dark tar roof; a computer's is its wall's colour), the walkers on their compressed atlas (faint colour blotches on clothes at 2x), the air in ground fog (7 to 9 levels brighter than a computer's), the reach factor (1.6 times the eye's height changes nothing visible under 60 m; 3 to 4 would show), and the street pace (shift near the ground is scaled too: 41 m/s at 1.7 m). The far city 2 to 4 km out is still darker and warmer than a computer's until Batch 3 mixes the fog in linear light. nginx gzips `.astc` since the round's coda (Mike's go, Dec 2).
 
 Open notes from Round 277: nothing in it has run on a real iPhone or in a WKWebView yet (the anisotropy's cost, the
 pins' fence in WebKit, the wake lock's answer and Save a Picture's share sheet all come from his phone). The ladder
@@ -488,8 +488,6 @@ From the Dec 2 plan (the first five each take a minute or two on the phone, on t
 - A night flight on Auto: does the picture still drop in sharpness now and then?
 - OK to add ARM's astcenc as a bake-time tool (6x6 blocks: full-size fronts, shopfronts and town atlas for 9.3 MB)?
 - A contact address for the About panel's Open Database License sentence.
-- May nginx gzip the `.astc` art (Round 278 put website phones on it; a slow first visit reaches Ready about twice as
-  late without it, and gzip took 43 s off at 1.6 Mbps)? A server change.
 - The three defaults approved with the plan, his to change: email as a free membership for new extras; a quiet App
   Store listing in mid-December; the feeds swapped for about $80 a month.
 - Accounts when their step arrives: Stripe, a print lab, RevenueCat, the lawyer's hour, an insurance quote. Each

@@ -15795,3 +15795,20 @@ half. A computer's defaults move under 0.11% of the pixels over 24 levels at eve
 ring's edge), the bridge at night aside. The share card had shown the model's y as the height; it is now the height
 over the ground under the eye. test_forest's wiring check had held that `forest` never entered the trial machine's
 block; it now allows the queue's line alone.
+
+**Coda: nginx gzips the twins (Mike's go, Dec 2: "Yes, gzip them").** `ops/philly3d.vhost.live` sets `gzip_types
+application/octet-stream` in `/art/`, the type nginx gives `.astc` by default and the only file under art/ not already
+compressed; the level is nginx's default 1, because level 6 took 1.4 points more at 1.7 times the CPU on the twins. Over all
+167 twins the answer drops from 77.5 to 46.9 MB (39.5%): the tower tiles 'Cladding the towers' waits for 52%, the people
+69%, the vehicles 63%, the house fronts 31%, the ground and water 13 to 16%. Installed with a backup and `nginx -t` before
+the reload, the installed file equal to the committed one. Checked live: an `.astc` asked with gzip answers
+`Content-Encoding: gzip`, `Vary: Accept-Encoding`, a weak ETag and the year's `immutable`, behind a `Via` header too;
+without it, the 3,134,620 identity bytes; the gzipped people twin is 979,618 bytes and decodes to the hash in its name;
+the webp, the page and a 404 answer as before. A phone-path load of the live site through a local front (so the page
+ran on a dev host, with no beacons and no analytics) fetched 97 twins, all gzipped, 36.8 MB in 22.2 MB on the wire, and
+`__dbg.astc()` read 97 loads, 0 fails and the fronts on their compressed textures. The page reads a twin with `fetch`
+and `arrayBuffer`, so the encoding never reaches it. Not re-measured: a throttled first visit against the live server
+(the review's own run had gzip taking 43 s off at 1.6 Mbps). The storefronts' pair is 2.3 MB on the wire now against
+3.5, which may bring it inside `SF_ART_WAIT` at 1 Mbps; `ASTC_SF` still keeps it to the app until a throttled run says so.
+The comments in app.js that say nginx sends `.astc` uncompressed (`ASTC_PICK`, `ASTC_SF`) change with the next round
+that touches the page.
