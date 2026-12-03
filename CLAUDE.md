@@ -632,7 +632,7 @@ guards every line of it; a comment may tell the history, code may not contact it
   NWS facts lapse after `NWS_TTL` (20 min) through `wxLapse`, which the frame calls (`updateWeatherFX`): the targets are
   made again when the facts go stale and once a minute besides, so a thunderstorm report never outlives a feed that
   stopped answering. `spawnBolt` strikes at a random bearing 1.3 to 4.1 km out, as `?wx=storm` always drew them. Rounds
-  46 to 278 read Blitzortung.org's strikes (`ops/lightning_relay.py`, `lightning.json`), whose terms bar commercial use:
+  46 to 278 read Blitzortung.org's strikes (`ops/lightning_relay.py`, `lightning.json`; the relay retired from the server in Round 280), whose terms bar commercial use:
   never read strike data again without a licence that allows it. `?bolts=0`, `__dbg.bolt()`, `__dbg.boltHold(t)` and
   `__dbg.strike(lat, lon)` (a dev probe) stay; `__dbg.lightning()` reads `{ storm, code, tsObs, tsWarn, tsWatch, gap,
   off, drawn }`, `drawn` the bolts since load (`WXFX.boltN`). The time panel's strike count is gone.

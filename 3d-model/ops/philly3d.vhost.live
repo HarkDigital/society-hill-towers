@@ -111,17 +111,11 @@ server {
         add_header Access-Control-Expose-Headers Date always;
     }
 
-    # the concert placards (ops/concerts_bake.py, every 15 min) and the lightning (ops/lightning_relay.py): readable from the
-    # Capacitor app (capacitor://localhost, https://localhost), Round 155
+    # the concert placards (ops/concerts_bake.py, every 15 min): readable from the Capacitor app (capacitor://localhost,
+    # https://localhost), Round 155. The lightning relay's /lightning.json was retired in Round 280 (Mike's go, Dec 3, 2026)
     location = /concerts.json {
         gzip_static on;
         add_header Cache-Control "public, max-age=60" always;
-        add_header Access-Control-Allow-Origin * always;
-        add_header Access-Control-Expose-Headers Date always;
-    }
-    location = /lightning.json {
-        gzip_static on;
-        add_header Cache-Control "public, max-age=10" always;
         add_header Access-Control-Allow-Origin * always;
         add_header Access-Control-Expose-Headers Date always;
     }

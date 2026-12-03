@@ -16066,3 +16066,11 @@ every page and app build before Round 279, so it wants a fresh key in `ais.env` 
 the code, and wants the About credit and the privacy policy's ships while the constant is set. The capture skill's poses
 click the ships row off again, as before Round 279.
 
+The same day, at Mike's go ("Yes, retire it"), the lightning relay came off the server, since nothing current reads it:
+`systemctl disable --now lightning-relay`, the unit file and `/opt/philly3d/lightning_relay.py` removed (copies in
+`/root/retired-r280/` on the box), the vhost's `location = /lightning.json` block taken out (`nginx -t`, reload; the old
+file kept as `philly3d.bak-20261203`, and `ops/philly3d.vhost.live` is the installed file again), `lightning.json` and
+its `.gz` deleted. `/lightning.json` answers 404; `ais.json`, `concerts.json` and the page answer 200. Pages and app
+builds from before Round 279 poll it and now draw no strikes. The recipe stays in `ops/` as the record, marked retired
+in `ops/README.md`. The AIS relay stays: it feeds the ships.
+

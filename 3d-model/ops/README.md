@@ -9,8 +9,8 @@ Everything in this directory is applied **by hand, by the owner**, on the lionsp
 | `nginx-restart.conf` | `/etc/systemd/system/nginx.service.d/restart.conf` | nginx retries a failed start every 30 s forever |
 | `uptime.md` | — | two-line external HEAD check with email alerting |
 | `septa_bake.py` + `septa-bake.service` (loop; `septa-bake.timer` is the oneshot alternative) | `/opt/philly3d/`, `/etc/systemd/system/` | SEPTA TransitViewAll → `/var/www/philly3d/septa.json` every 10 s |
-| `lightning_relay.py` + `lightning-relay.service` | `/opt/philly3d/`, `/etc/systemd/system/` | Blitzortung community MQTT relay → `/var/www/philly3d/lightning.json` every 2 s (strikes within 110 km, last 15 min) |
-| `ais_relay.py` + `ais-relay.service` | `/opt/philly3d/`, `/etc/systemd/system/` | one aisstream.io socket → `/var/www/philly3d/ais.json` every 4 s |
+| `lightning_relay.py` + `lightning-relay.service` | retired from the server in Round 280 (Dec 3, 2026) | was the Blitzortung community MQTT relay → `/var/www/philly3d/lightning.json` every 2 s; kept here as the record (see Lightning relay below) |
+| `ais_relay.py` + `ais-relay.service` | `/opt/philly3d/`, `/etc/systemd/system/` | one aisstream.io socket → `/var/www/philly3d/ais.json` every 4 s; the page's ships source (`SHIP_FEED`) again since Round 280, until a licensed source replaces it |
 | `concerts_bake.py` + `concerts-bake.service` + `concerts-bake.timer` | `/opt/philly3d/`, `/etc/systemd/system/` | Ticketmaster Discovery API (Philadelphia music, 3 days) → `/var/www/philly3d/concerts.json` every 15 min; the key in `/etc/philly3d/concerts.env` |
 | `closures_bake.py` + `closures-bake.service` + `closures-bake.timer` | `/opt/philly3d/`, `/etc/systemd/system/` | the Streets Department's closure permits and paving status (City ArcGIS, no key) → `/var/www/philly3d/closures.json` every 30 min |
 | `amtrak_bake.py` + `amtrak-bake.service` (loop) | `/opt/philly3d/`, `/etc/systemd/system/` | the Amtrak trains near the city from Amtraker (no key, ODC-By) → `/var/www/philly3d/amtrak.json` every 30 s |
@@ -223,14 +223,22 @@ the timer tries again twelve hours on. The GitHub Pages copy needs the `location
 block in `philly3d.vhost.example` (ACAO *, max-age 600; a vhost edit, `nginx -t` between steps,
 your go) to read the served copy; without it, it uses the built-in one.
 
-## Lightning relay
+## Lightning relay (retired in Round 280)
 
-`lightning_relay.py` keeps one MQTT subscription to the public Blitzortung relay
+Retired from the server on Dec 3, 2026 at Mike's go: Round 279 moved the page's lightning to the weather's own
+storm cue, and Blitzortung's terms bar commercial use, so nothing read the file but pages and app builds from before
+Round 279, which now find `/lightning.json` answering 404 and draw no strikes. Done: `systemctl disable --now
+lightning-relay`, the unit and `/opt/philly3d/lightning_relay.py` removed (copies in `/root/retired-r280/` on the
+box), the `location = /lightning.json` block taken out of the vhost (the old file kept as
+`/etc/nginx/sites-available/philly3d.bak-20261203`), `lightning.json` and its `.gz` deleted. Never install it again
+without a licence that allows strike data in this product. What it did:
+
+`lightning_relay.py` kept one MQTT subscription to the public Blitzortung relay
 (`blitzortung.ha.sed.pl:1883`, the feed the Home Assistant integration uses; data
 (c) Blitzortung.org contributors, personal and non-commercial use) and publishes
 `lightning.json` (+ `.gz`) every 2 s: every strike inside 110 km of the towers for the
 last 15 minutes, oldest first, plus `n10` (strikes in the last 10 min within 80 km) and
-`nearest_km`. The page polls it every 4 s and draws a bolt at each new strike's real
+`nearest_km`. The page polled it every 4 s and draws a bolt at each new strike's real
 position (clamped to the 55 km apron edge when farther), so the model shows the
 region's lightning even when the storm is over New Jersey. Install as the unit's header
 says; `location /` already serves the static file with `gzip_static`, and the `.example`
