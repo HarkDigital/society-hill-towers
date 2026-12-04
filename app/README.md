@@ -39,7 +39,7 @@ kind: no phone asks for one.
   `capacitor://` scheme on iOS, or by `https://localhost` on Android.
 - Always builds the phone city (an iPad with a trackpad would otherwise build the desktop one).
 - Reads every live feed from `https://philly3d.com` (the server allows the app's origins since Round 155), shares
-  `https://philly3d.com/` links, draws no live ships (Round 279: none until `SHIP_FEED` names a licensed source), sends its load beacons to philly3d.com, and registers
+  `https://philly3d.com/` links, draws the live ships from our own relay (Round 280: `SHIP_FEED`, until a licensed source replaces it), sends its load beacons to philly3d.com, and registers
   no service worker.
 - Hides the screenshot button where the web view has no share sheet (Android's).
 - Keeps the layers, the Graphics pick, the dismissed events and the guide's seen mark in `@capacitor/preferences` as well as
@@ -114,9 +114,10 @@ accounts and Xcode, and it is the same every upload after the first:
    `com.philly3d.app` under that team, after which App Store Connect's New App list offers it. The first open resolves the Swift packages (Capacitor and
    `ion-ios-geolocation` from GitHub), which needs the network.
 5. Run it once on your own iPhone (a cable, or Wi-Fi after the first time): the locate button should ask once.
-6. In App Store Connect, create the app (Philly3D, bundle id `com.philly3d.app`, any SKU). Under App Privacy, declare
-   Diagnostics: Performance Data and Other Diagnostic Data, not linked to the user, not used for tracking, for app
-   functionality, and nothing else (location never leaves the phone). Add the privacy policy URL once it is published.
+6. In App Store Connect, create the app (Philly3D, bundle id `com.philly3d.app`, any SKU; done Sep 28). Under App Privacy,
+   declare Diagnostics: Crash Data, Performance Data and Other Diagnostic Data, not linked to the user, not used for
+   tracking, for app functionality, and nothing else (location never leaves the phone). The store listing, its answers
+   and the screenshots are `app/store/` (Round 281, its README).
 7. In Xcode choose Any iOS Device (arm64), then Product > Archive, and in the Organizer Distribute App > App Store Connect
    > Upload. The encryption question is already answered by the Info.plist.
    Or from the command line (how build 1.0 (1) went up on Sep 28), from `app/ios/App` after `npm run bump`:
@@ -147,17 +148,18 @@ console while it runs.
 
 ## Before submitting (from the Round 156 research: 14 agents, each answer checked against its primary source)
 
-- **Privacy policy URL** (open, needs Mike's go): both stores require one, and Apple wants it reachable inside the app
-  (5.1.1(i)). A draft is `3d-model/privacy.html`; once approved it goes to https://philly3d.com/privacy.html and gets a
-  link in the About panel.
+- **Privacy policy URL** (done): https://philly3d.com/privacy.html, linked from the About panel (`#aboutPrivacy`), as
+  Apple wants it reachable inside the app (5.1.1(i)). The support page beside it is https://philly3d.com/support.html
+  (Round 281).
 - **App Privacy labels (Apple) and Data safety (Google)** (the app's privacy manifest is in, Round 163; the labels are
   filled in App Store Connect, step 6 above): location is used only on the device and is not "collected".
-  The load beacon keeps performance data, so declare Diagnostics: Performance Data, not linked to the user (or turn the
-  beacon off inside the app). No tracking, no identifiers. Capacitor 8.5.2 ships its own PrivacyInfo.xcprivacy with no
+  The load beacons keep performance data and an error's message, so declare Diagnostics: Crash Data, Performance Data
+  and Other Diagnostic Data, not linked to the user (`app/store/README.md` has every answer). No tracking, no identifiers. Capacitor 8.5.2 ships its own PrivacyInfo.xcprivacy with no
   required-reason APIs, and the page's localStorage is not a required-reason API.
 - **Guideline 4.2 (minimum functionality)**: Apple rejects "a repackaged website". The page is bundled, not loaded from
   the web, and is an interactive 3D city with live data, which is the kind of app-like content 4.2 asks for; say so in
-  the review notes and include a short screen recording.
+  the review notes and include a short screen recording (`app/store/listing.json`'s notes; the recording's steps are in
+  `app/store/README.md`).
 - **Location on iOS** (done, Round 163): it used to ask twice, iOS's own prompt and then WebKit's per-site prompt naming
   "localhost"; the locate button now goes through @capacitor/geolocation inside the app, so iOS asks once.
 - **Downloads**: neither platform saves an `<a download>` in Capacitor, so the page shows its screenshot button in the

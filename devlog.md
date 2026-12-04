@@ -16074,3 +16074,72 @@ its `.gz` deleted. `/lightning.json` answers 404; `ais.json`, `concerts.json` an
 builds from before Round 279 poll it and now draw no strikes. The recipe stays in `ops/` as the record, marked retired
 in `ops/README.md`. The AIS relay stays: it feeds the ships.
 
+
+## Round 281 — the App Store pack (Dec 4)
+
+Mike, Dec 3: "what is next?", then "Yes, start it" to the answer: the phone plan's F7, the App Store pack, aimed at a
+submission by about Dec 11 so the review lands before Apple's holiday pause. Nothing is written to App Store Connect and
+nothing is submitted until he says go; this round is the pack and the fixes it turned up.
+
+What is in `app/store/` (its README is the index):
+- `listing.json`: name Philly3D, subtitle "Fly Philadelphia in 3D, live", promotional text, keywords, a 2,092-character
+  description, the URLs, Navigation then Travel, `2026 QuincySoft LLC`, and the review notes (2,018 characters: the city is
+  bundled and built on the device, not a website in a wrapper, guideline 4.2; how to try it; the location prompt and a
+  simulated fix for the near me card). `tests/test_store_listing.py` holds Apple's limits (name and subtitle 30,
+  promotional 170, keywords 100 bytes with no spaces and no word the name or subtitle already index, description and notes
+  4,000) and the plan's rules: no team, agency's or company's mark, no Rocky, no ships, no em dash or middot, the same
+  location promise as the privacy policy and Info.plist, the non-affiliation line, the OpenStreetMap credit, and Round
+  279's counted claim (most, not every, building at its measured height: the first promotional text overclaimed and
+  the test now fails on that).
+- Six screenshots for each of the 6.9-inch iPhone (2868 by 1320) and the 13-inch iPad (2752 by 2064), landscape, RGB
+  JPEG: City Hall by day, the Ben Franklin Bridge at night, Spruce Street at eye level, the near me card, a historical
+  marker's card ("Common Sense") and City Hall at night. `make_screenshots.py` makes both sets again in about four minutes
+  through the capture skill's `render.mjs` on the touch path at each device's own pixel ratio, the city drawn at 1.6, the
+  weather pinned to cirrus, the night poses first so the first frame seeds their date's skyline lights. The Rail
+  Stations layer is off in every view: a subway station's pin wears SEPTA Metro's line bullet, an agency's mark that
+  the first set showed over Old City (the near me card's station row reads the stations' list, not the layer).
+- The App Privacy answers (the API has no endpoint: entered on the web page): Diagnostics only, Crash Data, Performance
+  Data and Other Diagnostic Data, none linked, no tracking, App Functionality. Location is not collected (it never leaves
+  the device). The age rating questionnaire answers all None or No, 4+. What waits on Mike is listed there: the
+  territories (leaving out the EU keeps the Digital Services Act's trader address off the store), the content-rights
+  answer, the review contact (typed into App Store Connect only, never the repo), privacy@ or a support@ mailbox, the
+  copyright line and categories, and the go.
+
+`support.html` is new: the App Store's Support URL, https://philly3d.com/support.html, beside the privacy policy (how to
+fly, what to do when it is slow or warm, the locate button, an empty layer, sharing; the same address the policy gives).
+The deploy ships it and checks the live copy by sha256; `tests/test_support.py`.
+
+The review recording was made in the iOS Simulator on the iPhone 18 Pro Max with the real app (4 min 33 s: the build,
+Explore the City, the guide, a flight, Layers, Sun & sky into the night, a search for Independence Hall, a marker's card,
+the location prompt and the near me card), rotated to landscape and written at 1434 by 660, 1.4 Mbps, 48 MB, with
+AVFoundation (this Mac has no ffmpeg; `xcrun simctl io recordVideo` writes the portrait frame with no transform). It is
+not in the repo: `.audit/2026-12-01-phone-and-profit/app-review-walkthrough.mp4`, attached in App Store Connect under App
+Review Information. The steps to make it again are in the pack's README.
+
+What the pack turned up, fixed here:
+- **Every bus twice on the near me card.** On Dec 4 SEPTA's `stops/` answered with two GTFS releases at once (20261101
+  and 20261122), so every stop of every route was listed twice and the card read "Route 21 to Columbus-Dock: 3 stops away"
+  on two rows; the screenshots caught it. `busComing` reads the newest release already in force on the trips' own service
+  date (any release when none says) and never counts one trip twice (a loop that serves the stop twice counts its first
+  coming visit). `tests/test_bus_coming.py` runs the page's own function in Node on that shape.
+- **The privacy policy's near me sentence** said the card asks SEPTA by stop number. It asks for the live buses on the
+  nearest stops' routes by route number and for the nearest station's departures by the station's name, never
+  coordinates; the sentence says so now (Dec 4).
+- **Crash Data in the privacy manifest.** The error checkpoint carries a script error's first 80 characters, which Apple
+  counts as Crash Data: `PrivacyInfo.xcprivacy` declares it beside Performance and Other Diagnostic Data, not linked, no
+  tracking (`tests/test_app_ios.py`).
+- **The loading words a reviewer reads.** Inside the app the city is in the bundle, so "Downloading Philadelphia" read
+  as a website loading (4.2's worry): build.py's progress line says Unpacking in the app (the same IN_APP test as
+  app.js: the `Philly3DApp` marker, `capacitor:` or https on localhost) and Downloading on the website. The three
+  "uploading" steps (GPU uploads, meaningless to a person) say "finishing".
+- **The guide's first card** claimed every building at its measured height; it says Round 279's counted claim now, as
+  the listing and the landing page do.
+
+Looked at and left: a Typical Traffic chip already ticked when the first-run picker opened was taken for a ghost click
+from the Enter tap; it is the default (`LAYER_DEFAULTS.traffic` is on), and the picker opens 900 ms after the veil fades,
+on a timer, so the Enter tap's click cannot reach it. Seen in the app and left for Mike: the concert placards stand
+behind the veil while the city builds, a concert card says "Listed by Ticketmaster" with the artist's photo, and the
+subway stations' pins and entrances wear SEPTA Metro's line bullets (his hour with the lawyer). The real app on the iPad
+Pro 13-inch simulator: it builds the phone city, runs full-screen in landscape (held upright, a landscape-only app
+shows letterboxed until the iPad turns), and the bar, the first-run picker, the credit chip, the compass and the cards
+sit right at the iPad's size. The iPad screenshots are the page at the iPad's size and ratio.

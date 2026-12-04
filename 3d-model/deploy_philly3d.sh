@@ -146,6 +146,10 @@ cp privacy.html "$TMP/"
 # so the art step below ships them before the page, and build.py has refused a landing page that names a missing one
 [ -s landing.html ] || fatal "missing landing.html"
 cp landing.html "$TMP/"
+# Round 281 (the phone plan's F7): the support page, published at /support.html beside the privacy policy (the App Store's
+# Support URL, which must reach a way to contact us)
+[ -s support.html ] || fatal "missing support.html"
+cp support.html "$TMP/"
 grep -q "FLIGHT_PROXY = 'https://philly3d.com/adsb'" "$TMP/index.html" \
   || fatal "refusing to ship a proxyless build (FLIGHT_PROXY is not the philly3d.com /adsb passthrough)"
 grep -q 'property="og:image"' "$TMP/index.html" \
@@ -227,7 +231,7 @@ echo "== rsync"
 rsync -az --delay-updates "$TMP/index.html" "$TMP/index.html.gz" \
   "$TMP/favicon.ico" "$TMP/favicon.svg" \
   "$TMP/apple-touch-icon.png" "$TMP/og.png" \
-  "$TMP/manifest.webmanifest" "$TMP/sw.js" "$TMP/privacy.html" "$TMP/landing.html" \
+  "$TMP/manifest.webmanifest" "$TMP/sw.js" "$TMP/privacy.html" "$TMP/landing.html" "$TMP/support.html" \
   "$HOST:$WEB/"
 [ -d "$TMP/bench" ] && rsync -az "$TMP/bench/" "$HOST:$WEB/bench/"   # Round 264: the device benchmarks
 
@@ -240,6 +244,9 @@ curl -fsS --max-time 60 -H 'Cache-Control: no-cache' -o "$TMP/live-privacy.html"
 curl -fsS --max-time 60 -H 'Cache-Control: no-cache' -o "$TMP/live-landing.html" "${URL}landing.html?deploy=$(date +%s)" \
   || fatal "could not fetch ${URL}landing.html"
 [ "$(sha "$TMP/live-landing.html")" = "$(sha "$TMP/landing.html")" ] || fatal "the live landing.html does not match this one"
+curl -fsS --max-time 60 -H 'Cache-Control: no-cache' -o "$TMP/live-support.html" "${URL}support.html?deploy=$(date +%s)" \
+  || fatal "could not fetch ${URL}support.html"
+[ "$(sha "$TMP/live-support.html")" = "$(sha "$TMP/support.html")" ] || fatal "the live support.html does not match this one"
 # and the art it names (its flyover and poster, Round 279), each fetched over https and compared byte for byte: build.py
 # refuses any art/landing/ reference not named by its hash, so this grep finds every file the page names
 LANDING_ART=$(grep -o 'art/landing/[a-z0-9-]*\.[0-9a-f]\{10\}\.[a-z0-9]*' "$TMP/landing.html" | sort -u)

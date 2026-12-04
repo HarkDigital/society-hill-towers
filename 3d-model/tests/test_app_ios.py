@@ -73,7 +73,8 @@ class AppIos(unittest.TestCase):
         self.assertEqual(pm['NSPrivacyTrackingDomains'], [])
         self.assertEqual(pm['NSPrivacyAccessedAPITypes'], [{'NSPrivacyAccessedAPIType': 'NSPrivacyAccessedAPICategoryUserDefaults', 'NSPrivacyAccessedAPITypeReasons': ['CA92.1']}])   # Round 170: @capacitor/preferences
         kinds = {d['NSPrivacyCollectedDataType']: d for d in pm['NSPrivacyCollectedDataTypes']}
-        self.assertEqual(set(kinds), {'NSPrivacyCollectedDataTypePerformanceData', 'NSPrivacyCollectedDataTypeOtherDiagnosticData'})
+        # Round 281: the error checkpoint ('err', a script error's first 80 characters) is Crash Data, as the App Store labels say
+        self.assertEqual(set(kinds), {'NSPrivacyCollectedDataTypeCrashData', 'NSPrivacyCollectedDataTypePerformanceData', 'NSPrivacyCollectedDataTypeOtherDiagnosticData'})
         for d in kinds.values():
             self.assertIs(d['NSPrivacyCollectedDataTypeLinked'], False)
             self.assertIs(d['NSPrivacyCollectedDataTypeTracking'], False)

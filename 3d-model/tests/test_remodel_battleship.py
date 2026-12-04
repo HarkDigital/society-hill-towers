@@ -41,7 +41,7 @@ class Gate(unittest.TestCase):
         self.assertIn("NJ_ON && typeof NJ_ART !== 'undefined' && !!NJ_ART && !!NJ_ART.img", MOD)
 
     def test_the_old_ship_stands_for_real_0_where_it_stood(self):
-        wide = cut(SRC, '    const lmTrim = [];', "    setLoadingMessage('Raising the outer districts, uploading');")
+        wide = cut(SRC, '    const lmTrim = [];', "    setLoadingMessage('Raising the outer districts, finishing');")
         self.assertIn('let njOld = null;', wide)
         old = cut(wide, '      njOld = () => {', '      if (njPoly && !NJ_ON) njOld();')
         # the Round 30 ship, unchanged: the hull extruded into the chunk, the turrets and funnels in lmTrim
@@ -50,7 +50,7 @@ class Gate(unittest.TestCase):
             self.assertIn(s, old)
 
     def test_the_remodel_waits_for_the_piers(self):
-        wide = cut(SRC, '    const lmTrim = [];', "    setLoadingMessage('Raising the outer districts, uploading');")
+        wide = cut(SRC, '    const lmTrim = [];', "    setLoadingMessage('Raising the outer districts, finishing');")
         areas = wide.index('// parks, water, piers')
         build = wide.index('if (njPoly && NJ_ON && !njBuildSafe(njPoly) && njOld) njOld();')
         self.assertGreater(build, areas)   # PIER_RINGS holds the T-head by then (njFindPier)

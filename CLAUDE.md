@@ -763,6 +763,27 @@ cannot hold (website iPhones 0 for 3, out of memory) or the rotate gate. `tests/
   (iOS in Low Power Mode) shows the big play button, the film's sibling in `main` at z 2, never covered. The small
   play/pause button is hidden in the markup until the script shows it and carries no `aria-pressed`.
 
+## The App Store pack (Round 281, the phone plan's F7)
+
+`app/store/` is the listing kept with the app: `listing.json` (every word App Store Connect takes, the review notes
+included), six screenshots each for the 6.9-inch iPhone and the 13-inch iPad (`make_screenshots.py` makes them again from
+a staged build), and a README with the App Privacy and age-rating answers and what waits on Mike. Nothing is written to
+App Store Connect and nothing is submitted without his go.
+- The listing's rules (`tests/test_store_listing.py`): Apple's limits; no team, agency's or company's mark, no Rocky, no
+  ships; the counted claim only ("more than a quarter million buildings, most at their measured height", never every
+  building), as the guide's first card, the landing page and the descriptions say it; the same location promise as
+  privacy.html and Info.plist; no personal address anywhere in the repo (the review contact is typed into App Store Connect).
+- App Privacy is Diagnostics only (Crash, Performance, Other Diagnostic Data), not linked, no tracking, matching
+  `PrivacyInfo.xcprivacy` (`tests/test_app_ios.py`); location is not collected. A new beacon field or anything else that
+  leaves the device must be checked against those answers, the manifest and privacy.html together.
+- `support.html` is the Support URL, https://philly3d.com/support.html, shipped and checked by the deploy beside
+  privacy.html, its address one the policy publishes (`tests/test_support.py`).
+- In the app the loading line says Unpacking (the city is in the bundle; build.py's `PG_JS` uses app.js's IN_APP test),
+  on the website Downloading, and no loading message says "uploading". The review recording (simulator, rotated with
+  AVFoundation) lives in `.audit/2026-12-01-phone-and-profit/`, never the repo.
+- `busComing` reads the newest GTFS release in force on the trips' service date and lists a trip once: SEPTA's `stops/`
+  can answer with two releases at once (`tests/test_bus_coming.py`).
+
 ## Where things are
 
 `app.js` reads top to bottom with `// ---- banner` comments (grep them): config, dom,

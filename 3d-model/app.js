@@ -32411,7 +32411,7 @@ if (uOlLamp > 0.001) {
     // Round 195: the USS New Jersey remodelled, now the pier along her starboard side is known (PIER_RINGS); a failed
     // build leaves the old ship
     if (njPoly && NJ_ON && !njBuildSafe(njPoly) && njOld) njOld();
-    setLoadingMessage('Raising the outer districts, uploading');
+    setLoadingMessage('Raising the outer districts, finishing');
     await yieldNow();
     const tWF = performance.now();   // Round 220: the flush, the glass chunks' and the fabric's
     for (const ch of glassChunks.values()) {
@@ -35167,7 +35167,7 @@ if (uOlLamp > 0.001) {
     // the Delaware past the ground box (bake_delaware.py): the real outline, flat at the river
     // level over the apron, so the river runs on to the fog past the world the camera can reach
     for (const w of DEL_BEYOND) { try { R.waterAreaParts.push({ geom: flatShorePoly(w.ring, w.holes && w.holes.length ? w.holes : null, TERRAIN.water + 0.02, 1), color: new THREE.Color(COLORS.water), style: 3 }); } catch (e) { /* a degenerate ring */ } }
-    setLoadingMessage('Raising the rest of Philadelphia, uploading');
+    setLoadingMessage('Raising the rest of Philadelphia, finishing');
     const tUp = performance.now();
     await uploadRing(R);
     Object.assign(FMS, R.ms); FMS.areas = Math.max(0, Math.round(performance.now() - tUp) - FMS.flush - FMS.roads);   // Round 220: flush and roads from uploadRing, areas what is left of it (the sheets and the water)
@@ -35272,7 +35272,7 @@ if (uOlLamp > 0.001) {
     // first streets over the county line) and lets the rest go to meadow
     const R = await raiseRing(bin, 1.0, 'Raising the towns across the line', false, isTouch ? insideLimit : null);
     if (!R) return;
-    setLoadingMessage('Raising the towns across the line, uploading');
+    setLoadingMessage('Raising the towns across the line, finishing');
     await uploadRing(R);
   });
   // ---- the paved ground (Round 52 coda 2). Since Round 52 every unbuilt surface is the
@@ -40586,13 +40586,14 @@ if (uOlLamp > 0.001) {
   const GUIDE_KEY = 'philly3d.guide';
   const GUIDE = { i: 0, open: false, built: null, pick: false, n: 0 };   // built: the pick mode the cards were built for; n: how many cards
   // [title, rows]; a row is [control, sentence]; d for a computer, t for a phone
+  // Round 281: the city's claim is the listing's and the landing page's, counted in Round 279 (most, not every, at its measured height)
   const GUIDE_SLIDES = [
     ['Welcome to Philly3D', {
-      d: [['The city', 'Every building in Philadelphia at its measured height, with live transit, flights, ' + (SHIPS_LIVE ? 'ships, ' : '') + 'concerts, the real sun and the real weather.'],
+      d: [['The city', 'More than a quarter million buildings, most at their measured height, with live transit, flights, ' + (SHIPS_LIVE ? 'ships, ' : '') + 'concerts, the real sun and the real weather.'],
         ['These cards', 'Everything in the app, one card at a time. Use Back and Next, the dots or the arrow keys.'],
         ['Later', 'The ? button at the top brings this guide back any time.'],
         ['The edge', 'You can fly anywhere over the city and a little past its line. Everything beyond that is scenery.']],
-      t: [['The city', 'Every building in Philadelphia at its measured height, with live transit, flights, ' + (SHIPS_LIVE ? 'ships, ' : '') + 'concerts, the real sun and the real weather.'],
+      t: [['The city', 'More than a quarter million buildings, most at their measured height, with live transit, flights, ' + (SHIPS_LIVE ? 'ships, ' : '') + 'concerts, the real sun and the real weather.'],
         ['These cards', 'Everything in the app, one card at a time. Swipe, or tap the dots.'],
         ['Later', 'The ? button at the top brings this guide back any time.'],
         ['The edge', 'You can fly anywhere over the city and a little past its line. Everything beyond that is scenery.']] }],
@@ -55426,12 +55427,22 @@ float pinOccGate() {
     return Promise.all(routes.map((r) => Promise.all([routeStops(r), v2Get('trips/?route_id=' + encodeURIComponent(r))]).then(([stops, trips]) => {
       if (!Array.isArray(stops) || !Array.isArray(trips)) return;
       answered++;
+      // Round 281: SEPTA's stops/ can answer with two GTFS releases at once (Dec 4, 2026: 20261101 and 20261122, every stop
+      // listed twice), which put every bus on the card twice. Read the newest release already in force on the trips' own
+      // service date (any release when none says), and never one trip twice
+      const day = String((trips[0] && trips[0].transit_date) || '').replace(/-/g, '');
+      let rel = '';
+      for (const st of stops) { const n = String(st.release_name || ''); if (n > rel && (!day || n <= day)) rel = n; }
+      const seen = new Set();
       for (const st of stops) {
         if (String(st.stop_id) !== String(rec.id)) continue;
+        if (rel && st.release_name && String(st.release_name) !== rel) continue;
         for (const t of trips) {
           if (+t.direction_id !== +st.direction_id || +t.trip_completion >= 100) continue;
           const ns = +t.next_stop_sequence;
           if (!(ns > 0) || ns > +st.stop_sequence) continue;   // already past this stop
+          const tk = String(t.trip_id || t.vehicle_id || '');   // a loop that serves the stop twice counts its first coming visit
+          if (tk) { if (seen.has(tk)) continue; seen.add(tk); }
           const bx = (+t.lon - SEPTA_GEO.lon0) * SEPTA_GEO.mx, bz = -(+t.lat - SEPTA_GEO.lat0) * SEPTA_GEO.mz;
           out.push({ route: r, head: String(t.trip_headsign || ''), away: +st.stop_sequence - ns, delay: +t.delay || 0, dist: Math.hypot(bx - rec.x, bz - rec.z), layover: /layover/i.test(t.status || '') });
         }

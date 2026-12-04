@@ -287,8 +287,11 @@ for _blob in (three, app, rebuilds, *(js for _, js in DATA_PARTS)):
     _bid.update(_blob.encode("utf-8"))
 const("BUILD_ID", json.dumps(_bid.hexdigest()[:16]))
 
+# Round 281: in the app the city is in the bundle, read from the device, so it says Unpacking there (app.js's IN_APP rule)
 PG_JS = ("window.PG = function (i, n) { var l = document.getElementById('loadmsg'); "
-         "if (l) l.textContent = 'Downloading Philadelphia, ' + Math.round(i / n * 70) + '%'; "
+         "var app = /Philly3DApp/.test(navigator.userAgent) || location.protocol === 'capacitor:' || "
+         "(location.protocol === 'https:' && location.hostname === 'localhost'); "
+         "if (l) l.textContent = (app ? 'Unpacking' : 'Downloading') + ' Philadelphia, ' + Math.round(i / n * 70) + '%'; "
          "var p = document.getElementById('loadProgress'); if (p) p.value = i / n * 70; };")
 data_total = sum(len(js.encode("utf-8")) for _, js in DATA_PARTS)
 data_html, done = [], 0
