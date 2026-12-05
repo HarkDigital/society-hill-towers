@@ -778,7 +778,8 @@ App Store Connect and nothing is submitted without his go.
   `PrivacyInfo.xcprivacy` (`tests/test_app_ios.py`); location is not collected. A new beacon field or anything else that
   leaves the device must be checked against those answers, the manifest and privacy.html together.
 - `support.html` is the Support URL, https://philly3d.com/support.html, shipped and checked by the deploy beside
-  privacy.html, its address one the policy publishes (`tests/test_support.py`).
+  privacy.html; its address is `support@philly3d.com` (Round 283, Mike, Dec 5: an IONOS address like privacy@, set up in
+  his IONOS account, never in the repo) with privacy@ for privacy questions, and no other (`tests/test_support.py`).
 - In the app the loading line says Unpacking (the city is in the bundle; build.py's `PG_JS` uses app.js's IN_APP test),
   on the website Downloading, and no loading message says "uploading". The review recording (simulator, rotated with
   AVFoundation) lives in `.audit/2026-12-01-phone-and-profit/`, never the repo.

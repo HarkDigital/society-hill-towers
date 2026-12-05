@@ -92,7 +92,7 @@ simulated gambling, contests, gambling or loot boxes. That rates **4+**.
 | Export compliance | Answered by the build: `ITSAppUsesNonExemptEncryption` is false (HTTPS through the system only). |
 | Content rights | Mike's attestation (below). |
 | Version release | Manual, so the day it goes live is Mike's. |
-| Support URL | https://philly3d.com/support.html (Round 281, shipped by the deploy) |
+| Support URL | https://philly3d.com/support.html (Round 281, shipped by the deploy); its address support@philly3d.com (Round 283, Mike, Dec 5) |
 | Privacy policy URL | https://philly3d.com/privacy.html |
 | Marketing URL | https://philly3d.com/ |
 
@@ -103,8 +103,7 @@ simulated gambling, contests, gambling or loot boxes. That rates **4+**.
    Open-Meteo, adsb.fi, ESPN's scoreboard, aisstream.io). Guideline 5.2.2 asks for permission under each service's
    terms. Most are open with credit; ESPN's scoreboard, adsb.fi, keyless Open-Meteo and aisstream.io are the ones the plan
    swaps or licenses (F1's paid half) and the lawyer's hour (F8) covers. The answer is his.
-2. **The review contact** and whether `privacy@philly3d.com` is the address he wants on the support page (a
-   `support@` would need a mailbox first).
+2. **The review contact**, typed into App Store Connect.
 3. **The go**: then the listing is written through the API (`app/scripts/asc.py`), the screenshots uploaded, App
    Privacy and the age rating answered on the web page, the build chosen, and the version submitted.
 

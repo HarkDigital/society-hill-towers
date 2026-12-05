@@ -2,7 +2,8 @@
 
 The App Store asks every listing for a Support URL that reaches a way to contact the developer. support.html is served at
 https://philly3d.com/support.html beside the privacy policy (deploy_philly3d.sh ships it and checks the live copy), says how
-to fly the city and what to do when it is slow, and gives the same address the privacy policy gives. Its promises about
+to fly the city and what to do when it is slow, and gives support@philly3d.com (Round 283, Mike, Dec 5: a support mailbox of
+its own) with the privacy policy's address for privacy questions. Its promises about
 location must match the policy's, and it names no ships, no agency's mark and no team (the listing's own rule)."""
 import html
 from pathlib import Path
@@ -25,9 +26,9 @@ class Support(unittest.TestCase):
 
     def test_it_gives_a_way_to_reach_us(self):
         mails = set(re.findall(r'mailto:([\w.+-]+@[\w.-]+)', self.page))
-        self.assertTrue(mails)
-        for m in mails:                                   # never an address the privacy policy does not publish too
-            self.assertIn(m, self.policy)
+        self.assertEqual(mails, {'support@philly3d.com', 'privacy@philly3d.com'})   # no other address, and no personal one
+        self.assertIn('id="supportMail" href="mailto:support@philly3d.com"', self.page)   # the first one a person reads
+        self.assertIn('mailto:privacy@philly3d.com', self.policy)                     # privacy questions: the policy's own
         self.assertIn('href="privacy.html"', self.page)
 
     def test_house_style(self):
