@@ -84,7 +84,7 @@ simulated gambling, contests, gambling or loot boxes. That rates **4+**.
 | Field | Answer |
 |---|---|
 | Price | Free. No in-app purchases. |
-| Availability | Mike's call (below). |
+| Availability | **The United States only** (Mike, Dec 4). No EU storefront, so no Digital Services Act trader declaration and no trader address on the store. |
 | Category | Navigation, then Travel (Mike to confirm). |
 | Copyright | `2026 QuincySoft LLC` (Mike to confirm). |
 | Sign-in for review | Not required (`demoAccountRequired` false). |
@@ -98,18 +98,15 @@ simulated gambling, contests, gambling or loot boxes. That rates **4+**.
 
 ## What waits on Mike
 
-1. **Availability.** Selling in the European Union needs the Digital Services Act trader declaration, and a trader's
-   address, phone and email are shown on the EU storefronts. QuincySoft LLC is a trader. To keep those off the store,
-   leave the 27 EU countries out for now; the United States alone is the smallest choice and fits a Philadelphia app.
-2. **Content rights.** App Store Connect asks whether the app shows third-party content and whether we have the rights.
+1. **Content rights.** App Store Connect asks whether the app shows third-party content and whether we have the rights.
    It does (OpenStreetMap, the City's open data, SEPTA, Amtraker, Indego, Ticketmaster, the National Weather Service,
    Open-Meteo, adsb.fi, ESPN's scoreboard, aisstream.io). Guideline 5.2.2 asks for permission under each service's
    terms. Most are open with credit; ESPN's scoreboard, adsb.fi, keyless Open-Meteo and aisstream.io are the ones the plan
    swaps or licenses (F1's paid half) and the lawyer's hour (F8) covers. The answer is his.
-3. **The review contact** and whether `privacy@philly3d.com` is the address he wants on the support page (a
+2. **The review contact** and whether `privacy@philly3d.com` is the address he wants on the support page (a
    `support@` would need a mailbox first).
-4. **The copyright line and the categories.**
-5. **The go**: then the listing is written through the API (`app/scripts/asc.py`), the screenshots uploaded, App
+3. **The copyright line and the categories.**
+4. **The go**: then the listing is written through the API (`app/scripts/asc.py`), the screenshots uploaded, App
    Privacy and the age rating answered on the web page, the build chosen, and the version submitted.
 
 ## The review recording
