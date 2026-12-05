@@ -85,8 +85,8 @@ simulated gambling, contests, gambling or loot boxes. That rates **4+**.
 |---|---|
 | Price | Free. No in-app purchases. |
 | Availability | **The United States only** (Mike, Dec 4). No EU storefront, so no Digital Services Act trader declaration and no trader address on the store. |
-| Category | Navigation, then Travel (Mike to confirm). |
-| Copyright | `2026 QuincySoft LLC` (Mike to confirm). |
+| Category | Navigation, then Travel (Mike, Dec 4). |
+| Copyright | `2026 QuincySoft LLC` (Mike, Dec 4). |
 | Sign-in for review | Not required (`demoAccountRequired` false). |
 | Review contact | Mike's name, phone and email, typed into App Store Connect only: never in this repo. |
 | Export compliance | Answered by the build: `ITSAppUsesNonExemptEncryption` is false (HTTPS through the system only). |
@@ -105,8 +105,7 @@ simulated gambling, contests, gambling or loot boxes. That rates **4+**.
    swaps or licenses (F1's paid half) and the lawyer's hour (F8) covers. The answer is his.
 2. **The review contact** and whether `privacy@philly3d.com` is the address he wants on the support page (a
    `support@` would need a mailbox first).
-3. **The copyright line and the categories.**
-4. **The go**: then the listing is written through the API (`app/scripts/asc.py`), the screenshots uploaded, App
+3. **The go**: then the listing is written through the API (`app/scripts/asc.py`), the screenshots uploaded, App
    Privacy and the age rating answered on the web page, the build chosen, and the version submitted.
 
 ## The review recording
