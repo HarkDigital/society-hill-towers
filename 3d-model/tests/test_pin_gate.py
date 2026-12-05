@@ -29,6 +29,7 @@ def cut(start, end):
 HARNESS = r'''
 const THREE = require(THREE_PATH);
 let frameNo = 100;
+const PIN_WHOLE = false;   // Round 282: the soft dead zone these answers were measured on (?pinwhole=0)
 const W = 240, H = 120, FAR = 30000;
 const PIN_OCC = { w: W, h: H, far: FAR, wide: 1.5, near: { cpu: { ok: false, frame: -1e9 } }, full: { cpu: { ok: false, frame: -1e9 } } };
 const _pov = new THREE.Vector3();
@@ -187,8 +188,9 @@ console.log(JSON.stringify(r));""")
 
     def test_dead_zone_changes_nothing(self):
         step = cut('  function pinOccStep(', "  // a pin's frame:")
-        script = 'const PIN_COV_IMGS = 1, PIN_HOLD = 0.45, PIN_DWELL = 0.1;\n' + step + r"""
-const mk = () => ({ tgt: new Uint8Array(1), lin: new Float32Array(1), why: new Uint8Array(1), okC: new Uint8Array(1), okT: new Float32Array(1), age: new Float32Array(1) });
+        # Round 263's rules, which ?pinwhole=0 keeps (the whole gate's are test_whole_state below)
+        script = 'const PIN_COV_IMGS = 1, PIN_HOLD = 0.45, PIN_DWELL = 0.1, PIN_WHOLE = false;\n' + cut('  const PIN_WHOLE_CPU = ', '\n') + '\n' + step + r"""
+const mk = () => ({ tgt: new Uint8Array(1), lin: new Float32Array(1), why: new Uint8Array(1), okC: new Uint8Array(1), okT: new Float32Array(1), age: new Float32Array(1), cov: new Uint8Array(1), covT: new Float32Array(1) });
 const a = mk(); a.tgt[0] = 1; a.lin[0] = 1; for (let i = 0; i < 30; i++) pinOccStep(a, 0, 2, true, 0.1);
 const b = mk(); b.why[0] = 2; for (let i = 0; i < 30; i++) pinOccStep(b, 0, 2, true, 0.1);
 const hidden = [b.tgt[0], b.okC[0], +b.okT[0].toFixed(2)], age = +b.age[0].toFixed(1);
@@ -206,7 +208,7 @@ console.log(JSON.stringify({ shown: [a.tgt[0], a.lin[0], a.why[0]], hidden, age,
         g = cut('  const PIN_GATE_SOFT_GLSL = ', '`;\n')
         # on by default, ?pinsoft=0 the old gate; the old text kept whole for it
         self.assertIn("const PIN_SOFT = !(typeof location !== 'undefined' && /[?&]pinsoft=0\\b/.test(location.search));", SRC)
-        self.assertIn("(vtex ? (PIN_SOFT ? PIN_GATE_SOFT_GLSL : PIN_GATE_GLSL)", SRC)
+        self.assertIn("(vtex ? (PIN_WHOLE ? PIN_GATE_WHOLE_GLSL : PIN_SOFT ? PIN_GATE_SOFT_GLSL : PIN_GATE_GLSL)", SRC)
         self.assertIn("PIN_GATE_GLSL.replace('float pinOccGate() {', 'float pinOccGateHard() {')", g)
         # the tent over the 4 by 4 centres round the tip's exact point, a whole cover hidden at once, the blend, the ramp
         self.assertIn('for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) {', g)
@@ -215,13 +217,72 @@ console.log(JSON.stringify({ shown: [a.tgt[0], a.lin[0], a.why[0]], hidden, age,
         self.assertIn('return smoothstep(uPinOccSoft.x, uPinOccSoft.y, g);', g)
         self.assertIn('else return pinOccGateHard();', g)   # a tip past the near image keeps the two-image rule
         self.assertIn('soft: { value: new THREE.Vector4(0.02, 0.35, 0, 2) }', SRC)
-        self.assertIn("mat.customProgramCacheKey = () => 'pinAnchor:gate:' + (PIN_SOFT ? 'soft:' : '')", SRC)
+        self.assertIn("mat.customProgramCacheKey = () => 'pinAnchor:gate:' + (PIN_WHOLE ? 'whole:' : PIN_SOFT ? 'soft:' : '')", SRC)
         # the image before: at most two frames older, from about the same eye
         sync = cut('  function pinGateSync() {', '  function pinOccInstall(')
         self.assertIn('n.frame - q.frame <= 2', sync)
         # the CPU's answer and the dead zone
         self.assertIn('pinOccJudge(st, i, x, y, z, pinZone(x, y, z, _pzm), fresh, captured, dt, PIN_OCC.soft ? pinOccAnswerSoft : pinOccAnswer);', SRC)
-        self.assertIn('const PIN_SOFT_CPU = { hide: 0.1, show: 0.6 };', SRC)
+        self.assertIn('const PIN_SOFT_CPU = PIN_WHOLE ? { ...PIN_WHOLE_SOFT } : { hide: 0.1, show: 0.6 };', SRC)   # Round 263's two under ?pinwhole=0
+        self.assertIn('const PIN_WHOLE_SOFT = { hide: 0.35, show: 0.95 };', SRC)   # Round 282: the whole gate's
+
+    def test_whole_state(self):
+        # Round 282 (Mike, Dec 4: the pins "still showing up and disappearing rapidly"): under the whole gate the CPU's state is
+        # what holds a tip at an edge, so it changes its mind only when the images agree. Answers: 0 covered, 1 clear, 2 the
+        # dead zone, -1 unknown; `captured` says a new image was installed that frame
+        step = cut('  function pinOccStep(', "  // a pin's frame:")
+        script = 'const PIN_COV_IMGS = 1, PIN_HOLD = 0.45, PIN_DWELL = 0.1, PIN_WHOLE = true;\n' + cut('  const PIN_WHOLE_CPU = ', '\n') + '\n' + step + r"""
+const mk = (shown) => { const s = { tgt: new Uint8Array(1), lin: new Float32Array(1), why: new Uint8Array(1), okC: new Uint8Array(1), okT: new Float32Array(1), age: new Float32Array(1), cov: new Uint8Array(1), covT: new Float32Array(1) }; if (shown) { s.tgt[0] = 1; s.lin[0] = 1; s.why[0] = 1; } return s; };
+const seq = (s, xs, dt = 1 / 30) => xs.map(([raw, cap]) => { pinOccStep(s, 0, raw, cap, dt); return s.tgt[0]; });
+const r = {};
+r.one = seq(mk(1), [[0, true], [0, false], [0, false], [1, true], [1, false]]);                 // one covered image hides nothing
+r.two = seq(mk(1), [[0, true], [0, false], [0, false], [0, true]]);                             // the second in a row hides
+r.broken = seq(mk(1), [[0, true], [1, true], [0, true], [1, true], [0, true]]);                  // a clear image between starts again
+r.zone = seq(mk(1), [[0, true], [2, true], [0, true]]);                                        // the dead zone does not
+r.still = seq(mk(1), Array.from({ length: 9 }, () => [0, false]));                              // no images: the hold (0.25 s)
+const h = mk(1); seq(h, [[0, true], [0, true]]);
+r.back = seq(h, [[1, true], [1, false], [1, true], [1, false], [1, false]], 0.06);                // two clear images and 0.2 s
+const z = mk(1); seq(z, [[0, true], [0, true]]);
+r.backZone = seq(z, [[1, true], [2, true], [1, true], [1, false], [1, false], [1, false], [1, false], [1, true]]);   // the dead zone starts them again
+const e = mk(1); seq(e, [[0, true], [0, true]]);
+r.backSlow = seq(e, [[1, true], [1, true], [1, false], [1, false]], 0.06);                     // two images inside the dwell wait for it
+r.fresh = seq(mk(0), [[1, true]]);                                                             // new in view: the first clear image
+r.unknown = seq(mk(1), [[-1, false]]);                                                         // unknown: at once
+console.log(JSON.stringify(r));"""
+        res = subprocess.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertEqual(out['one'], [1, 1, 1, 1, 1])
+        self.assertEqual(out['two'], [1, 1, 1, 0])
+        self.assertEqual(out['broken'], [1, 1, 1, 1, 1])
+        self.assertEqual(out['zone'], [1, 1, 0])
+        self.assertEqual(out['still'], [1, 1, 1, 1, 1, 1, 1, 0, 0])
+        self.assertEqual(out['back'], [0, 0, 0, 1, 1])
+        self.assertEqual(out['backZone'], [0, 0, 0, 0, 0, 0, 0, 1])
+        self.assertEqual(out['backSlow'], [0, 0, 0, 1])
+        self.assertEqual(out['fresh'], [1])
+        self.assertEqual(out['unknown'], [0])
+
+    def test_whole_gate_text(self):
+        g = cut('  const PIN_GATE_WHOLE_GLSL = ', '`;\n')
+        # on by default with the soft gate; ?pinwhole=0 keeps Round 263's soft gate, ?pinsoft=0 Round 252's
+        self.assertIn("const PIN_WHOLE = PIN_SOFT && !(typeof location !== 'undefined' && /[?&]pinwhole=0\\b/.test(location.search));", SRC)
+        self.assertIn("PIN_GATE_GLSL.replace('float pinOccGate() {', 'float pinOccGateHard() {')", g)
+        # a box up to 3 pixels each way round the tip's exact point: deep only when no pixel in it lies behind the tip
+        self.assertIn('for (int j = -2; j <= 3; j++) for (int i = -2; i <= 3; i++) {', g)
+        self.assertIn('if (max(d.x, d.y) < r && !pinOccOut(q) && pinOccDepth(t, q) >= need) return 1.0;', g)
+        # never a part of its size: the gate returns 1 or 0
+        self.assertNotIn('smoothstep', g)
+        self.assertIn('if (g != 0.0) return max(g, 0.0);', g)   # clear: whole; unknown: hidden
+        # a deep newest is believed alone only when there is no image a frame or two before, or that one agrees
+        self.assertIn('if (uPinOccPrev.x > 0.0 && uPinOccWhole.y > 0.5 && pinOccDeepOne(uPinOccP, uPinOccViewP, uPinOccProjP, uPinOccPrev.x, w, uPinOccWhole.z) > 0.5) return 1.0;', g)
+        self.assertIn('else return pinOccGateHard();', g)   # a tip past the near image keeps the two-image rule
+        self.assertIn("whole: { value: new THREE.Vector4(2, 1, 1.5, 0) } };", SRC)
+        self.assertIn('if (PIN_WHOLE) { u.uPinOccP = G.texP; u.uPinOccViewP = G.viewP; u.uPinOccProjP = G.projP; u.uPinOccPrev = G.prev; u.uPinOccWhole = G.whole; }', SRC)
+        # the CPU: the soft answer's dead zone, then the whole rules
+        self.assertIn('const PIN_WHOLE_CPU = { hide: 2, hold: 0.25, show: 2, dwell: 0.2 };', SRC)
+        self.assertIn("'arr', 'on', 'cov', 'covT'];", SRC)   # a slot's run of covered images travels with its pin (pinOccCarry)
+        self.assertIn('pinWhole: (o) =>', SRC)
 
     def test_the_gate_text(self):
         g = cut('  const PIN_GATE_GLSL = `', '`;\n')

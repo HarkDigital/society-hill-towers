@@ -3,7 +3,7 @@
 <title>Pin Gate Checks</title>
 <style>body{background:#141a20;color:#e8e6df;font:14px/1.5 monospace;padding:20px}pre{white-space:pre-wrap}</style>
 <h1>Pin Gate Checks</h1>
-<p>The soft gate is the default since Round 263 (Round 262's checks run without a query; open with <code>?pinsoft=0</code> for Round 169's checks of the old gate): each pin's drawn size against the CPU's own measure of the same images (the tent's share, blended with the image before, eased through the ramp). Round 169: every instanced pin's vertex shader reads the latest images of the city itself (PIN_GATE_GLSL, the production block from app.js, on a real GPU) and must collapse exactly the pins whose tips the CPU's own answer (pinOccAnswer, cut from app.js) calls covered or unknown: one image, and two (a near image that is the newer, a complete one drawn from another eye), with no image at all hiding every pin. Each pin is drawn alone into a small target that its quad fills, and a pin that leaves a pixel was shown.</p>
+<p>The whole gate is the default since Round 282 (its checks run without a query: every pin drawn whole or not at all, exactly where a twin of its deep test says, alone and with the image before; open with <code>?pinwhole=0</code> for Round 262's checks of the soft gate and <code>?pinsoft=0</code> for Round 169's of the old one). The soft gate was the default from Round 263: each pin's drawn size against the CPU's own measure of the same images (the tent's share, blended with the image before, eased through the ramp). Round 169: every instanced pin's vertex shader reads the latest images of the city itself (PIN_GATE_GLSL, the production block from app.js, on a real GPU) and must collapse exactly the pins whose tips the CPU's own answer (pinOccAnswer, cut from app.js) calls covered or unknown: one image, and two (a near image that is the newer, a complete one drawn from another eye), with no image at all hiding every pin. Each pin is drawn alone into a small target that its quad fills, and a pin that leaves a pixel was shown.</p>
 <pre id="result">Running…</pre>
 <script src="../three.min.js"></script>
 <script>
@@ -44,7 +44,7 @@
       return { rt, buf, view: c.matrixWorldInverse.clone(), viewInv: c.matrixWorld.clone(), proj: c.projectionMatrix.clone(), frame, reach: f, eye: pos.clone(), quat: eye.quaternion.clone(), ok: true };
     }
     const PIN_OCC = { w: W, h: H, far: FAR, wide: 1.5, near: { cpu: { ok: false, frame: -1e9 } }, full: { cpu: { ok: false, frame: -1e9 } } };
-    const api = new Function('THREE', 'PIN_OCC', 'camera', 'frameNo', 'const _pov = new THREE.Vector3();\n' + pins + answers + '\nreturn { PIN_GATE, PIN_SOFT, pinSceneDepth, pinOccAnswer, occImgSoftShare };')(THREE, PIN_OCC, eye, 0);
+    const api = new Function('THREE', 'PIN_OCC', 'camera', 'frameNo', 'const _pov = new THREE.Vector3();\n' + pins + answers + '\nreturn { PIN_GATE, PIN_SOFT, PIN_WHOLE, pinSceneDepth, pinOccAnswer, occImgSoftShare };')(THREE, PIN_OCC, eye, 0);
     const G = api.PIN_GATE;
     const gateFrom = (A, B) => {   // pinGateSync's selection, from the images themselves
       const aNew = !!(A && B && A.frame > B.frame);
@@ -74,6 +74,56 @@
       check(bad === 0, label + ': the gate agrees with the CPU for ' + (n - bad) + ' of ' + n + ' tips (' + clear + ' clear)' + (bad ? ' ' + JSON.stringify(ex) : ''));
       check(clear > n * 0.15 && clear < n * 0.95, label + ': a fair share of both answers');
     };
+    if (api.PIN_WHOLE) {   // Round 282: the whole gate draws a pin whole or not at all; a twin of its deep test says which
+      const tg = new THREE.WebGLRenderTarget(128, 128), pb = new Uint8Array(128 * 128 * 4), half = 9 * Math.tan(20 * Math.PI / 180), V = new THREE.Vector3();
+      const size = (p) => {
+        m4.makeTranslation(p.x, p.y, p.z); pin.setMatrixAt(0, m4); pin.instanceMatrix.needsUpdate = true;
+        look.position.set(p.x, p.y + 2.9, p.z + 9); look.lookAt(p.x, p.y + 2.9, p.z); look.updateMatrixWorld();
+        renderer.setRenderTarget(tg); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(pinScene, look);
+        renderer.readRenderTargetPixels(tg, 0, 0, 128, 128, pb); renderer.setRenderTarget(null);
+        let top = -1; for (let j = 127; j >= 0 && top < 0; j--) for (let i = 0; i < 128; i++) if (pb[(j * 128 + i) * 4] > 128) { top = j; break; }
+        return top < 0 ? 0 : (((top + 1) / 128 * 2 - 1) * half + 2.9) / 5.825;
+      };
+      const unpack = (b, o) => (b[o] / 16777216 + b[o + 1] / 65536 + b[o + 2] / 256 + b[o + 3]) / 256 * FAR;   // occUnpack's own
+      const deep = (I, t, r) => {   // pinOccDeepOne: 1 a pixel of the box behind the tip, 0 none, -1 unknown
+        V.copy(t).applyMatrix4(I.view); const vz = -V.z;
+        if (vz <= 1 || vz > I.reach) return -1;
+        V.applyMatrix4(I.proj); const ux = (V.x * 0.5 + 0.5) * W, uy = (V.y * 0.5 + 0.5) * H;
+        if (Math.floor(ux) < 0 || Math.floor(uy) < 0 || Math.floor(ux) >= W || Math.floor(uy) >= H) return -1;
+        const need = Math.min(vz - (2.5 + 0.02 * vz), FAR * 0.9998), bx = Math.floor(ux - 0.5), by = Math.floor(uy - 0.5);
+        for (let j = by - 2; j <= by + 3; j++) for (let i = bx - 2; i <= bx + 3; i++) if (Math.max(Math.abs(i + 0.5 - ux), Math.abs(j + 0.5 - uy)) < r && i >= 0 && j >= 0 && i < W && j < H && unpack(I.buf, (j * W + i) * 4) >= need) return 1;
+        return 0;
+      };
+      const Wh = G.whole.value;
+      const want = (N, P, t) => { const d = deep(N, t, Wh.x); if (d !== 0) return d > 0; return !!(P && Wh.y > 0.5 && deep(P, t, Wh.z) === 1); };
+      const B0 = image(new THREE.Vector3(3, 25, 40), 0.06, -0.05, 26000, 10), Bp = image(new THREE.Vector3(1, 25.5, 44), 0.05, -0.052, 26000, 11);
+      const edge = [];   // tips at the buildings' edges, where the soft gate drew a part size
+      for (let i = 0; i < 60000 && edge.length < 300; i++) { const a = rnd() * 2.4 - 1.2, d = 40 + rnd() * rnd() * 5000, t = new THREE.Vector3(Math.sin(a) * d, rnd() * rnd() * 90, -Math.cos(a) * d), g = api.occImgSoftShare(Bp, t.x, t.y, t.z); if (g > 0.01 && g < 0.5) edge.push(t); }
+      const both = [];   // and tips deep in the newer image with a clear pixel in the one before: what the confirm keeps
+      for (let i = 0; i < 1000000 && both.length < 60; i++) { const a = rnd() * 2.4 - 1.2, d = 40 + rnd() * rnd() * 5000, t = new THREE.Vector3(Math.sin(a) * d, rnd() * rnd() * 90, -Math.cos(a) * d); if (deep(Bp, t, Wh.x) === 0 && deep(B0, t, Wh.z) === 1) both.push(t); }
+      check(both.length >= 20, 'whole: ' + both.length + ' tips deep in one image and clear in the one before');
+      const wholeCompare = (label, N, P) => {
+        let n = 0, bad = 0, part = 0, hid = 0, saved = 0; const ex = [];
+        for (const t of tips.concat(edge, both)) {
+          const w = want(N, P, t), g = size(t); n++;
+          if (g > 0.03 && g < 0.97) part++;
+          if (!w) hid++;
+          if (P && w && deep(N, t, Wh.x) === 0) saved++;
+          if (w !== g > 0.5) { bad++; if (ex.length < 3) ex.push([t.toArray().map(Math.round), w, +g.toFixed(3)]); }
+        }
+        check(bad === 0, label + ': the gate draws a pin exactly where the twin says, ' + (n - bad) + ' of ' + n + ' tips (' + hid + ' hidden' + (P ? ', ' + saved + ' kept by the image before' : '') + ')' + (bad ? ' ' + JSON.stringify(ex) : ''));
+        check(part === 0, label + ': never a part of its size (' + part + ')');
+        check(hid > n * 0.05 && hid < n * 0.95, label + ': a fair share of both answers');
+        return saved;
+      };
+      gateFrom(null, B0); G.prev.value.set(0, 0, 0, 0); wholeCompare('whole, one image', B0, null);
+      gateFrom(null, Bp); G.texP.value = B0.rt.texture; G.viewP.value.copy(B0.view); G.projP.value.copy(B0.proj); G.prev.value.set(B0.reach, 1, 0, 0);
+      check(wholeCompare('whole, with the image a frame before', Bp, B0) > 0, 'whole: the image before keeps a pin a lone deep image would hide');
+      Wh.y = 0; wholeCompare('whole, the image before not asked', Bp, null); Wh.y = 1;
+      const r0 = Wh.x; for (const r of [1.5, 2.5, 3]) { Wh.x = r; gateFrom(null, B0); G.prev.value.set(0, 0, 0, 0); wholeCompare('whole, a box of ' + r + ' pixels', B0, null); }
+      Wh.x = r0;
+      out.textContent = lines.join('\n') + '\n\nALL PASS'; document.title = 'PASS'; return;
+    }
     if (api.PIN_SOFT) {   // Round 262: the soft gate draws each pin at a size; read its top edge off a 128-pixel target
       const tg = new THREE.WebGLRenderTarget(128, 128), pb = new Uint8Array(128 * 128 * 4), half = 9 * Math.tan(20 * Math.PI / 180);
       const size = (p) => {

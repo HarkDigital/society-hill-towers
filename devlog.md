@@ -16143,3 +16143,68 @@ subway stations' pins and entrances wear SEPTA Metro's line bullets (his hour wi
 Pro 13-inch simulator: it builds the phone city, runs full-screen in landscape (held upright, a landscape-only app
 shows letterboxed until the iPad turns), and the bar, the first-run picker, the credit chip, the compass and the cards
 sit right at the iPad's size. The iPad screenshots are the page at the iPad's size and ratio.
+
+## Round 282 — the whole pin gate: a pin is drawn whole or not at all (Dec 4)
+
+Mike, Dec 4, with a five-second iPhone recording of a slow night flight over Washington Square West: "We really need to
+figure out how to handle hiding the pins. They are still showing up and disappearing rapidly. There is a short video
+attached showing the flashing. This needs to be handled immediately."
+
+What the recording shows (its 339 frames pulled with AVFoundation, the pins found by their badge colours and followed
+frame to frame): no pin through a building, and few pins switched off and on. The flashing is the soft gate itself
+(Round 262, the default since Round 263). It drew each pin at the eased clear share of a tent round its tip, and every
+image lays a roofline on new pixels a sixth of the screen's resolution, so a tip by an edge reads a different share
+from every image. A bus stop's pin by the corner of the building in front of it shrank from full size to a third and
+grew back three times in a second, then went, then came back. Round 262's harness could not see this: its `flashes`
+count a pin that crosses 0.2 and 0.7, and a pulse from 1 to 0.35 and back crosses neither.
+
+**The whole gate** (`PIN_WHOLE`, `?pinwhole=0` keeps Round 263's soft gate, its shader text and its CPU rules). No pin is
+ever drawn at a part of its size:
+- The shader (`PIN_GATE_WHOLE_GLSL`, `pinOccDeepOne`) hides a tip at once only when it stands deep behind a building:
+  every image pixel whose centre lies within `uPinOccWhole.x` (2 image pixels, about 12 CSS px on a phone) of the tip's
+  exact point is covered. While an image of the same kind a frame or two older is bound (`uPinOccPrev`, Round 262's
+  `pinGateSync`), a deep newest image is overruled when that one has a clear pixel within `uPinOccWhole.z` (1.5), so one
+  image's speck hides nothing. A tip past the near image keeps the two-image rule (`pinOccGateHard`). The answer is 1
+  or 0: `transformed *= aPinVis * pinOccGate()` keeps aPinVis's 0.12 s fade in, and nothing else is ever partial.
+- A tip at an edge is the CPU's alone, and the CPU now changes its mind only when the images agree (`pinOccStep` under
+  `PIN_WHOLE`, `PIN_WHOLE_CPU`): a shown pin hides on 2 covered images in a row (a clear one starts the count again, a
+  dead-zone one does not), or once its covered answers have stood 0.25 s (a still eye draws no images, and a live bus
+  drives behind a building under it); a pin hidden as covered shows again on 2 clear images in a row, at least 0.2 s
+  after its last covered one (a dead-zone answer starts that run again); a pin new in view still shows on its first
+  clear image drawn after it came, and unknown still hides at once. Two arrays join the state (`cov`, `covT`) and ride
+  `PIN_CARRY_KEYS`.
+- The CPU's answers come from the same soft measure with a wider dead zone, `PIN_WHOLE_SOFT` (covered at 0.35 or
+  under, clear at 0.95 or over: Round 263's were 0.1 and 0.6). `PIN_SOFT_CPU` takes them only under `PIN_WHOLE`.
+
+**Measured** with `pin_flash.mjs` on the phone path (740 by 360 at 1.25, 30 frames a second), three scripted flights:
+Old City (850 frames), a 12 s turn (361) and a new one, `cc`, low and slow over Center City (395). Totals of the three:
+
+| | flashes | pulses | toggles | through | throughDeep | shown of clear |
+|---|---|---|---|---|---|---|
+| soft gate (Round 263) | 44 | 2,611 | 2,411 | 74 | 0 | 0.785, 0.923, 0.734 |
+| whole, first cut (box 3, Round 263's dead zone) | 4 | 73 | 508 | 1,294 | 20 | 0.839, 0.954, 0.783 |
+| whole, shipped (the built page's own run) | 4 | 72 | 483 | 210 | 4 of 23,918 | 0.707, 0.855, 0.653 |
+
+`through` counts pins drawn over half size whose tip a ground-truth image at the frame's own eye calls covered, so the
+soft gate's pins shrunk at an edge never counted (its `partial`, pin-frames drawn at a part of their size, was 17,105;
+the whole gate's 0 by construction in the shader, about 500 in the harness, all the fade in). The first cut drew every edge
+pin whole until the CPU's hysteresis caught up; the wider dead zone takes most of that back. The cost is the shown share:
+a pin coming out from behind an edge waits for two clear images and 0.2 s, so about a tenth fewer clear pin-frames show a
+pin. Each of the four deep tips shown was kept for a frame by the image before, while the newest image was the frame's
+own (`tdWhy` reads `lag0kept` for every one): the confirm's price, a frame late going behind a building. The soft gate's
+0 there was its own shrinking. Variants tried and left (totals of the three flights): a box of 3 (deep 12 to 20, nothing gained), the
+image before's box at 2 (deep 4 to 8), 3 covered images to hide (through 209 to 252, flashes 2 to 15, against the same
+settings' variant run, which read 209 and 2), the hysteresis at
+1, 1 and 0.1 s (pulses 73 to 198, flashes 4 to 15), the CPU's clear answer at 0.8 (through 209 to 307, flashes 2 to 6,
+for about 4% more of the clear pin-frames shown).
+
+`tests/pin_gate_gpu.html` checks the gate on a real GPU against a twin of its deep test, alone, with the image before
+(60 tips deep in one image and clear in the one before, all kept) and with the confirm off, at boxes of 1.5 to 3: every
+pin whole or not at all, exactly where the twin says. `?pinwhole=0` and `?pinsoft=0` still pass their own checks.
+`tests/test_pin_gate.py` pins the text and the state's rules, `tests/test_pin_fade.py`'s `PinPolicyWhole` reruns the
+fade cases under it. The pins' vertex programs compile once more on every device (a new key, `pinAnchor:gate:whole:`);
+nothing else's text changed. `pinwhole` joins the label memo's allow-list. `__dbg.pinWhole({ r, confirm, rp, hide, hold,
+show, dwell })` tunes it live with no compile.
+
+The harness gained `pulses` (a pin's drawn size reversing by 0.2 or more), `toggles`, `tv` (the summed change in drawn
+size) and `tdWhy`, the `cc` flight, and whole and cpu variants.

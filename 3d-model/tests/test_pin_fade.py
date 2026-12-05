@@ -29,6 +29,8 @@ def cut(start, end):
 
 
 class PinPolicy(unittest.TestCase):
+    WHOLE = False   # Round 263's and Round 252's rules (?pinwhole=0, ?pinsoft=0); PinPolicyWhole below runs the same flights under Round 282's
+
     @classmethod
     def setUpClass(cls):
         if not shutil.which('node'):
@@ -40,7 +42,7 @@ class PinPolicy(unittest.TestCase):
         # truth(x, f): the answer an image drawn at frame f gives for the pin at x (1 clear, 0 covered, -1 outside). zone(x): in view
         script = r'''
 let frameNo = 0, moving = true, LAT = 1, covers = true, dirty = false, step2 = 1;   // dirty: the eye has moved since the last image, by step2 (squared)
-const isTouch = TOUCH, PIN_NEAR = 900, PIN_JUMP = 300, PIN_COVER = 1.25;
+const isTouch = TOUCH, PIN_NEAR = 900, PIN_JUMP = 300, PIN_COVER = 1.25, PIN_WHOLE = __WHOLE__;
 let truth = () => 1, zone = () => true;
 const mkCh = () => ({ slots: [], gate: -1, cpu: { ok: false, frame: -1e9 }, last: -1e9 });
 const PIN_OCC = { ok: false, every: isTouch ? 10 : 5, moveEvery: isTouch ? 2 : 1, fullEvery: isTouch ? 10 : 1, far: 30000, want: -99, hid: 0, wait: -1e9, waitFar: false, waitTip: -1e9, waitTipFar: false,
@@ -77,7 +79,7 @@ const vis = (i = 0) => +m.geometry.attributes.aPinVis.array[i].toFixed(3);
 const step = (dt = 1 / 60) => { frameNo++; if (moving) dirty = true; poll(); pinOccUpdate(dt); };
 const run = (n, dt = 1 / 60) => { const out = []; for (let i = 0; i < n; i++) { step(dt); out.push(vis()); } return out; };
 BODY
-'''.replace('TOUCH', 'true' if touch else 'false').replace('BLOCK', self.block).replace('BODY', body)
+'''.replace('TOUCH', 'true' if touch else 'false').replace('__WHOLE__', 'true' if self.WHOLE else 'false').replace('BLOCK', self.block).replace('BODY', body)
         r = subprocess.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
@@ -290,6 +292,84 @@ console.log(JSON.stringify({ kinds: f.map((q) => q[1][0]).join(''), reach: PIN_O
         # Round 143's wide image through its own camera, now with a reach
         self.assertIn('w: Math.round((isTouch ? 160 : 256) * 1.5), wide: 1.5,', SRC)
         self.assertIn("e[10] = -(f + n) / (f - n); e[14] = -2 * f * n / (f - n);", SRC)
+
+
+
+class PinPolicyWhole(PinPolicy):
+    """Round 282 (Mike, Dec 4: the pins "still showing up and disappearing rapidly"): the whole gate, the default. Every flight
+    above runs again; where the CPU's rules differ the test is overridden. The gate in the vertex shader (not run here) hides a
+    tip deep behind a building the frame its image is drawn; the CPU holds a tip at an edge until the images agree."""
+    WHOLE = True
+
+    def test_a_covered_answer_hides_at_once(self):
+        # shown; then every image from frame 30 says covered: the pin is gone the frame the SECOND covered image lands (one image
+        # is the edge's noise), still from 1 to 0 in one frame
+        out = self.run_js('''
+run(30);
+truth = (x, f) => (f >= 30 ? 0 : 1);
+const s = run(14);
+console.log(JSON.stringify({ s, landed }));''')
+        s, landed = out['s'], out['landed']
+        self.assertEqual(s[0], 1)
+        k = s.index(0)
+        self.assertTrue(all(v == 1 for v in s[:k]))
+        self.assertTrue(all(v == 0 for v in s[k:]))
+        second = [f for f in landed if f >= 30][1]           # the second covered image to land, drawn at this frame
+        self.assertEqual(k + 31, second + 1)                 # gone the frame it lands (LAT 1)
+
+    def test_one_covered_image_hides_nothing(self):
+        out = self.run_js('''
+run(30);
+truth = (x, f) => (f >= 30 && f < 32 ? 0 : 1);   // one image (a phone draws every 2nd frame here) reads covered
+const s = run(30);
+console.log(JSON.stringify({ s }));''')
+        self.assertEqual(min(out['s']), 1)
+
+    def test_showing_after_covered_needs_the_dwell(self):
+        # covered by the images of frames 30 to 39, clear from the image of frame 40: back on the second clear image, 0.2 s
+        # after the last covered answer at the soonest
+        out = self.run_js('''
+run(30);
+truth = (x, f) => (f >= 30 && f < 40 ? 0 : 1);
+const s = run(80);
+console.log(JSON.stringify({ s }));''')
+        s = out['s']
+        hid = s.index(0)
+        up = next(i for i in range(hid, len(s)) if s[i] > 0)
+        last = 10   # the last covered image (frame 38, run index 8) lands at index 9; its answer stands until the next lands
+        self.assertGreaterEqual(up - last, 12)                       # 0.2 s at 60 fps
+        self.assertLessEqual(up - last, 16)
+        self.assertEqual(s[-1], 1)
+
+    def test_no_blink_at_a_building_edge(self):
+        # a tip on an edge: the images alternate covered and clear. No run of two covered images, so the pin stays whole
+        out = self.run_js('''
+run(30);
+truth = (x, f) => ((f >> 1) % 2 ? 0 : 1);
+const s = run(120);
+let ups = 0, downs = 0; for (let i = 1; i < s.length; i++) { if (s[i] > s[i - 1] && s[i - 1] === 0) ups++; if (s[i] < s[i - 1]) downs++; }
+console.log(JSON.stringify({ ups, downs, min: Math.min(...s) }));''')
+        self.assertEqual(out['ups'], 0)
+        self.assertEqual(out['downs'], 0)
+        self.assertEqual(out['min'], 1)
+
+    def test_still_eye_moving_pin(self):
+        # no image comes while the eye is still: a pin moving behind a building (a live bus) is hidden by the CPU once its covered
+        # answers have stood 0.25 s (the gate hides a deep tip at once), and one moving out shows after PIN_HOLD and the dwell
+        out = self.run_js('''
+run(30);
+moving = false; run(2); const r0 = renders.length;
+truth = (x, f) => (x > 5 ? 0 : 1);
+m.instanceMatrix.array[12] = 10; const hide = run(20);
+m.instanceMatrix.array[12] = 0; const back = run(60);
+console.log(JSON.stringify({ hide, at: back.findIndex((v) => v > 0), images: renders.length - r0 }));''')
+        self.assertEqual(out['images'], 0)
+        k = out['hide'].index(0)
+        self.assertGreaterEqual(k, 13)                               # 0.25 s at 60 fps
+        self.assertLessEqual(k, 16)
+        self.assertTrue(all(v == 0 for v in out['hide'][k:]))
+        self.assertGreaterEqual(out['at'], 26)                       # 0.45 s at 60 fps
+        self.assertLessEqual(out['at'], 29)
 
 
 if __name__ == '__main__':

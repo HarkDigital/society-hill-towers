@@ -8,6 +8,8 @@
 // usage: node pin_flash.mjs <dir holding the page and art/> <page> <query> <label> <variants.json|-> [--desk] [--planes]
 //          [--flights south,oldcity,turn] [--posts posts.json] [--grab oldcity:240:0]
 //   variants.json: [{ lo, hi, blend, r, hide, show }, ...] handed to __dbg.pinSoft before each set of flights (a ?pinsoft=1 page)
+//   since Round 282 a variant may be { whole: { r, confirm, rp, hide, hold, show, dwell }, cpu: { hide, show } }: whole to
+//   __dbg.pinWhole, cpu to __dbg.pinSoft (the CPU's dead zone), on a page with the whole gate (the default)
 //   posts.json: post-pass overrides scored from ONE recorded run ({ mode: 'tent'|'dil', lo, hi, blend, r }): the gate is
 //     recomputed from the recorded images, so many shapes cost one flight (the CPU's state stays the page's)
 //   --grab flight:frames:first writes each drawn frame as frames-<label>/f####.jpg (frames_to_mp4.swift makes a video)
@@ -73,6 +75,7 @@ const FL = {
   south: '__PM.fly(-1300, 170, 2400, -1300, 120, 1600, 40, -0.3, 0)',
   oldcity: '__PM.fly(-900, 130, 500, -100, 110, -300, 40, -0.3, 0.25)',
   turn: '__PM.turn(-1000, 140, 1200, -0.3, 0, 15, 12)',
+  cc: '__PM.fly(-950, 175, 350, -1180, 165, 30, 30, -0.45, 0)',   // Round 282: Mike's Dec 4 recording, a slow flight over Washington Square West toward City Hall
 };
 if (GRAB) {
   const [gname, gn, g0] = GRAB, dirOut = path.join(process.cwd(), 'frames-' + label);
@@ -87,7 +90,8 @@ if (GRAB) {
 }
 const out = { label, url, buildSecs: Math.round((Date.now() - t0) / 1000), inj, runs: [] };
 for (const v of variants) {
-  if (v) out.soft = await ev('__dbg.pinSoft(' + JSON.stringify(v) + ')');
+  if (v) out.soft = await ev(v.whole ? '__dbg.pinWhole(' + JSON.stringify(v.whole) + ')' : '__dbg.pinSoft(' + JSON.stringify(v) + ')');   // Round 282: { whole: { r, confirm, rp, hide, hold, show, dwell }, cpu: { hide, show } } tunes the whole gate
+  if (v && v.cpu) out.cpu = await ev('__dbg.pinSoft(' + JSON.stringify(v.cpu) + ')');
   for (const [name, expr] of Object.entries(FL)) {
     if (ONLY && !ONLY.includes(name)) continue;
     if (PLANES) await ev('__dbg.flightTest && __dbg.flightTest(); 1');
@@ -95,15 +99,15 @@ for (const v of variants) {
     for (const po of POSTS) {
     const p = await ev('__PM.post(' + JSON.stringify(po ? { soft: po } : {}) + ')'), r = { run: r0 }, v2 = po ? Object.assign({}, v, po) : v;
     out.runs.push({ variant: v2, flight: name, frames: r.run.frames, onScreen: p.onScreen, displayed: p.displayed, through: p.through, throughPins: p.throughPins,
-      flashes: p.flashes, flashOff: p.flashOff, flashOn: p.flashOn, flashPer1k: p.flashPer1k, jolts: p.jolts, joltPer1k: p.joltPer1k, eases: p.eases, partial: p.partial, tv: p.tv,
-      deep: p.deep, throughDeep: p.throughDeep, plain: p.plain, missPlain: p.missPlain, blinks: p.blinks, shownOfClear: p.shownOfClear, latCov: p.latCov, latView: p.latView, gateOff: p.gateOff });
-    console.error(label, JSON.stringify(v2), name, 'through', p.through, 'flashes', p.flashes, 'jolts', p.jolts, 'onScreen', p.onScreen, 'shownOfClear', p.shownOfClear, 'thrDeep', p.throughDeep, '/', p.deep, 'missPlain', p.missPlain, '/', p.plain);
+      pulses: p.pulses, toggles: p.toggles, tv: p.tv, tvPer1k: p.tvPer1k, pulsePer1k: p.pulsePer1k, togglePer1k: p.togglePer1k, partial: p.partial, flashes: p.flashes, flashOff: p.flashOff, flashOn: p.flashOn, flashPer1k: p.flashPer1k, jolts: p.jolts, joltPer1k: p.joltPer1k, eases: p.eases, partial: p.partial, tv: p.tv,
+      deep: p.deep, throughDeep: p.throughDeep, tdWhy: p.tdWhy, plain: p.plain, missPlain: p.missPlain, blinks: p.blinks, shownOfClear: p.shownOfClear, latCov: p.latCov, latView: p.latView, gateOff: p.gateOff });
+    console.error(label, JSON.stringify(v2), name, 'through', p.through, 'flashes', p.flashes, 'jolts', p.jolts, 'pulses', p.pulses, 'toggles', p.toggles, 'tv', p.tv, 'partial', p.partial, 'onScreen', p.onScreen, 'shownOfClear', p.shownOfClear, 'thrDeep', p.throughDeep, '/', p.deep, 'missPlain', p.missPlain, '/', p.plain);
     }
   }
 }
 out.console = cons;
 writeFileSync(path.join(process.cwd(), 'flash-' + label + '.json'), JSON.stringify(out, null, 1));
-console.log(JSON.stringify(out.runs.map((r) => [r.variant && JSON.stringify(r.variant), r.flight, r.onScreen, r.through, r.flashes, r.jolts, r.shownOfClear])));
+console.log(JSON.stringify(out.runs.map((r) => [r.variant && JSON.stringify(r.variant), r.flight, r.onScreen, r.through, r.flashes, r.jolts, r.pulses, r.toggles, r.tv, r.shownOfClear])));
 ws.close(); chrome.kill(); server.close();
 try { rmSync(udd, { recursive: true, force: true }); } catch (e) {}
 process.exit(0);

@@ -4,7 +4,7 @@ This is the plan the project is working from now, and where it stands. Any sessi
 should read this file first, then `CLAUDE.md` for the rules and `devlog.md` for the round it is about to touch. Keep
 this file current: when a round ships, move its line from "in flight" to "shipped" and correct anything it changed.
 
-Last updated: Dec 4, 2026, after Round 281 (the App Store pack, F7, built and waiting on Mike's answers and go; Round 280 before it: the live ships back on our own relay).
+Last updated: Dec 4, 2026, after Round 282 (the whole pin gate: Mike's recording of pins flashing; Round 282 before it: the App Store pack, F7, built and waiting on Mike's answers and go).
 
 ## The work in front: the phone-and-profit plan (approved Dec 2, 2026)
 
@@ -240,6 +240,12 @@ ranked syntheses and a critique. That record is NOT in git (the folder is ignore
 - **Round 255** (Stage 4's probe): `ix` and `ax` on every phone's beacons (see Stage 4 below). JavaScript only.
 - **Round 256** (Stage 4): the house fronts as ASTC twins behind `?astc=h4|h8|f8`, phones only, off; Mike's side by side
   sent. See Stage 4 below.
+- **Round 282** (Mike, Dec 4, an iPhone recording: the pins "still showing up and disappearing rapidly"; not part of the
+  plan): the whole pin gate is the default, `?pinwhole=0` the soft one. A pin is drawn whole or not at all: the shader hides
+  only a tip deep behind a building, the CPU hides and shows a tip at an edge only when two images in a row agree. Three
+  phone flights: flashes 44 to 4, size pulses 2,611 to 72; pins drawn over half size through an edge 74 to 210 pin-frames
+  (the soft gate's shrunk pins never counted), deep 0 to 4 of 24,000 (a frame's lag each). The pins' vertex programs
+  compile once more on every device. Judged in the app.
 - **Round 263** (Mike's pick, Nov 19: "Yes, make it default"): the soft pin gate is the default, `?pinsoft=0` the old one.
   The pins' vertex programs compile once more on every device; nothing else's text changed.
 - **Round 262** (Mike, Nov 19, a phone recording: pins flash as structures pass in front of them): the soft pin gate behind

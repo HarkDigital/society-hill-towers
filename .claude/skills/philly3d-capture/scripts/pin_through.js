@@ -132,6 +132,20 @@
     }
     return n > 0 ? s / n : 0;
   }
+  // Round 282: the whole gate (the page's pinOccDeepOne): 1 a pixel of the box r round the tip's exact point lies behind it, 0 none, null unknown
+  function deepOne(C, x, y, z, r) {
+    V.set(x, y, z).applyMatrix4(C.view);
+    const vz = -V.z;
+    if (vz <= 1 || (C.reach && vz > C.reach)) return null;
+    V.applyMatrix4(C.proj);
+    const W = C.W, H = C.H, ux = (V.x * 0.5 + 0.5) * W, uy = (V.y * 0.5 + 0.5) * H;
+    if (ux < 0 || uy < 0 || ux >= W || uy >= H) return null;
+    const need = Math.min(vz - (2.5 + vz * 0.02), FAR * 0.9998), bx = Math.floor(ux - 0.5), by = Math.floor(uy - 0.5);
+    for (let j = by - 2; j <= by + 3; j++) for (let i = bx - 2; i <= bx + 3; i++) {
+      if (Math.max(Math.abs(i + 0.5 - ux), Math.abs(j + 0.5 - uy)) < r && i >= 0 && j >= 0 && i < W && j < H && unpack(C.buf, (j * W + i) * 4) >= need) return 1;
+    }
+    return 0;
+  }
   const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   function truthKind(C, x, y, z) {   // 2 deep (every pixel of the 5 by 5 covered), 1 plain clear (the tip's pixel and its four neighbours clear), 0 between
     V.set(x, y, z).applyMatrix4(C.view);
@@ -197,7 +211,7 @@
             const st = m.userData.occ; if (st && st.why) rec.st = (rec.st || []).concat([st.why[i], st.age[i], st.okC[i], st.arr[i], d.pinOccAt ? 0 : 0]);
           }
         });
-        if (d.pinGate) { const g = d.pinGate(); const im = (q) => q && { view: new THREE.Matrix4().fromArray(q.view), viewInv: new THREE.Matrix4().fromArray(q.viewInv), proj: new THREE.Matrix4().fromArray(q.proj), reach: q.reach, frame: q.frame, noFlats: q.noFlats }; rec.gate = { on: g.on, aNewer: g.aNewer, lag: g.now - g.frame, W: g.W, H: g.H, A: im(g.A), B: im(g.B), soft: g.soft ? { lo: g.soft.lo, hi: g.soft.hi, blend: g.soft.blend, r: g.soft.r, P: im(g.soft.P) } : null }; }
+        if (d.pinGate) { const g = d.pinGate(); const im = (q) => q && { view: new THREE.Matrix4().fromArray(q.view), viewInv: new THREE.Matrix4().fromArray(q.viewInv), proj: new THREE.Matrix4().fromArray(q.proj), reach: q.reach, frame: q.frame, noFlats: q.noFlats }; rec.gate = { on: g.on, aNewer: g.aNewer, lag: g.now - g.frame, W: g.W, H: g.H, A: im(g.A), B: im(g.B), soft: g.soft ? { lo: g.soft.lo, hi: g.soft.hi, blend: g.soft.blend, r: g.soft.r, P: im(g.soft.P) } : null, whole: g.whole ? { r: g.whole.r, confirm: g.whole.confirm, rp: g.whole.rp != null ? g.whole.rp : g.whole.r, P: im(g.whole.P) } : null }; }
         // the placards on the page: a score bubble or a concert placard shown, with its tip (the roof point it hangs from)
         for (const s of (window.__placardTips ? window.__placardTips() : [])) rec.placards.push(s);
         frames.push(rec);
@@ -209,7 +223,7 @@
     post(opts = {}) {
       const { frames } = PM.last, po = d.pinOcc(), W = po.w, H = po.h;
       const FLASH_N = opts.flashN || 6, flash = new Map();
-      const out = { deep: 0, throughDeep: 0, plain: 0, missPlain: 0, tv: 0, jolts: 0, eases: 0, flashOff: 0, flashOn: 0, partial: 0, frames: frames.length, pinFrames: 0, onScreen: 0, displayed: 0, through: 0, throughFrames: 0, throughPins: new Set(), placardShown: 0, placardThrough: 0, placardThroughFrames: 0, lat: [], never: 0, blinks: 0, clearShown: 0, clearAll: 0, gateOff: 0, placardClear: 0, placardClearShown: 0, placardBlinks: 0, latCov: [], latView: [], missCpu: 0, missFade: 0, missGate: 0 };
+      const out = { pulses: 0, toggles: 0, deep: 0, throughDeep: 0, plain: 0, missPlain: 0, tv: 0, jolts: 0, eases: 0, flashOff: 0, flashOn: 0, partial: 0, frames: frames.length, pinFrames: 0, onScreen: 0, displayed: 0, through: 0, throughFrames: 0, throughPins: new Set(), placardShown: 0, placardThrough: 0, placardThroughFrames: 0, lat: [], never: 0, blinks: 0, clearShown: 0, clearAll: 0, gateOff: 0, placardClear: 0, placardClearShown: 0, placardBlinks: 0, latCov: [], latView: [], missCpu: 0, missFade: 0, missGate: 0 };
       const gateCache = new Map();
       const hist = new Map(), phist = new Map();   // key -> { clearSince, shownAt, lastShown, hideAt }
       const view = new THREE.Matrix4();
@@ -221,8 +235,18 @@
         const img = (q) => { const k = q.frame + ':' + q.reach; if (!gateCache.has(k)) { if (gateCache.size > 6) gateCache.delete(gateCache.keys().next().value); gateCache.set(k, Object.assign(capture(q.view, q.proj, r.gate.W, r.gate.H, q.noFlats), { reach: q.reach, viewInv: q.viewInv })); } return gateCache.get(k); };
         if (r.gate && r.gate.on) { GB = img(r.gate.B); if (r.gate.aNewer) GA = img(r.gate.A); }
         const SG0 = r.gate && r.gate.on && r.gate.soft, SG = SG0 && opts.soft ? Object.assign({}, SG0, opts.soft) : SG0, GP = SG && SG.P ? img(SG.P) : null, share = SG && SG.mode === 'dil' ? dilShare : softShare;
+        const WG = r.gate && r.gate.on && r.gate.whole, WP = WG && WG.P ? img(WG.P) : null;
         const gateOf = (x, y, z) => {
           if (!GB) return 0;
+          if (WG) {
+            let g;
+            if (!GA) g = deepOne(GB, x, y, z, WG.r);
+            else { V.set(x, y, z).applyMatrix4(GA.view); if (-V.z > GA.reach) return both(GA, GB, x, y, z) === 1 ? 1 : 0; g = deepOne(GA, x, y, z, WG.r); }
+            if (g == null) return 0;
+            if (g === 1) return 1;
+            if (WP && WG.confirm > 0.5 && deepOne(WP, x, y, z, WG.rp) === 1) return 1;
+            return 0;
+          }
           if (SG) {
             let g;
             if (!GA) g = share(GB, x, y, z, SG.r);
@@ -245,9 +269,9 @@
           const gate = r.gate ? gateOf(x, y, z) : 1;
           if (r.gate && !r.gate.on) out.gateOff++;
           const sz = (a > 0 ? a : 0) * gate, shown = sz > 0.5;
-          { const tk = truthKind(truth, x, y, z); if (tk === 2) { out.deep++; if (sz > 0.25) out.throughDeep++; } else if (tk === 1) { out.plain++; if (sz < 0.75) out.missPlain++; } }
+          { const tk = truthKind(truth, x, y, z); if (tk === 2) { out.deep++; if (sz > 0.25) { out.throughDeep++; /* Round 282: why the gate let it through: its newest image's age, and under the whole gate whether its box found a clear pixel or the image before kept it */ const lg = r.gate ? Math.min(r.gate.lag, 3) : -1; let why = 'lag' + lg; if (WG) { const NI = GA && (V.set(x, y, z).applyMatrix4(GA.view), -V.z <= GA.reach) ? GA : GB; const dn = NI ? deepOne(NI, x, y, z, WG.r) : null; why += dn === 1 ? 'box' : dn === 0 ? 'kept' : 'unk'; } out.tdWhy = out.tdWhy || {}; out.tdWhy[why] = (out.tdWhy[why] || 0) + 1; } } else if (tk === 1) { out.plain++; if (sz < 0.75) out.missPlain++; } }
           // Round 262: the pin's drawn size, frame to frame (flashes: big, gone, big again, or the reverse, inside FLASH_N frames)
-          { let fh = flash.get(mi + ':' + i + ':' + Math.round(x / 30) + ',' + Math.round(z / 30)); if (!fh) { fh = { prev: sz, hi: sz >= 0.7 ? f : -99, lo: sz <= 0.2 ? f : -99, offAt: -99, onAt: -99 }; flash.set(mi + ':' + i + ':' + Math.round(x / 30) + ',' + Math.round(z / 30), fh); } else { const dd = Math.abs(sz - fh.prev); out.tv += dd; if (dd >= 0.5) out.jolts++; if (dd >= 0.05 && dd < 0.5) out.eases++; if (sz <= 0.2 && fh.prev > 0.2) { if (f - fh.hi <= FLASH_N) fh.offAt = f; } if (sz >= 0.7 && fh.prev < 0.7) { if (fh.offAt >= 0 && f - fh.offAt <= FLASH_N) { out.flashOff++; fh.offAt = -99; } if (f - fh.lo <= FLASH_N) fh.onAt = f; } if (sz <= 0.2 && fh.prev > 0.2 && fh.onAt >= 0 && f - fh.onAt <= FLASH_N) { out.flashOn++; fh.onAt = -99; } if (sz >= 0.7) fh.hi = f; if (sz <= 0.2) fh.lo = f; fh.prev = sz; } if (sz > 0.02 && sz < 0.98) out.partial++; }
+          { let fh = flash.get(mi + ':' + i + ':' + Math.round(x / 30) + ',' + Math.round(z / 30)); if (!fh) { fh = { prev: sz, hi: sz >= 0.7 ? f : -99, lo: sz <= 0.2 ? f : -99, offAt: -99, onAt: -99 }; flash.set(mi + ':' + i + ':' + Math.round(x / 30) + ',' + Math.round(z / 30), fh); } else { const dd = Math.abs(sz - fh.prev); out.tv += dd; if (dd >= 0.5) out.jolts++; if (dd >= 0.05 && dd < 0.5) out.eases++; if (sz <= 0.2 && fh.prev > 0.2) { if (f - fh.hi <= FLASH_N) fh.offAt = f; } if (sz >= 0.7 && fh.prev < 0.7) { if (fh.offAt >= 0 && f - fh.offAt <= FLASH_N) { out.flashOff++; fh.offAt = -99; } if (f - fh.lo <= FLASH_N) fh.onAt = f; } if (sz <= 0.2 && fh.prev > 0.2 && fh.onAt >= 0 && f - fh.onAt <= FLASH_N) { out.flashOn++; fh.onAt = -99; } if (sz >= 0.7) fh.hi = f; if (sz <= 0.2) fh.lo = f; fh.prev = sz; } if (sz > 0.02 && sz < 0.98) out.partial++; /* Round 282: pulses (the drawn size reversing by 0.2 or more: a pin that shrinks and grows again, Mike's Dec 4 recording) and toggles (shown, over half size, changing) */ { const ph = fh.ph || (fh.ph = { mx: sz, mn: sz, dir: 0, sh: sz > 0.5 }); if (ph.dir >= 0 && sz > ph.mx) ph.mx = sz; if (ph.dir <= 0 && sz < ph.mn) ph.mn = sz; if (ph.dir >= 0 && ph.mx - sz >= 0.2) { if (ph.dir > 0) out.pulses++; ph.dir = -1; ph.mn = sz; } else if (ph.dir <= 0 && sz - ph.mn >= 0.2) { if (ph.dir < 0) out.pulses++; ph.dir = 1; ph.mx = sz; } if ((sz > 0.5) !== ph.sh) { out.toggles++; ph.sh = sz > 0.5; } } }
           if (shown) out.displayed++;
           if (shown && t === 0) { thr++; out.through++; out.throughPins.add(mi + ':' + i); if (r.gate) { if (r.gate.lag === 0 && (out.ex0 || (out.ex0 = [])).length < 12) { V.set(x, y, z); const dd = Math.round(V.distanceTo(new THREE.Vector3().setFromMatrixPosition(r.cam))); let vza = null; if (GA) { V.applyMatrix4(GA.view); vza = Math.round(-V.z); } out.ex0.push({ f, mi, i, d: dd, vza, aReach: GA && Math.round(GA.reach), bReach: Math.round(GB.reach), aF: r.gate.A && r.gate.A.frame, bF: r.gate.B.frame }); } const kk = 'thrLag' + r.gate.lag + (r.gate.aNewer ? 'A' : ''); out[kk] = (out[kk] || 0) + 1; } }
           // appearance: the truth says clear from some frame on; how long until the pin is displayed
@@ -291,7 +315,7 @@
       out.latN = L.length; out.latMedMs = L.length ? Math.round(q(0.5) * 1000 / PM.fps) : null; out.latP90Ms = L.length ? Math.round(q(0.9) * 1000 / PM.fps) : null; out.latMeanMs = L.length ? Math.round(L.reduce((a, b) => a + b, 0) / L.length * 1000 / PM.fps) : null; out.lat0 = L.filter((v) => v === 0).length;
       for (const nm of ['latCov', 'latView']) { const A = out[nm].slice().sort((a, b) => a - b); out[nm] = A.length ? { n: A.length, med: Math.round(A[A.length >> 1] * 1000 / PM.fps), p90: Math.round(A[Math.min(A.length - 1, Math.floor(A.length * 0.9))] * 1000 / PM.fps), zero: A.filter((v) => v === 0).length } : null; }
       delete out.lat;
-      out.tv = +out.tv.toFixed(1); out.flashes = out.flashOff + out.flashOn; out.flashPer1k = out.onScreen ? +(out.flashes * 1000 / out.onScreen).toFixed(2) : null; out.joltPer1k = out.onScreen ? +(out.jolts * 1000 / out.onScreen).toFixed(2) : null;
+      out.tv = +out.tv.toFixed(1); out.tvPer1k = out.onScreen ? +(out.tv * 1000 / out.onScreen).toFixed(1) : null; out.pulsePer1k = out.onScreen ? +(out.pulses * 1000 / out.onScreen).toFixed(2) : null; out.togglePer1k = out.onScreen ? +(out.toggles * 1000 / out.onScreen).toFixed(2) : null; out.flashes = out.flashOff + out.flashOn; out.flashPer1k = out.onScreen ? +(out.flashes * 1000 / out.onScreen).toFixed(2) : null; out.joltPer1k = out.onScreen ? +(out.jolts * 1000 / out.onScreen).toFixed(2) : null;
       out.shownOfClear = out.clearAll ? +(out.clearShown / out.clearAll).toFixed(3) : null;
       return out;
     },

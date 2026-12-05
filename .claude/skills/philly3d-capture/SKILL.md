@@ -237,6 +237,12 @@ Mike has reported pins that flash or vanish (Rounds 126, 127, 138, 143) and flic
   many gate shapes from one recorded run, `--grab oldcity:240:0` writes the frames, `scripts/frames_to_mp4.swift` turns
   them into an MP4 and `scripts/video_frames.swift` pulls the frames out of a screen recording Mike sends (no ffmpeg here).
   Round 262's baseline, phone, Old City: 636 flashes on the old gate (`?pinsoft=0` since Round 263), 22 on the soft one.
+  Round 282 added `pulses` (a pin's drawn size reversing by 0.2 or more: what Mike's Dec 4 recording showed, which
+  `flashes` missed because a pulse never crosses its 0.2 and 0.7 lines), `toggles`, `tv` and `tdWhy` (why a deep tip was
+  drawn: the image's lag, then `box` or `kept` under the whole gate), the flight `cc` (Center City, low and slow), and
+  variants through a JSON file of `{ whole: {...}, cpu: {...} }` (`__dbg.pinWhole`, `__dbg.pinSoft`). `through` counts only
+  pins drawn over half size, so the soft gate's pins shrunk at an edge never counted (its `partial` did). Round 282's
+  three phone flights: the soft gate 44 flashes, 2,611 pulses, 74 through; the whole gate 4, 72, 210 (`throughDeep` 4 of 24,000).
 - **Taps on pins** (Round 277): `render.mjs ... --touch --w 956 --h 440 --eval scripts/pin_taps.js` taps every shown
   marker pin twice at 54 eyes in the core with real pointer events, on its badge and 8 CSS px off it, and counts the pins
   whose near miss opens another card than the badge's (`total.refused`, `total.other`). Both must read 0: the finger slop
