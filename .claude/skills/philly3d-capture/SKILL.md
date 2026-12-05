@@ -243,6 +243,11 @@ Mike has reported pins that flash or vanish (Rounds 126, 127, 138, 143) and flic
   variants through a JSON file of `{ whole: {...}, cpu: {...} }` (`__dbg.pinWhole`, `__dbg.pinSoft`). `through` counts only
   pins drawn over half size, so the soft gate's pins shrunk at an edge never counted (its `partial` did). Round 282's
   three phone flights: the soft gate 44 flashes, 2,611 pulses, 74 through; the whole gate 4, 72, 210 (`throughDeep` 4 of 24,000).
+  Round 284 (buildings hide a pin only within a tenth of a mile, `?pinline=0` the old rule): the recomputed gate takes the
+  page's line (`__dbg.pinGate().line`), and every count is also split at 160.934 m from the frame's eye on every build, so a
+  before and an after compare alike: `throughNear` (the real error under the line) against `farThrough` (drawn over a
+  building past it, by design), `flashNear`, `pulsesNear`, `togglesNear`, `throughDeepNear`, `onScreenNear`,
+  `placardThroughNear`; each run carries `cpuMs`, the frames' own JavaScript.
 - **Taps on pins** (Round 277): `render.mjs ... --touch --w 956 --h 440 --eval scripts/pin_taps.js` taps every shown
   marker pin twice at 54 eyes in the core with real pointer events, on its badge and 8 CSS px off it, and counts the pins
   whose near miss opens another card than the badge's (`total.refused`, `total.other`). Both must read 0: the finger slop

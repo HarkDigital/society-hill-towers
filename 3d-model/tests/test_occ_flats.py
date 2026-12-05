@@ -110,7 +110,10 @@ console.log(JSON.stringify({ n: I.length, want: want.length, bad, u16: I instanc
         self.assertIn('const s = ch.slots[k], c = pinOccCam(reach), nf = occFlatsOff();', s)
         self.assertIn('occRender(s.rt, W, H, ch.cpu.buf, true, c, now ? null : pinOccNoRead, nf);', s)
         self.assertIn('occRender(BPICK.rt, 1, 1, BPICK.buf, true);', s)   # the building tap draws everything, as it did
-        self.assertEqual(s.count('occRender('), 3)
+        # Round 284: the tap's cover test for a thing with no gate (bldgCovers) draws the same one pixel, everything, at the
+        # thing's own pixel
+        self.assertEqual(s.count('occRender(BPICK.rt, 1, 1, BPICK.buf, true);'), 2)
+        self.assertEqual(s.count('occRender('), 4)
 
     def test_only_from_an_eye_well_over_the_ground(self):
         block = cut(self.src, '  const OCC_FLAT_EYE = ', '\n  // the city')

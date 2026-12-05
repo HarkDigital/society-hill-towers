@@ -262,12 +262,13 @@ class PinAsync(unittest.TestCase):
         if not shutil.which('node'):
             raise unittest.SkipTest('Node.js unavailable')
 
-    def run_js(self, body, webgl2=True, touch=True):
+    def run_js(self, body, webgl2=True, touch=True, line=True):
         script = r'''
 const THREE = require(THREE_PATH);
 (async () => {
 const window = { innerWidth: 800, innerHeight: 400 }, isTouch = TOUCH, scene = { add() {} }, zrevDT = () => undefined;   // zrevDT: Round 192's reversed Z, off here
 let frameNo = 1;
+const PIN_LINE = __LINE__, PIN_HIDE_R = PIN_LINE ? 160.934 : Infinity;   // Round 284: the line (?pinline=0: line=False)
 const G = { PIXEL_PACK_BUFFER: 0x88EB, STREAM_READ: 0x88E1, SYNC_GPU_COMMANDS_COMPLETE: 0x9117, SYNC_STATUS: 0x9114, SIGNALED: 0x9119, UNSIGNALED: 0x9118, NO_ERROR: 0,
   bound: null, lost: false, err: 0, signal: false, fences: 0, deleted: 0, log: [], data: null,
   createBuffer() { return { id: 'pbo' }; }, deleteBuffer() {}, bindBuffer(t, b) { this.bound = b; this.log.push(b ? 'bind' : 'unbind'); },
@@ -294,7 +295,7 @@ const F = PIN_OCC.full.cpu, N = PIN_OCC.near.cpu;
 BODY
 pinOccTick.port1.close();
 })().catch((e) => { console.error(e); process.exit(1); });
-'''.replace('THREE_PATH', THREE).replace('WEBGL2', 'true' if webgl2 else 'false').replace('TOUCH', 'true' if touch else 'false').replace('BLOCK', cut('  const PIN_OCC_MOVE_EVERY = ', '  function pinOccMat() {')).replace('BODY', body)
+'''.replace('THREE_PATH', THREE).replace('WEBGL2', 'true' if webgl2 else 'false').replace('TOUCH', 'true' if touch else 'false').replace('__LINE__', 'true' if line else 'false').replace('BLOCK', cut('  const PIN_OCC_MOVE_EVERY = ', '  function pinOccMat() {')).replace('BODY', body)
         return node(script)
 
     def test_the_read_lands_with_its_own_matrices(self):
@@ -409,10 +410,7 @@ G.lost = true; pinOccPoll();
 console.log(JSON.stringify({ off: PIN_ASYNC.off, inFlight: !!PIN_ASYNC.sync, fresh: PIN_OCC.fresh, view: viewX(F) }));''')
         self.assertEqual(out, {'off': True, 'inFlight': False, 'fresh': False, 'view': 1})
 
-    def test_two_kinds(self):
-        # a phone's near image: its own targets, its own reach (5% past PIN_NEAR), read after the complete one; the gate reads it
-        # with the complete one while it is the newer, and the complete one alone once that is
-        out = self.run_js('''
+    TWO_KINDS = '''
 PIN_OCC.reach = 4000;
 pinOccCapture(); frameNo++;
 const first = pinOccCapture('near');                          // the first near image is read at once
@@ -420,7 +418,12 @@ const g1 = { a: PIN_GATE.reach.value.x, b: PIN_GATE.reach.value.y, aNewer: PIN_G
 frameNo++; pinOccCapture('near'); frameNo++; pinOccCapture('full');
 const g2 = { aNewer: PIN_GATE.reach.value.z };
 G.signal = false; pinOccRead(); const readFull = renderer.reads[renderer.reads.length - 1].rt, fullRts = PIN_OCC.full.slots.map((s) => s.rt.id);
-console.log(JSON.stringify({ first, reaches: reachAsked, g1, g2, readFull: fullRts.includes(readFull), nearOk: N.ok, rendersNear: PIN_OCC.rendersNear, nearRts: PIN_OCC.near.slots.map((s) => s.rt.id), fullRts }));''')
+console.log(JSON.stringify({ first, reaches: reachAsked, g1, g2, readFull: fullRts.includes(readFull), nearOk: N.ok, rendersNear: PIN_OCC.rendersNear, nearRts: PIN_OCC.near.slots.map((s) => s.rt.id), fullRts }));'''
+
+    def test_two_kinds(self):
+        # ?pinline=0 (Round 284's hatch): a phone's near image: its own targets, its own reach (5% past PIN_NEAR), read after the complete one; the gate reads it
+        # with the complete one while it is the newer, and the complete one alone once that is
+        out = self.run_js(self.TWO_KINDS, line=False)
         self.assertEqual(out['first'], 'now')
         self.assertEqual(out['reaches'][0], 30000)                # the first image reaches the packing range
         self.assertAlmostEqual(out['reaches'][1], 900 * 1.05)     # a near image: 5% past PIN_NEAR
@@ -430,6 +433,16 @@ console.log(JSON.stringify({ first, reaches: reachAsked, g1, g2, readFull: fullR
         self.assertTrue(out['readFull'])
         self.assertEqual(out['rendersNear'], 2)
         self.assertTrue(set(out['nearRts']).isdisjoint(out['fullRts']))
+
+    def test_two_kinds_under_the_line(self):
+        # Round 284: the same, under the line: the first image reaches what the tips need (it took the 30 km packing range)
+        out = self.run_js(self.TWO_KINDS)
+        self.assertEqual(out['first'], 'now')
+        self.assertAlmostEqual(out['reaches'][0], 4000 * 1.1 + 50)
+        self.assertAlmostEqual(out['reaches'][1], 900 * 1.05)
+        self.assertEqual(out['g1'], {'a': 945, 'b': 4450, 'aNewer': 1, 'texA': out['nearRts'][0]})
+        self.assertEqual(out['g2'], {'aNewer': 0})
+        self.assertEqual(out['rendersNear'], 2)
 
     def test_nearest_filtering_and_the_wiring(self):
         slot = cut('  function pinOccSlot(W, H) {', '  const pinOccNoRead')

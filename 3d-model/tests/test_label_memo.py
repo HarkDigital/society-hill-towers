@@ -29,7 +29,8 @@ class LabelMemo(unittest.TestCase):
         # Round 278: its six hatches joined too (the air's colours, the trees, the walkers' feet and reach, the roof kit, the pace)
         # Round 279: landing too (the phone routing's preview and the landing page's way back in: where a load goes, not what it draws)
         # Round 282: pinwhole (the pins' gate: when a pin shows, never where a street's name is lettered)
-        self.assertIn("/^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius|airgrade|forest|peoplefeet|peoplereach|roofkit|streetpace|landing|pinwhole)(=|$)/", SRC)
+        # Round 284: pinline (the line past which no building hides a pin: the same)
+        self.assertIn("/^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius|airgrade|forest|peoplefeet|peoplereach|roofkit|streetpace|landing|pinwhole|pinline)(=|$)/", SRC)
         # Round 279: a link's campaign tags and the click identifiers other services add, in any case, on a second test of their
         # own (they shape nothing; the page takes them off the address: tests/test_measure_events.py)
         self.assertIn("      || /^(utm_[a-z_]+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|ttclid|twclid|igshid|yclid|mc_cid|mc_eid|_gl)(=|$)/i.test(kv));", SRC)

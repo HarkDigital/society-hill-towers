@@ -4,7 +4,7 @@ This is the plan the project is working from now, and where it stands. Any sessi
 should read this file first, then `CLAUDE.md` for the rules and `devlog.md` for the round it is about to touch. Keep
 this file current: when a round ships, move its line from "in flight" to "shipped" and correct anything it changed.
 
-Last updated: Dec 4, 2026, after Round 282 (the whole pin gate: Mike's recording of pins flashing; Round 282 before it: the App Store pack, F7, built and waiting on Mike's answers and go).
+Last updated: Dec 5, 2026, after Round 284 (buildings hide a pin only within a tenth of a mile, Mike's call after Round 282's whole gate; Round 283, the support page's address, is another session's and held; Round 281 the App Store pack, F7, built and waiting on Mike's answers and go).
 
 ## The work in front: the phone-and-profit plan (approved Dec 2, 2026)
 
@@ -240,6 +240,12 @@ ranked syntheses and a critique. That record is NOT in git (the folder is ignore
 - **Round 255** (Stage 4's probe): `ix` and `ax` on every phone's beacons (see Stage 4 below). JavaScript only.
 - **Round 256** (Stage 4): the house fronts as ASTC twins behind `?astc=h4|h8|f8`, phones only, off; Mike's side by side
   sent. See Stage 4 below.
+- **Round 284** (Mike, Dec 5: "It is still having pins show up and disappear too quickly. Only hide the pins behind
+  buildings when they are within .1 miles"; not part of the plan): a building hides a pin only while the pin stands within
+  `PIN_HIDE_R` 160.934 m of the eye; past it every pin shows, in the gate, the CPU's state, the placards and the taps, and the
+  pins' images are drawn only while a tip within 300 m is in view. `?pinline=0` keeps Round 282's rule. Round 202 did this
+  on Oct 15 and Round 204 reversed it at his word on Oct 16; this is his call again. Phone flights: flashes, size pulses and show-and-hide toggles 0, 0 and 1 on the four high flights (Round 282: 5, 72 and 564) and every clear pin shown; a new 60 m flight over Old City 13, 114 and 478 to 4, 10 and 68, all inside the line; no CPU saved at these heights. The pins'
+  vertex programs compile once more on every device. Judged in the app.
 - **Round 282** (Mike, Dec 4, an iPhone recording: the pins "still showing up and disappearing rapidly"; not part of the
   plan): the whole pin gate is the default, `?pinwhole=0` the soft one. A pin is drawn whole or not at all: the shader hides
   only a tip deep behind a building, the CPU hides and shows a tip at an edge only when two images in a row agree. Three

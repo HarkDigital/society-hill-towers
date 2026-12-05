@@ -14,6 +14,7 @@
 //     recomputed from the recorded images, so many shapes cost one flight (the CPU's state stays the page's)
 //   --grab flight:frames:first writes each drawn frame as frames-<label>/f####.jpg (frames_to_mp4.swift makes a video)
 //   Writes flash-<label>.json in the working directory and prints one row per run.
+// Round 284: each run also carries cpuMs (the frames' own JavaScript) and the counts split at a tenth of a mile (pin_through.js)
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, statSync, createReadStream, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -76,6 +77,7 @@ const FL = {
   oldcity: '__PM.fly(-900, 130, 500, -100, 110, -300, 40, -0.3, 0.25)',
   turn: '__PM.turn(-1000, 140, 1200, -0.3, 0, 15, 12)',
   cc: '__PM.fly(-950, 175, 350, -1180, 165, 30, 30, -0.45, 0)',   // Round 282: Mike's Dec 4 recording, a slow flight over Washington Square West toward City Hall
+  low: '__PM.fly(-900, 60, 500, -100, 55, -300, 15, -0.3, 0.25)',   // Round 284: Old City 60 m up at 15 m/s, where pins stand within the tenth of a mile that still hides them
 };
 if (GRAB) {
   const [gname, gn, g0] = GRAB, dirOut = path.join(process.cwd(), 'frames-' + label);
@@ -95,13 +97,15 @@ for (const v of variants) {
   for (const [name, expr] of Object.entries(FL)) {
     if (ONLY && !ONLY.includes(name)) continue;
     if (PLANES) await ev('__dbg.flightTest && __dbg.flightTest(); 1');
+    const im0 = await ev('__dbg.pinOcc().renders');   // Round 284: the pins' images drawn during the flight
     const r0 = await ev(`(async () => await __PM.run(${expr}, '${name}'))()`);
+    const images = (await ev('__dbg.pinOcc().renders')) - im0;
     for (const po of POSTS) {
     const p = await ev('__PM.post(' + JSON.stringify(po ? { soft: po } : {}) + ')'), r = { run: r0 }, v2 = po ? Object.assign({}, v, po) : v;
-    out.runs.push({ variant: v2, flight: name, frames: r.run.frames, onScreen: p.onScreen, displayed: p.displayed, through: p.through, throughPins: p.throughPins,
+    out.runs.push({ variant: v2, flight: name, frames: r.run.frames, cpuMs: r.run.cpuMs, images, throughNear: p.throughNear, farThrough: p.farThrough, throughDeepNear: p.throughDeepNear, flashNear: p.flashNear, pulsesNear: p.pulsesNear, togglesNear: p.togglesNear, onScreenNear: p.onScreenNear, placardThrough: p.placardThrough, placardThroughNear: p.placardThroughNear, onScreen: p.onScreen, displayed: p.displayed, through: p.through, throughPins: p.throughPins,
       pulses: p.pulses, toggles: p.toggles, tv: p.tv, tvPer1k: p.tvPer1k, pulsePer1k: p.pulsePer1k, togglePer1k: p.togglePer1k, partial: p.partial, flashes: p.flashes, flashOff: p.flashOff, flashOn: p.flashOn, flashPer1k: p.flashPer1k, jolts: p.jolts, joltPer1k: p.joltPer1k, eases: p.eases, partial: p.partial, tv: p.tv,
       deep: p.deep, throughDeep: p.throughDeep, tdWhy: p.tdWhy, plain: p.plain, missPlain: p.missPlain, blinks: p.blinks, shownOfClear: p.shownOfClear, latCov: p.latCov, latView: p.latView, gateOff: p.gateOff });
-    console.error(label, JSON.stringify(v2), name, 'through', p.through, 'flashes', p.flashes, 'jolts', p.jolts, 'pulses', p.pulses, 'toggles', p.toggles, 'tv', p.tv, 'partial', p.partial, 'onScreen', p.onScreen, 'shownOfClear', p.shownOfClear, 'thrDeep', p.throughDeep, '/', p.deep, 'missPlain', p.missPlain, '/', p.plain);
+    console.error(label, JSON.stringify(v2), name, 'cpuMs', r.run.cpuMs, 'images', images, 'near: through', p.throughNear, 'flashes', p.flashNear, 'pulses', p.pulsesNear, 'toggles', p.togglesNear, 'thrDeep', p.throughDeepNear, 'of', p.onScreenNear, '| farThrough', p.farThrough, '| all: through', p.through, 'flashes', p.flashes, 'jolts', p.jolts, 'pulses', p.pulses, 'toggles', p.toggles, 'tv', p.tv, 'partial', p.partial, 'onScreen', p.onScreen, 'shownOfClear', p.shownOfClear, 'thrDeep', p.throughDeep, '/', p.deep, 'missPlain', p.missPlain, '/', p.plain);
     }
   }
 }

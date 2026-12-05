@@ -11,6 +11,9 @@ outside the image read as visible. So a pin turning into view behind a building 
 - the cadence: while the eye moves an image every moveEvery drawn frames and at once when the newest no longer holds the
   screen; a still eye keeps the old cadence; a pin waiting for an image asks for one; a phone with a far tip in view
   draws near images between complete ones every fullEvery frames
+Round 284 (Mike, Dec 5: "Only hide the pins behind buildings when they are within .1 miles"): a tip past PIN_HIDE_R is shown
+at once whatever the images say, and an image is drawn only while a tip in view stands within PIN_OCC_PREP (PinPolicyLine
+below runs every flight again under it; the classes before it run with ?pinline=0)
 The block (the state, the step, the judge, the cadence and pinOccUpdate) is cut from app.js and run under Node against
 scripted images; the answers themselves (pinOccAnswer and the gate) are test_pin_gate.py's."""
 import json
@@ -30,19 +33,22 @@ def cut(start, end):
 
 class PinPolicy(unittest.TestCase):
     WHOLE = False   # Round 263's and Round 252's rules (?pinwhole=0, ?pinsoft=0); PinPolicyWhole below runs the same flights under Round 282's
+    LINE = False    # Round 284's line (?pinline=0 here); PinPolicyLine runs them under it
 
     @classmethod
     def setUpClass(cls):
         if not shutil.which('node'):
             raise unittest.SkipTest('Node.js unavailable')
         cls.block = cut('  const PIN_FADE = ', '  function frame(now, once) {')
+        cls.past = cut('  const pinPast = ', '\n')   # Round 284: the line's own test, as app.js has it
 
     def run_js(self, body, touch=True):
         # images: pinOccCapture records a render at frameNo; its read lands LAT frames later (poll), when the CPU's image becomes it.
         # truth(x, f): the answer an image drawn at frame f gives for the pin at x (1 clear, 0 covered, -1 outside). zone(x): in view
         script = r'''
 let frameNo = 0, moving = true, LAT = 1, covers = true, dirty = false, step2 = 1;   // dirty: the eye has moved since the last image, by step2 (squared)
-const isTouch = TOUCH, PIN_NEAR = 900, PIN_JUMP = 300, PIN_COVER = 1.25, PIN_WHOLE = __WHOLE__;
+const isTouch = TOUCH, PIN_NEAR = 900, PIN_JUMP = 300, PIN_COVER = 1.25, PIN_WHOLE = __WHOLE__, PIN_LINE = __LINE__;
+const PIN_HIDE_R = PIN_LINE ? 160.934 : Infinity, PIN_OCC_PREP = PIN_LINE ? 300 : Infinity;
 let truth = () => 1, zone = () => true;
 const mkCh = () => ({ slots: [], gate: -1, cpu: { ok: false, frame: -1e9 }, last: -1e9 });
 const PIN_OCC = { ok: false, every: isTouch ? 10 : 5, moveEvery: isTouch ? 2 : 1, fullEvery: isTouch ? 10 : 1, far: 30000, want: -99, hid: 0, wait: -1e9, waitFar: false, waitTip: -1e9, waitTipFar: false,
@@ -51,6 +57,7 @@ const PIN_OCC = { ok: false, every: isTouch ? 10 : 5, moveEvery: isTouch ? 2 : 1
 const PIN_ASYNC = { eye: {} };
 const camera = { position: { x: 0, y: 0, z: 0, distanceToSquared: (o) => (o === PIN_OCC.lastPos ? (moving || dirty ? step2 : 0) : moving ? 1 : 0) }, quaternion: { dot: () => 1 }, updateMatrixWorld() {}, projectionMatrix: {}, matrixWorldInverse: {} };
 const _pzm = { multiplyMatrices() {} };
+PINPAST
 const renders = [], landed = [];
 let inflight = [];
 function pinOccCapture(kind = 'full') {
@@ -79,7 +86,7 @@ const vis = (i = 0) => +m.geometry.attributes.aPinVis.array[i].toFixed(3);
 const step = (dt = 1 / 60) => { frameNo++; if (moving) dirty = true; poll(); pinOccUpdate(dt); };
 const run = (n, dt = 1 / 60) => { const out = []; for (let i = 0; i < n; i++) { step(dt); out.push(vis()); } return out; };
 BODY
-'''.replace('TOUCH', 'true' if touch else 'false').replace('__WHOLE__', 'true' if self.WHOLE else 'false').replace('BLOCK', self.block).replace('BODY', body)
+'''.replace('TOUCH', 'true' if touch else 'false').replace('__WHOLE__', 'true' if self.WHOLE else 'false').replace('__LINE__', 'true' if self.LINE else 'false').replace('PINPAST', self.past).replace('BLOCK', self.block).replace('BODY', body)
         r = subprocess.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
@@ -284,7 +291,7 @@ console.log(JSON.stringify({ kinds: f.map((q) => q[1][0]).join(''), reach: PIN_O
         # the pick still refuses a pin that is more than half gone, and one the gate hides (review)
         self.assertIn('if (v.getX(hit.instanceId) < 0.5 || !pinGateShows(...pinTipOf(hit.object, hit.instanceId))) continue;', SRC)
         # and the things a tap finds without a gate ask the same images whether a building covers them (review)
-        self.assertIn('      return pinGateCovers(tx, ty, tz);   // Round 169 (review)', SRC)
+        self.assertIn('      if (!PIN_LINE) return pinGateCovers(tx, ty, tz);   // Round 169 (review)', SRC)
         # the still eye's image the frame it stops (review), never after `every` frames
         self.assertIn('if (moving ? since >= PIN_OCC.moveEvery : off) { C.cadence++; due = 1; }', SRC)
         # and by the moving test's own centimetre: a slow flight's last step (16 cm) under the old 30 cm stood through a hold
@@ -370,6 +377,141 @@ console.log(JSON.stringify({ hide, at: back.findIndex((v) => v > 0), images: ren
         self.assertTrue(all(v == 0 for v in out['hide'][k:]))
         self.assertGreaterEqual(out['at'], 26)                       # 0.45 s at 60 fps
         self.assertLessEqual(out['at'], 29)
+
+
+
+class PinPolicyLine(PinPolicyWhole):
+    """Round 284 (Mike, Dec 5: "It is still having pins show up and disappear too quickly. Only hide the pins behind buildings
+    when they are within .1 miles"), the default: Round 282's rules within PIN_HIDE_R, and past it every pin shown whatever
+    the images say. Every flight above runs again with its pins inside the line; where one stood past it the test is
+    overridden."""
+    LINE = True
+
+
+    def test_hidden_until_an_image_drawn_after_its_arrival_says_clear(self):
+        # as above, with a second pin 50 m off in view throughout: no tip in view within PIN_OCC_PREP draws no image, so the
+        # first would be the synchronous first image, drawn the frame the pin arrives
+        out = self.run_js("""
+m.count = 2; m.instanceMatrix.array[16 + 12] = 50;
+zone = (x) => x === 50 || frameNo > 20; moving = false;
+run(20);
+const s = run(40);
+console.log(JSON.stringify({ s, renders, landed }));""")
+        s = out['s']
+        self.assertEqual(s[0], 0)
+        first = next(i for i, v in enumerate(s) if v > 0)
+        drawn = [f for f, k in out['renders'] if f >= 21][0]
+        self.assertLessEqual(drawn, 23)
+        self.assertEqual(first + 21, drawn + 1)
+        self.assertEqual(s[-1], 1)
+
+    def test_a_new_pin_in_a_slot_arrives(self):
+        # inside the line: the slot now holds a pin 100 m away, and a pin new to slot 1 150 m away: both wait for an image
+        out = self.run_js("""
+moving = false; run(30);
+m.instanceMatrix.array[12] = 100; m.count = 2; m.instanceMatrix.array[16 + 12] = 150;
+const a = []; for (let i = 0; i < 12; i++) { step(); a.push([vis(0), vis(1)]); }
+console.log(JSON.stringify({ first: a[0], later: a[a.length - 1] }));""")
+        self.assertEqual(out['first'], [0, 0])
+        self.assertGreater(out['later'][0], 0)
+        self.assertGreater(out['later'][1], 0)
+
+    def test_a_pin_that_changes_slots_keeps_its_state(self):
+        out = self.run_js("""
+moving = true; m.count = 3; const e = m.instanceMatrix.array;
+e[12] = 0; e[16 + 12] = 50; e[32 + 12] = 100;   // all inside the line
+run(40); const before = [vis(0), vis(1), vis(2)];
+e[12] = 100; e[16 + 12] = 0; e[32 + 12] = 50; step(); const shuffled = [vis(0), vis(1), vis(2)];
+for (let i = 0; i < 3; i++) e[i * 16 + 12] += 12; step(); const moved = [vis(0), vis(1), vis(2)];
+e[12] = e[16 + 12]; e[16 + 12] = e[32 + 12] + 12; m.count = 2; step(); const shifted = [vis(0), vis(1)];
+m.count = 3; e[32 + 12] = 150; step(); const arrived = vis(2);
+console.log(JSON.stringify({ before, shuffled, moved, shifted, arrived }));""")
+        self.assertEqual(out['before'], [1, 1, 1])
+        self.assertEqual(out['shuffled'], [1, 1, 1])
+        self.assertEqual(out['moved'], [1, 1, 1])
+        self.assertEqual(out['shifted'], [1, 1])
+        self.assertEqual(out['arrived'], 0)
+
+    def test_near_images_between_complete_ones_on_a_phone(self):
+        # a far tip in view while the eye moves asks for no image now: the images reach the tips inside the prep line alone, so
+        # a phone draws complete ones and no near ones
+        out = self.run_js("""
+m.count = 2; m.instanceMatrix.array[16 + 12] = 5000; m.instanceMatrix.array[16 + 14] = 0;
+run(80);
+const f = renders.filter(([q]) => q > 20);
+console.log(JSON.stringify({ kinds: f.map((q) => q[1][0]).join(''), reach: PIN_OCC.reach }));""")
+        self.assertTrue(out['kinds'])
+        self.assertNotIn('n', out['kinds'])
+        self.assertLess(out['reach'], 300)
+
+    def test_a_far_pin_shows_at_once_whatever_the_images_say(self):
+        # a tip past the line (161 m) is shown the frame it comes into view, at full, though every image says covered; with only
+        # tips past PIN_OCC_PREP in view no image is drawn and the reach is 0
+        out = self.run_js("""
+truth = () => 0;
+zone = () => frameNo > 5;
+m.count = 3; const e = m.instanceMatrix.array; e[12] = 400; e[16 + 12] = 5000; e[32 + 12] = 170;
+const a = []; for (let i = 0; i < 40; i++) { step(); a.push([vis(0), vis(1), vis(2)]); }
+const near = renders.length;   // the tip at 170 m stands within PIN_OCC_PREP: the images come for it
+m.count = 2; renders.length = 0; run(20);
+console.log(JSON.stringify({ before: a[4], first: a[5], all: a.slice(5).every((q) => q.every((v) => v === 1)), near, renders: renders.length, reach: PIN_OCC.reach }));""")
+        self.assertEqual(out['before'], [0, 0, 0])          # out of view
+        self.assertEqual(out['first'], [1, 1, 1])           # in view: at once, no wait for an image, no fade
+        self.assertTrue(out['all'])
+        self.assertGreater(out['near'], 0)
+        self.assertEqual(out['renders'], 0)                 # 400 m and 5 km alone: no image
+        self.assertEqual(out['reach'], 0)
+
+    def test_crossing_the_line(self):
+        # a pin behind a building (every image says covered) comes in from 400 m, 10 m a frame: shown past the line, the images
+        # start once it stands within PIN_OCC_PREP, and inside the line it is hidden as soon as two covered images have landed
+        # (Round 282's rule; the gate hides a deep tip the frame its image is drawn); going back out it eases in over PIN_FADE
+        # once past the line, and the images stop
+        out = self.run_js("""
+truth = () => 0;
+const e = m.instanceMatrix.array, rows = [];
+for (let x = 400; x >= 100; x -= 10) { e[12] = x; const r0 = renders.length; step(); rows.push([x, vis(), renders.length - r0]); }
+for (let x = 110; x <= 400; x += 10) { e[12] = x; const r0 = renders.length; step(); rows.push([x, vis(), renders.length - r0]); }
+renders.length = 0; run(10);
+console.log(JSON.stringify({ rows, after: renders.length }));""")
+        rows = out['rows']
+        inward, outward = rows[:31], rows[31:]
+        self.assertTrue(all(v == 1 for x, v, _ in inward if x > 160.934))
+        self.assertTrue(all(v == 0 for x, v, _ in inward if x <= 120))        # hidden within four frames of the line
+        hid = [x for x, v, _ in inward if v == 0]
+        self.assertTrue(all(v == 0 for x, v, _ in inward if x <= hid[0]))     # and stays hidden
+        first_img = next(x for x, _, r in inward if r)
+        self.assertLess(first_img, 300)
+        self.assertGreater(first_img, 200)                                     # drawn ahead of the line
+        self.assertTrue(all(r == 0 for x, _, r in inward if x >= 300))
+        past = [v for x, v, _ in outward if x > 160.934]
+        self.assertEqual(past, sorted(past))
+        self.assertTrue(any(0 < v < 1 for v in past))                          # an ease, not a snap
+        self.assertEqual(past[-1], 1)
+        self.assertEqual(out['after'], 0)                                      # nothing within the prep line: no images
+
+    def test_line_wiring(self):
+        self.assertIn("const PIN_LINE = !(typeof location !== 'undefined' && /[?&]pinline=0\\b/.test(location.search));", SRC)
+        self.assertIn('const PIN_HIDE_R = PIN_LINE ? 160.934 : Infinity, PIN_OCC_PREP = PIN_LINE ? 300 : Infinity;', SRC)
+        # the gate: past the line first, in every gate's text (the hard one, the soft one, the whole one)
+        self.assertEqual(SRC.count('float pinOccGate() {\n  if (pinOccPast()) return 1.0;\n  if (uPinOccReach.y < 0.5) return 0.0;\n'), 3)
+        self.assertIn('  return dot(ve, ve) > uPinOccReach.w * uPinOccReach.w;\n', SRC)
+        self.assertIn('G.reach.value.set(aNew ? a.reach : 0, b ? b.reach : 0, aNew ? 1 : 0, PIN_LINE ? PIN_HIDE_R : 0);', SRC)
+        self.assertIn("reach: { value: new THREE.Vector4(0, 0, 0, PIN_LINE ? PIN_HIDE_R : 0) }", SRC)
+        # the placards ask for an image only within the prep line, and keep the roof grid's line of sight only under the hatch
+        blocked = SRC[SRC.index('  function pinBlocked('):SRC.index('  const PIN_FADE = ')]
+        self.assertIn('if (d < PIN_OCC_PREP) PIN_OCC.want = frameNo;', blocked)
+        self.assertIn('if (!PIN_LINE && d >= PIN_OCC.far * 0.95) return !losClear(x, y, z);', blocked)
+        # a tap takes a pin past the line, and a thing with no gate past the images asks the one-pixel render at its own pixel
+        shows = SRC[SRC.index('  function pinGateShows('):SRC.index('  function pinGateCovers(')]
+        self.assertIn('if (pinPast(x, y, z)) return true;', shows)
+        self.assertIn('const c = pinGateCovers(tx, ty, tz, null);', SRC)
+        self.assertIn('try { return bldgCovers(tx, ty, tz); } catch (e) { return false; }', SRC)
+        covers = SRC[SRC.index('  function bldgCovers('):SRC.index('  function bldgSql(')]
+        self.assertIn('return vz > 1 && vz < occNeed(pz);', covers)
+        self.assertNotIn('septaRay', covers)                                    # the point's own pixel, never the tap's ray
+        # the first image reaches what the tips need under the line (it took the 30 km range)
+        self.assertIn("const reach = !PIN_OCC.ok && !PIN_LINE ? PIN_OCC.far : kind === 'near'", SRC)
 
 
 if __name__ == '__main__':

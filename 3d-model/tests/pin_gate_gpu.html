@@ -3,7 +3,7 @@
 <title>Pin Gate Checks</title>
 <style>body{background:#141a20;color:#e8e6df;font:14px/1.5 monospace;padding:20px}pre{white-space:pre-wrap}</style>
 <h1>Pin Gate Checks</h1>
-<p>The whole gate is the default since Round 282 (its checks run without a query: every pin drawn whole or not at all, exactly where a twin of its deep test says, alone and with the image before; open with <code>?pinwhole=0</code> for Round 262's checks of the soft gate and <code>?pinsoft=0</code> for Round 169's of the old one). The soft gate was the default from Round 263: each pin's drawn size against the CPU's own measure of the same images (the tent's share, blended with the image before, eased through the ramp). Round 169: every instanced pin's vertex shader reads the latest images of the city itself (PIN_GATE_GLSL, the production block from app.js, on a real GPU) and must collapse exactly the pins whose tips the CPU's own answer (pinOccAnswer, cut from app.js) calls covered or unknown: one image, and two (a near image that is the newer, a complete one drawn from another eye), with no image at all hiding every pin. Each pin is drawn alone into a small target that its quad fills, and a pin that leaves a pixel was shown.</p>
+<p>Round 284: past the line (uPinOccReach.w, the page's PIN_HIDE_R) every gate draws every pin, with an image or none, whatever it says; inside it, as below (each pin is drawn from 9.5 m off, so the checks set the line at 5 m and at 20 m). The whole gate is the default since Round 282 (its checks run without a query: every pin drawn whole or not at all, exactly where a twin of its deep test says, alone and with the image before; open with <code>?pinwhole=0</code> for Round 262's checks of the soft gate and <code>?pinsoft=0</code> for Round 169's of the old one). The soft gate was the default from Round 263: each pin's drawn size against the CPU's own measure of the same images (the tent's share, blended with the image before, eased through the ramp). Round 169: every instanced pin's vertex shader reads the latest images of the city itself (PIN_GATE_GLSL, the production block from app.js, on a real GPU) and must collapse exactly the pins whose tips the CPU's own answer (pinOccAnswer, cut from app.js) calls covered or unknown: one image, and two (a near image that is the newer, a complete one drawn from another eye), with no image at all hiding every pin. Each pin is drawn alone into a small target that its quad fills, and a pin that leaves a pixel was shown.</p>
 <pre id="result">Running…</pre>
 <script src="../three.min.js"></script>
 <script>
@@ -46,11 +46,12 @@
     const PIN_OCC = { w: W, h: H, far: FAR, wide: 1.5, near: { cpu: { ok: false, frame: -1e9 } }, full: { cpu: { ok: false, frame: -1e9 } } };
     const api = new Function('THREE', 'PIN_OCC', 'camera', 'frameNo', 'const _pov = new THREE.Vector3();\n' + pins + answers + '\nreturn { PIN_GATE, PIN_SOFT, PIN_WHOLE, pinSceneDepth, pinOccAnswer, occImgSoftShare };')(THREE, PIN_OCC, eye, 0);
     const G = api.PIN_GATE;
+    let nearLine = 0;   // Round 284: the line past which no building hides a pin (0: none); every image check below keeps it off
     const gateFrom = (A, B) => {   // pinGateSync's selection, from the images themselves
       const aNew = !!(A && B && A.frame > B.frame);
       if (B) { G.texB.value = B.rt.texture; G.viewB.value.copy(B.view); G.projB.value.copy(B.proj); }
       if (aNew) { G.texA.value = A.rt.texture; G.viewA.value.copy(A.view); G.viewAInv.value.copy(A.viewInv); G.projA.value.copy(A.proj); }
-      G.info.value.set(W, H, FAR, 0); G.reach.value.set(aNew ? A.reach : 0, B ? B.reach : 0, aNew ? 1 : 0, 0);
+      G.info.value.set(W, H, FAR, 0); G.reach.value.set(aNew ? A.reach : 0, B ? B.reach : 0, aNew ? 1 : 0, nearLine);
       PIN_OCC.full.cpu = B || { ok: false, frame: -1e9 }; PIN_OCC.near.cpu = A || { ok: false, frame: -1e9 };
     };
     // the pins: a badge-sized quad per instance, a white MeshBasicMaterial through the production hook
@@ -74,6 +75,18 @@
       check(bad === 0, label + ': the gate agrees with the CPU for ' + (n - bad) + ' of ' + n + ' tips (' + clear + ' clear)' + (bad ? ' ' + JSON.stringify(ex) : ''));
       check(clear > n * 0.15 && clear < n * 0.95, label + ': a fair share of both answers');
     };
+    {   // Round 284: the line, in whichever gate this page runs
+      const BL = image(new THREE.Vector3(3, 25, 40), 0.06, -0.05, 26000, 10);
+      nearLine = 5; gateFrom(null, null);
+      { let all = true; for (const t of tips.slice(0, 40)) if (!shown(t)) all = false; check(all, 'past the line: every pin shown, with no image'); }
+      gateFrom(null, BL);
+      let covered = 0; for (const t of tips) if (api.pinOccAnswer(t.x, t.y, t.z) === 0) covered++;
+      { let n = 0; for (const t of tips) if (shown(t)) n++; check(n === tips.length, 'past the line: every pin shown whatever the image says, ' + n + ' of ' + tips.length + ' (' + covered + ' covered there)'); }
+      nearLine = 20; gateFrom(null, null);
+      { let any = false; for (const t of tips.slice(0, 40)) if (shown(t)) any = true; check(!any, 'inside the line: no image still collapses every pin'); }
+      if (!api.PIN_SOFT) { gateFrom(null, BL); compare('inside the line'); }   // the whole gate's own check below runs inside it too
+      nearLine = 0; check(covered > tips.length * 0.05, 'the line checks saw covered tips (' + covered + ')');
+    }
     if (api.PIN_WHOLE) {   // Round 282: the whole gate draws a pin whole or not at all; a twin of its deep test says which
       const tg = new THREE.WebGLRenderTarget(128, 128), pb = new Uint8Array(128 * 128 * 4), half = 9 * Math.tan(20 * Math.PI / 180), V = new THREE.Vector3();
       const size = (p) => {
@@ -117,6 +130,7 @@
         return saved;
       };
       gateFrom(null, B0); G.prev.value.set(0, 0, 0, 0); wholeCompare('whole, one image', B0, null);
+      nearLine = 20; gateFrom(null, B0); wholeCompare('whole, one image, every tip inside the line (Round 284)', B0, null); nearLine = 0;
       gateFrom(null, Bp); G.texP.value = B0.rt.texture; G.viewP.value.copy(B0.view); G.projP.value.copy(B0.proj); G.prev.value.set(B0.reach, 1, 0, 0);
       check(wholeCompare('whole, with the image a frame before', Bp, B0) > 0, 'whole: the image before keeps a pin a lone deep image would hide');
       Wh.y = 0; wholeCompare('whole, the image before not asked', Bp, null); Wh.y = 1;

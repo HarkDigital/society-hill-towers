@@ -1155,9 +1155,10 @@
   // and, with the landing page, landing (?landing=1 previews the phone routing in template.html's first script, ?landing=0 is the
   // landing page's way back into the city): where the page is sent, never what it draws
   // Round 282: pinwhole (?pinwhole=0 keeps the soft pin gate): when a pin is shown, never what a street's name is fitted to
+  // Round 284: pinline (?pinline=0 lets buildings hide a pin at every distance): the same
   const LMEMO_SAMPLE = 50, LMEMO_WAIT = 500;
   const LMEMO_ON = typeof indexedDB !== 'undefined' && !!indexedDB && typeof BUILD_ID === 'string' && !/[?&]memo=0\b/.test(location.search)
-    && location.search.replace(/^\?/, '').split('&').every((kv) => !kv || /^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius|airgrade|forest|peoplefeet|peoplereach|roofkit|streetpace|landing|pinwhole)(=|$)/.test(kv)
+    && location.search.replace(/^\?/, '').split('&').every((kv) => !kv || /^(dev|dpr|gfx|cold|coldms|probe|probe4|credit|abtrial|aniso|bshgrid|buslamps|cloudsh|dprnight|hud|lampnear|pinslop|sfslot|shot|shradius|airgrade|forest|peoplefeet|peoplereach|roofkit|streetpace|landing|pinwhole|pinline)(=|$)/.test(kv)
       || /^(utm_[a-z_]+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|ttclid|twclid|igshid|yclid|mc_cid|mc_eid|_gl)(=|$)/i.test(kv));
   const LMEMO = { on: LMEMO_ON, key: LMEMO_ON ? [BUILD_ID, isTouch ? 't' : 'd', TIER, GFX.pick || ''].join('|') : '', hit: null, lm: 0, lq: 0,
     checked: 0, bad: 0, wrote: '', db: null };
@@ -41474,6 +41475,20 @@ if (uOlLamp > 0.001) {
     const t = vz / c, o = septaRay.ray.origin;
     return [o.x + dir.x * t, o.y + dir.y * t, o.z + dir.z * t, t, vz];
   }
+  // Round 284: a building or the ground stands in front of the point, by the same one-pixel render at the point's own pixel
+  // (pickOccluded, where the pins' images cannot answer: they stand only while a pin within PIN_OCC_PREP is in view). Its own
+  // pixel, never the tap's: a tap beside a bus finds the road in front of it
+  const _bcv = new THREE.Vector3();
+  function bldgCovers(x, y, z) {
+    const p = _bcv.set(x, y, z).project(camera), W = window.innerWidth, H = window.innerHeight;
+    if (!(p.z > -1 && p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1)) return false;
+    if (!BPICK.rt) BPICK.rt = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true, stencilBuffer: false, depthTexture: zrevDT(1, 1) });
+    camera.setViewOffset(W, H, Math.floor((p.x * 0.5 + 0.5) * W), Math.floor((0.5 - p.y * 0.5) * H), 1, 1); camera.updateProjectionMatrix();
+    try { occRender(BPICK.rt, 1, 1, BPICK.buf, true); }
+    finally { camera.clearViewOffset(); camera.updateProjectionMatrix(); }
+    const vz = occUnpack(BPICK.buf, 0), pz = -_bcv.set(x, y, z).applyMatrix4(camera.matrixWorldInverse).z;
+    return vz > 1 && vz < occNeed(pz);
+  }
   function bldgSql(kind, lon, lat, extra) {   // numbers, and a nine-digit account, only ever reach the query
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
     const pt = 'ST_SetSRID(ST_Point(' + lon.toFixed(6) + ',' + lat.toFixed(6) + '),4326)';
@@ -41680,7 +41695,10 @@ if (uOlLamp > 0.001) {
       for (let t = 30, tEnd = L - 12; t < tEnd; t += 40) {
         if (o.y + d.y * t < demY(o.x + d.x * t, o.z + d.z * t) - 0.5) return true;
       }
-      return pinGateCovers(tx, ty, tz);   // Round 169 (review): every building, from the pins' own depth images
+      if (!PIN_LINE) return pinGateCovers(tx, ty, tz);   // Round 169 (review): every building, from the pins' own depth images
+      const c = pinGateCovers(tx, ty, tz, null);   // Round 284: and where they cannot answer (none drawn, too old, past their reach)
+      if (c !== null) return c;
+      try { return bldgCovers(tx, ty, tz); } catch (e) { return false; }
     };
     const targets = [];
     if (sAct) targets.push(septaSolid, septaBadge);
@@ -42183,6 +42201,19 @@ if (uOlLamp > 0.001) {
   // carries aPinVis, which `pinOccApply` sets from a small depth image of the city (`pinOccCapture`),
   // collapsing a pin whose tip is behind a building to a point. PIN_MESHES lists the instanced pins.
   const PIN_MESHES = [];
+  // Round 284 (Mike, Dec 5, the day after Round 282's whole gate: "It is still having pins show up and disappear too quickly.
+  // Only hide the pins behind buildings when they are within .1 miles"): a building hides a pin only while the pin's tip stands
+  // within PIN_HIDE_R of the eye (a tenth of a mile, 160.934 m, the straight line). Past it nothing hides a pin: the gate draws it
+  // (pinOccPast, on uPinOccReach.w), the CPU's judge shows it at once (pinOccJudge), a placard or a score bubble shows
+  // (pinBlocked) and a tap takes it (pinGateShows). Inside it Round 282's whole gate and its CPU rules stand as they were. The
+  // images of the city are drawn only while a tip in view stands within PIN_OCC_PREP (so an image already holds a pin when it
+  // crosses the line) and reach only those tips, and a tap on a thing with no gate (a bus, a post, a tree) past them asks the
+  // building tap's one-pixel render at the thing's own pixel (bldgCovers). Round 202 did the same at Mike's word (Oct 15) and
+  // Round 204 took it back at his (Oct 16: "Lets go back to buildings hiding pins"); this is his call again.
+  // ?pinline=0 keeps Round 282's rule, buildings hiding a pin at every distance
+  const PIN_LINE = !(typeof location !== 'undefined' && /[?&]pinline=0\b/.test(location.search));
+  const PIN_HIDE_R = PIN_LINE ? 160.934 : Infinity, PIN_OCC_PREP = PIN_LINE ? 300 : Infinity;
+  const pinPast = (x, y, z) => { const p = camera.position, dx = x - p.x, dy = y - p.y, dz = z - p.z; return dx * dx + dy * dy + dz * dz > PIN_HIDE_R * PIN_HIDE_R; };
   // Round 169 (Mike, from the phone: "I am still seeing pins through buildings when I first turn to look at them"): the same-
   // frame gate. Every instanced pin's vertex shader reads the latest images itself (PIN_GATE: their packed depth, NEAREST, with
   // the view and projection of the camera that drew each) and collapses the pin when its tip is covered there (the CPU's 3 by 3
@@ -42193,7 +42224,7 @@ if (uOlLamp > 0.001) {
   // and B, read along the same ray at the tip's depth, lies behind the tip. aPinVis still multiplies in: it carries the showing
   // (a pin new in view waits for an image, the guard, the fade in), which only the CPU decides
   const PIN_GATE = { texA: { value: null }, texB: { value: null }, viewA: { value: new THREE.Matrix4() }, viewAInv: { value: new THREE.Matrix4() }, projA: { value: new THREE.Matrix4() },
-    viewB: { value: new THREE.Matrix4() }, projB: { value: new THREE.Matrix4() }, info: { value: new THREE.Vector4(1, 1, 30000, 0) }, reach: { value: new THREE.Vector4(0, 0, 0, 0) }, frame: -1e9,
+    viewB: { value: new THREE.Matrix4() }, projB: { value: new THREE.Matrix4() }, info: { value: new THREE.Vector4(1, 1, 30000, 0) }, reach: { value: new THREE.Vector4(0, 0, 0, PIN_LINE ? PIN_HIDE_R : 0) }, frame: -1e9,
     texP: { value: null }, viewP: { value: new THREE.Matrix4() }, projP: { value: new THREE.Matrix4() }, prev: { value: new THREE.Vector4(0, 0, 0, 0) }, soft: { value: new THREE.Vector4(0.02, 0.35, 0, 2) },
     whole: { value: new THREE.Vector4(2, 1, 1.5, 0) } };   // Round 282: the whole gate's deep box (half width in image pixels), its confirm (1: the image before must agree) and that image's box
   // Round 262 (Mike, Nov 19, a phone recording of a descent over the rowhouses: "pins can flash based upon showing them or
@@ -42213,7 +42244,12 @@ if (uOlLamp > 0.001) {
 uniform highp sampler2D uPinOccA, uPinOccB;
 uniform mat4 uPinOccViewA, uPinOccViewAInv, uPinOccProjA, uPinOccViewB, uPinOccProjB;
 uniform vec4 uPinOccInfo;   // the images' width and height, the packing range
-uniform vec4 uPinOccReach;  // A's reach, B's reach (0: no image yet), 1 while A is the newer
+uniform vec4 uPinOccReach;  // A's reach, B's reach (0: no image yet), 1 while A is the newer, the line past which nothing hides a pin (Round 284; 0: none)
+bool pinOccPast() {   // Round 284: the tip past the line, in the eye's own frame (r149 hands a MeshBasicMaterial no cameraPosition)
+  if (uPinOccReach.w <= 0.0) return false;
+  vec3 ve = (modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  return dot(ve, ve) > uPinOccReach.w * uPinOccReach.w;
+}
 float pinOccDepth(highp sampler2D t, vec2 q) { return dot(texture2D(t, (q + 0.5) / uPinOccInfo.xy), vec4(1.0 / 16777216.0, 1.0 / 65536.0, 1.0 / 256.0, 1.0)) * (255.0 / 256.0) * uPinOccInfo.z; }
 bool pinOccOut(vec2 q) { return q.x < 0.0 || q.y < 0.0 || q.x >= uPinOccInfo.x || q.y >= uPinOccInfo.y; }
 vec2 pinOccPix(vec4 c) { return floor((c.xy / c.w * 0.5 + 0.5) * uPinOccInfo.xy); }
@@ -42232,6 +42268,7 @@ float pinOccOne(highp sampler2D t, mat4 V, mat4 P, float reach, vec4 w) {
   return 0.0;
 }
 float pinOccGate() {
+  if (pinOccPast()) return 1.0;
   if (uPinOccReach.y < 0.5) return 0.0;
   vec4 w = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
   if (uPinOccReach.z < 0.5) return pinOccOne(uPinOccB, uPinOccViewB, uPinOccProjB, uPinOccReach.y, w);
@@ -42279,6 +42316,7 @@ float pinOccSoftOne(highp sampler2D t, mat4 V, mat4 P, float reach, vec4 w) {
   return n > 0.0 ? s / n : 0.0;
 }
 float pinOccGate() {
+  if (pinOccPast()) return 1.0;
   if (uPinOccReach.y < 0.5) return 0.0;
   vec4 w = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
   float g;
@@ -42329,6 +42367,7 @@ float pinOccDeepOne(highp sampler2D t, mat4 V, mat4 P, float reach, vec4 w, floa
   return 0.0;
 }
 float pinOccGate() {
+  if (pinOccPast()) return 1.0;
   if (uPinOccReach.y < 0.5) return 0.0;
   vec4 w = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
   float g;
@@ -59808,7 +59847,7 @@ float pinOccGate() {
   const PIN_OCC = { w: Math.round((isTouch ? 160 : 256) * 1.5), wide: 1.5, soft: typeof PIN_SOFT !== 'undefined' && PIN_SOFT, cam: new THREE.PerspectiveCamera(), h: 0, mat: null, ok: false, far: 30000,
     every: isTouch ? 10 : 5, moveEvery: PIN_OCC_MOVE_EVERY, fullEvery: PIN_OCC_FULL_EVERY,
     near: { slots: [], gate: -1, cpu: pinOccImg(), last: -1e9 }, full: { slots: [], gate: -1, cpu: pinOccImg(), last: -1e9 },
-    n: 0, renders: 0, rendersNear: 0, cause: { first: 0, old: 0, jump: 0, cadence: 0, cover: 0, wait: 0, reach: 0, full: 0, near: 0 }, hid: 0, want: -99, wait: -1e9, waitFar: false, waitTip: -1e9, waitTipFar: false, lastRead: -1e9, fresh: false, reach: 0, reachTip: 0,
+    n: 0, renders: 0, rendersNear: 0, cause: { first: 0, old: 0, jump: 0, cadence: 0, cover: 0, wait: 0, reach: 0, full: 0, near: 0 }, hid: 0, want: -99, close: -99, wait: -1e9, waitFar: false, waitTip: -1e9, waitTipFar: false, lastRead: -1e9, fresh: false, reach: 0, reachTip: 0,
     syncN: 0, syncMs: 0, landN: 0, landMs: 0,   // Round 220: every synchronous read the pins make (count, summed ms: the readPixels of a first image, a jump or the forced mode, and a fence's landing), and the landings (getBufferSubData) among them
     fenceN: 0, fenceMs: 0, pollMs: 0, readMs: 0,   // Round 277: the fences the reads lay (pinOccIssue: count, and the ms of fenceSync with its flush), the ms of the status polls while one is in flight (pinOccPoll) and the ms of the reads into the pack buffer, for pl on the run beacons (sums since the load, like landN and landMs above: the reader takes a beacon's own window, beacons.py). Timers only: the pins do what they did
     lastPos: new THREE.Vector3(1e9, 0, 0), lastQuat: new THREE.Quaternion(), lastFrame: -1e9, pvPos: new THREE.Vector3(1e9, 0, 0), pvQuat: new THREE.Quaternion() };
@@ -59855,7 +59894,7 @@ float pinOccGate() {
     if (now) pinOccDrop();   // a read in flight is of the place before the jump
     A.eye.copy(camera.position);
     const k = A.sync && A.chan === ch ? 1 - A.slot : ch.gate === 0 ? 1 : 0;   // never the target a read is in flight from
-    const reach = !PIN_OCC.ok ? PIN_OCC.far : kind === 'near' ? PIN_NEAR * 1.05 : Math.min(PIN_OCC.far, Math.max(PIN_REACH_MIN, PIN_OCC.reach * 1.1 + 50));
+    const reach = !PIN_OCC.ok && !PIN_LINE ? PIN_OCC.far : kind === 'near' ? PIN_NEAR * 1.05 : Math.min(PIN_OCC.far, Math.max(PIN_REACH_MIN, PIN_OCC.reach * 1.1 + 50));
     const s = ch.slots[k], c = pinOccCam(reach), nf = occFlatsOff();
     // Round 168 (Mike: "Only buildings hide pins"): the capture leaves out every instanced mesh (the trees, the cars, the tie runs,
     // the rooftop units), as the building tap's render always has; trees were the largest part of a capture three times a second in flight
@@ -59876,7 +59915,7 @@ float pinOccGate() {
     if (b) { G.texB.value = b.rt.texture; G.viewB.value.copy(b.view); G.projB.value.copy(b.proj); }
     if (aNew) { G.texA.value = a.rt.texture; G.viewA.value.copy(a.view); G.viewAInv.value.copy(a.viewInv); G.projA.value.copy(a.proj); }
     G.info.value.set(PIN_OCC.w, PIN_OCC.h, PIN_OCC.far, 0);
-    G.reach.value.set(aNew ? a.reach : 0, b ? b.reach : 0, aNew ? 1 : 0, 0);
+    G.reach.value.set(aNew ? a.reach : 0, b ? b.reach : 0, aNew ? 1 : 0, PIN_LINE ? PIN_HIDE_R : 0);   // Round 284: the line
     G.frame = Math.max(a ? a.frame : -1e9, b ? b.frame : -1e9);
     if (PIN_OCC.soft) {   // Round 262: the newest image before the gate's own, of either kind, while it is at most two frames older from about the same eye
       const n = aNew ? a : b;
@@ -60270,12 +60309,13 @@ float pinOccGate() {
   }
   function pinGateShows(x, y, z) {   // the gate draws a pin with its tip here (pickPinHit)
     if (!renderer.capabilities.vertexTextures) return true;   // no gate (pinSceneDepth): the CPU's state alone
+    if (pinPast(x, y, z)) return true;   // Round 284: past the line the gate draws every pin
     try { return pinGateAnswer(x, y, z) === 1; } catch (e) { return true; }   // a read that failed (a lost context): the CPU's state alone
   }
-  function pinGateCovers(x, y, z) {   // a building stands in front of the point (pickOccluded); only while the newest image is the eye's own
+  function pinGateCovers(x, y, z, unknown = false) {   // a building stands in front of the point (pickOccluded); only while the newest image is the eye's own
     const s = pinOccNewest();   // no pin in view draws no image: an old one says nothing of where the eye is now
-    if (!s || (frameNo - s.frame > PIN_OCC.moveEvery && (camera.position.distanceToSquared(s.eye) > 1e-4 || 1 - Math.abs(camera.quaternion.dot(s.quat)) > 1e-9))) return false;
-    try { return pinGateAnswer(x, y, z) === 0; } catch (e) { return false; }
+    if (!s || (frameNo - s.frame > PIN_OCC.moveEvery && (camera.position.distanceToSquared(s.eye) > 1e-4 || 1 - Math.abs(camera.quaternion.dot(s.quat)) > 1e-9))) return unknown;
+    try { const a = pinGateAnswer(x, y, z); return a < 0 ? unknown : a === 0; } catch (e) { return unknown; }   // Round 284: `unknown` where the images cannot answer
   }
   // the building-anchored pins (concert placards, score bubbles) ask here: the depth images within their range, the roof grid's
   // line of sight beyond it. Each tip keeps the same state as an instanced pin (Round 169: unknown is hidden, a covered answer
@@ -60283,9 +60323,9 @@ float pinOccGate() {
   // the images coming while they stand, and a tip waiting for an image drawn after its arrival asks for one as a pin does
   const PIN_TIPS = new Map(), _pbm = new THREE.Matrix4();
   function pinBlocked(x, y, z) {
-    PIN_OCC.want = frameNo;
     const d = camera.position.distanceTo(_pov.set(x, y, z));
-    if (d >= PIN_OCC.far * 0.95) return !losClear(x, y, z);
+    if (d < PIN_OCC_PREP) PIN_OCC.want = frameNo;   // Round 284: a tip past the prep line asks for no image (it shows past the line)
+    if (!PIN_LINE && d >= PIN_OCC.far * 0.95) return !losClear(x, y, z);
     const key = Math.round(x) + ',' + Math.round(y) + ',' + Math.round(z), t = performance.now();
     let st = PIN_TIPS.get(key);
     if (!st) {
@@ -60297,7 +60337,7 @@ float pinOccGate() {
     camera.updateMatrixWorld();
     _pbm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     pinOccJudge(st, 0, x, y, z, pinZone(x, y, z, _pbm), gap > 1000, !!PIN_OCC.fresh, dt, pinOccTipAnswer);   // a tip not asked after for a second arrives anew
-    if (st.on[0]) {
+    if (st.on[0] && d < PIN_OCC_PREP) {
       PIN_OCC.reachTip = Math.max(PIN_OCC.reachTip, d);
       if (!st.tgt[0] && st.why[0] === 0) {
         if (st.arr[0] > PIN_OCC.waitTip) PIN_OCC.waitTip = st.arr[0];
@@ -60358,9 +60398,14 @@ float pinOccGate() {
   }
   // a pin's frame: out of view it is hidden; coming into view (or new in its slot) it starts hidden, arrived now; in view it
   // takes the CPU images' answer (ask). Returns nothing: st.tgt and st.lin carry it
+  // Round 284: a tip past the line (PIN_HIDE_R) is shown whatever the images say: one coming into view (or new in its slot) at
+  // once and at full (pinRise eases a new record in), one hidden up close that the eye backs away from over PIN_FADE. Crossing
+  // in, a pin keeps its state until the images say otherwise, by Round 282's rules
   function pinOccJudge(st, i, x, y, z, on, fresh, captured, dt, ask = pinOccAnswer) {
     if (!on) { st.on[i] = 0; st.tgt[i] = 0; st.lin[i] = 0; st.why[i] = 0; return; }
-    if (fresh || !st.on[i]) { st.on[i] = 1; st.arr[i] = frameNo; st.tgt[i] = 0; st.lin[i] = 0; st.why[i] = 0; st.okC[i] = 0; st.okT[i] = 0; }
+    const far = pinPast(x, y, z);
+    if (fresh || !st.on[i]) { st.on[i] = 1; st.arr[i] = frameNo; st.tgt[i] = 0; st.lin[i] = far ? 1 : 0; st.why[i] = 0; st.okC[i] = 0; st.okT[i] = 0; }
+    if (far) { st.tgt[i] = 1; st.why[i] = 1; st.okC[i] = 0; st.okT[i] = 0; st.cov[i] = 0; st.covT[i] = 0; st.age[i] += dt; return; }
     pinOccStep(st, i, ask(x, y, z, st.arr[i]), captured, dt);
   }
   // the cadence (Round 169): 0 when no image is due, else its kind. A complete image when there is none, after 120 frames, after a
@@ -60438,7 +60483,22 @@ float pinOccGate() {
     for (const m of PIN_MESHES) if (m.visible && m.count > 0) { any = true; break; }
     if (!any) { for (const m of PIN_MESHES) if (!m.visible) pinOccOff(m); return; }
     camera.updateMatrixWorld();
-    const kind = pinOccDue();
+    _pzm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    // Round 284: an image only while a placard asks or a tip in view stands within PIN_OCC_PREP (the line, and room for an image to
+    // hold a pin before it crosses it); past it no building hides a pin, so no image is wanted
+    if (!PIN_LINE || frameNo - PIN_OCC.want < 3) PIN_OCC.close = frameNo;
+    else {
+      const px = camera.position.x, py = camera.position.y, pz = camera.position.z, P2 = PIN_OCC_PREP * PIN_OCC_PREP;
+      find: for (const m of PIN_MESHES) {
+        if (!m.visible) continue;
+        const e = m.instanceMatrix.array;
+        for (let i = 0, k = 12; i < m.count; i++, k += 16) {
+          const x = e[k], y = e[k + 1], z = e[k + 2];
+          if ((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz) < P2 && pinZone(x, y, z, _pzm)) { PIN_OCC.close = frameNo; break find; }
+        }
+      }
+    }
+    const kind = PIN_OCC.close === frameNo ? pinOccDue() : 0;
     if (kind) {
       if (pinOccCapture(kind) === 'now') PIN_OCC.fresh = true;
       PIN_OCC.lastPos.copy(camera.position); PIN_OCC.lastQuat.copy(camera.quaternion); PIN_OCC.lastFrame = frameNo;
@@ -60446,8 +60506,7 @@ float pinOccGate() {
     pinOccRead();
     PIN_OCC.pvPos.copy(camera.position); PIN_OCC.pvQuat.copy(camera.quaternion);
     const captured = !!PIN_OCC.fresh;   // an image installed this frame: landed (pinOccPoll), read at once, or refused and read in its place
-    _pzm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    const step = Math.min(1, dt / PIN_FADE), cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, N2 = PIN_NEAR * PIN_NEAR;
+    const step = Math.min(1, dt / PIN_FADE), cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, N2 = PIN_NEAR * PIN_NEAR, P2 = PIN_OCC_PREP * PIN_OCC_PREP;
     let hid = 0, wait = -1e9, waitFar = false, reach = 0;
     for (const m of PIN_MESHES) {
       const a = m.geometry.attributes.aPinVis, e = m.instanceMatrix.array, n = m.count, st = pinOccState(m);
@@ -60462,7 +60521,7 @@ float pinOccGate() {
         st.px[i] = x; st.pz[i] = z;
         pinOccJudge(st, i, x, y, z, pinZone(x, y, z, _pzm), fresh, captured, dt, PIN_OCC.soft ? pinOccAnswerSoft : pinOccAnswer);
         let r2 = 0;
-        if (st.on[i]) { r2 = (x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz); if (r2 > reach) reach = r2; }
+        if (st.on[i]) { r2 = (x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz); if (r2 < P2 && r2 > reach) reach = r2; }   // Round 284: the images reach the tips within the prep line alone
         if (st.tgt[i]) st.lin[i] = Math.min(1, st.lin[i] + step);
         else {
           hid++;
@@ -60743,7 +60802,7 @@ float pinOccGate() {
         { id: 't192', num: '192', route: 'Northeast Regional', lat: 39.94614, lon: -75.19313, hdg: 'NE', mph: 60, state: 'Active', fix: nowS - 5, orig: 'WAS', dest: 'Boston South', destCode: 'BOS', next: { code: 'PHL', name: 'Philadelphia 30th Street', sch: nowS + 300, est: nowS + 720, late: 7 }, timely: '7 Minutes Late' },
         { id: 't2151', num: '2151', route: 'Acela', lat: 39.99732, lon: -75.15534, hdg: 'NE', mph: 110, state: 'Active', fix: nowS - 5, orig: 'WAS', dest: 'New York Penn', destCode: 'NYP', next: { code: 'TRE', name: 'Trenton', sch: nowS + 900, est: nowS + 900, late: 0 }, timely: 'On Time' },
         { id: 't655', num: '655', route: 'Keystone', lat: 39.98922, lon: -75.24937, hdg: 'W', mph: 40, state: 'Active', fix: nowS - 5, orig: 'NYP', dest: 'Harrisburg', destCode: 'HAR', next: { code: 'PAO', name: 'Paoli', sch: nowS + 1200, est: nowS + 1080, late: -2 }, timely: '2 Minutes Early' },
-        { id: 't90', num: '90', route: 'Palmetto', lat: 39.9560, lon: -75.1815, hdg: 'N', mph: 0, state: 'Active', fix: nowS - 5, orig: 'SAV', dest: 'New York Penn', destCode: 'NYP', next: { code: 'PHL', name: 'Philadelphia 30th Street', sch: nowS - 60, est: nowS + 120, late: 3 }, timely: '3 Minutes Late' }], performance.now(), nowS); return amtrakMap.size; }, cardFor: (kind, id) => { if (kind === 'amtrak') { const p = amtrakMap.get(id); if (!p) return false; pickedTrain = p; amtrakCard(p); } else if (kind === 'patco') { const p = patcoMap.get(id) || [...patcoMap.values()][0]; if (!p) return false; pickedTrain = p; patcoCard(p); } else if (kind === 'closure') { const r = CLOSURES.recs.find((q) => q.id === id || q.addr === id); if (!r) return false; pickedClosure = r; closureCard(r); } else if (kind === 'flight') { const p = flightMap.get(id); if (!p) return false; flightCard(p); } else if (kind === 'market') { const m = markets.find((q) => q.n === id); if (!m) return false; pickedMarket = m; marketCard(m); } else if (kind === 'marker') { const r = markerRecs.find((q) => q.name === id); if (!r) return false; pickedMarker = r; markerCard(r); } else if (kind === 'art') { const r = artRecs.find((q) => q.title === id); if (!r) return false; pickedArt = r; artCard(r); } else { const v = shipMap.get(id); if (!v) return false; shipCard(v); } vehinfoEl.hidden = false; return vehinfoBody.innerHTML; }, railWalk, locateAt: locateFix, inPhiladelphia, notice, civic: () => ({ lib: CIVIC_S.lib.length, rec: CIVIC_S.rec.length, drawn: CIVIC_S.drawn, on: CIVIC.on }), civicOpen: (name) => { const r = CIVIC_S.lib.concat(CIVIC_S.rec).find((q) => q.n === name); if (!r) return false; openCivicCard(r); return vehinfoBody.innerHTML; }, stops: () => ({ bus: STOPS.bus.length, rail: STOPS.rail.length, drawn: STOPS.drawn, on: STOPS.on, stations: STOPS.stations, busPins: busStopPin && busStopPin.count, railPins: railStationPin && railStationPin.count }), stopOpen: (kind, name) => { const r = (kind === 'rail' ? STOPS.rail : STOPS.bus).find((q) => q.n === name || String(q.id) === String(name)); if (!r) return false; openStopCard(r); return true; }, bldgTap: (cx, cy) => { septaNdc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1); septaRay.setFromCamera(septaNdc, camera); return bldgPick(cx, cy); }, bldgCardHtml: () => vehinfoBody.innerHTML, alerts: () => ({ list: ALERTS.list, sites: ALERTS.sites.length, kind: ALERTS.sitesKind }), alertTest: (ev, list) => { alertsSet(list || [{ id: 'test-' + Date.now(), event: ev || 'Heat Advisory', onset: new Date(Date.now() - 3600e3).toISOString(), ends: new Date(Date.now() + 5 * 3600e3).toISOString(), expires: new Date(Date.now() + 3600e3).toISOString(), status: 'Actual', messageType: 'Alert' }]); return ALERTS.list.length; }, patco: () => ({ ready: patcoReady, on: AMTRAK.on, stats: PATCO_STATS, typical: PATCO_S.typical, sec: Math.round(patcoNowSec(performance.now())), running: [...patcoMap.values()].map((p) => ({ id: p.id, d: p.d, cars: p.cars, t0: p.t0, t1: p.t1, vis: p.vis, x: Math.round(p.hx), y: +p.hy.toFixed(1), z: Math.round(p.hz) })), drawn: patcoReady ? [patcoCar.count, patcoPin.count] : null }), patcoTest: (sec) => { PATCO_S.force = sec == null ? null : +sec; PATCO_S.reconAt = 0; return sec; }, patcoCheck: () => { const L = Math.hypot(BFB_B[0] - BFB_A[0], BFB_B[1] - BFB_A[1]); return patcoTracks().map((t) => { let dev = 0, walk = 1e9; for (let i = 0; i < t.n; i++) if (t.near(i) && t.a[i] >= 0 && t.a[i] <= L) { const f = bfbDeckY(t.a[i] / L) + 1.0; dev = Math.max(dev, Math.abs(t.y[i] - f)); walk = Math.min(walk, (bfbDeckY(t.a[i] / L) + 5.625) - (t.y[i] + 0.4 + 4.02)); } return { d: t.d, side: t.side, mouthP: +t.mouthP.toFixed(1), mouthC: +t.mouthC.toFixed(1), stops: t.st, bedDevOnSpan: +dev.toFixed(3), walkwayClear: +walk.toFixed(3) }; }); }, pinOccAt: (x, y, z) => { const F = PIN_OCC.full.cpu; if (!F.ok) return null; _pov.set(x, y, z).applyMatrix4(F.view); const vz = -_pov.z; _pov.applyMatrix4(F.proj); const W = PIN_OCC.w, H = PIN_OCC.h, px = Math.floor((_pov.x * 0.5 + 0.5) * W), py = Math.floor((_pov.y * 0.5 + 0.5) * H); const ds = []; for (let j = py - 1; j <= py + 1; j++) for (let i = px - 1; i <= px + 1; i++) if (i >= 0 && j >= 0 && i < W && j < H) ds.push(Math.round(occUnpack(F.buf, (j * W + i) * 4))); return { vz: Math.round(vz), need: Math.round(occNeed(vz)), px, py, ds, vis: pinOccVisible(x, y, z), answer: pinOccAnswer(x, y, z), tip: pinOccTipAnswer(x, y, z), frame: F.frame, nearFrame: PIN_OCC.near.cpu.frame }; }, pinOcc: (rows) => ({ shipPinR: SHIP_PIN_R, captures: PIN_OCC.n, renders: PIN_OCC.renders, rendersNear: PIN_OCC.rendersNear, cause: { ...PIN_OCC.cause }, frame: PIN_OCC.full.cpu.frame, nearFrame: PIN_OCC.near.cpu.frame, gateFrame: PIN_GATE.frame, reach: Math.round(PIN_OCC.reach), hidden: PIN_OCC.hid, w: PIN_OCC.w, h: PIN_OCC.h, meshes: PIN_MESHES.length, tips: PIN_TIPS.size, rows: rows ? PIN_MESHES.flatMap((m, mi) => { const e = m.instanceMatrix.array, st = m.userData.occ; const o = []; if (!m.visible) return o; for (let i = 0; i < m.count; i++) o.push([mi, i, Math.round(e[i * 16 + 12]), Math.round(e[i * 16 + 13]), Math.round(e[i * 16 + 14]), pinOccAnswer(e[i * 16 + 12], e[i * 16 + 13], e[i * 16 + 14]), st ? st.tgt[i] : -1, st ? st.why[i] : -1]); return o; }) : undefined }), PIN_OCC, PIN_TIPS, PIN_GATE, pinGate: () => { const one = (t) => t ? { view: t.view.toArray(), viewInv: t.viewInv.toArray(), proj: t.proj.toArray(), reach: t.reach, frame: t.frame, noFlats: t.noFlats } : null, im = (ch) => one(ch.slots[ch.gate]); const r = PIN_GATE.reach.value, S = PIN_GATE.soft.value; return { on: r.y > 0 ? 1 : 0, aNewer: r.z > 0, now: frameNo, frame: PIN_GATE.frame, W: PIN_OCC.w, H: PIN_OCC.h, far: PIN_OCC.far, A: im(PIN_OCC.near), B: im(PIN_OCC.full), soft: PIN_OCC.soft && !PIN_WHOLE ? { lo: S.x, hi: S.y, blend: S.z, r: S.w, P: PIN_GATE.prev.value.x > 0 ? one(PIN_GATE.pSlot) : null } : null, whole: PIN_WHOLE ? { r: PIN_GATE.whole.value.x, confirm: PIN_GATE.whole.value.y, rp: PIN_GATE.whole.value.z, P: PIN_GATE.prev.value.x > 0 ? one(PIN_GATE.pSlot) : null, ...PIN_WHOLE_CPU } : null, vertexTextures: renderer.capabilities.vertexTextures }; }, pinWhole: (o) => { const G = PIN_GATE.whole.value; if (o) { if (o.r != null) G.x = Math.min(3, Math.max(0.5, +o.r)); if (o.confirm != null) G.y = +o.confirm; if (o.rp != null) G.z = Math.min(3, Math.max(0.5, +o.rp)); for (const k of ['hide', 'hold', 'show', 'dwell']) if (o[k] != null) PIN_WHOLE_CPU[k] = +o[k]; } return { on: PIN_WHOLE, r: G.x, confirm: G.y, rp: G.z, ...PIN_WHOLE_CPU, prev: PIN_GATE.prev.value.toArray() }; }, pinSoft: (o) => { const S = PIN_GATE.soft.value; if (o) { if (o.lo != null) S.x = +o.lo; if (o.hi != null) S.y = +o.hi; if (o.blend != null) S.z = +o.blend; if (o.r != null) S.w = Math.min(2, Math.max(0.5, +o.r)); if (o.hide != null) PIN_SOFT_CPU.hide = +o.hide; if (o.show != null) PIN_SOFT_CPU.show = +o.show; } return { on: PIN_OCC.soft, lo: S.x, hi: S.y, blend: S.z, r: S.w, hide: PIN_SOFT_CPU.hide, show: PIN_SOFT_CPU.show, prev: PIN_GATE.prev.value.toArray() }; }, pinAsync: (on) => { if (on === false) { pinOccDrop(); PIN_ASYNC.off = true; } else if (on === true) PIN_ASYNC.off = false; return { webgl2: renderer.capabilities.isWebGL2, off: PIN_ASYNC.off, inFlight: !!PIN_ASYNC.sync, issued: PIN_ASYNC.issued, landed: PIN_ASYNC.landed, dropped: PIN_ASYNC.dropped, captures: PIN_OCC.n, renders: PIN_OCC.renders, rendersNear: PIN_OCC.rendersNear }; }, cull: () => { const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const tri = (m) => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3 * m.count; let tIn = 0, tTri = 0, tAll = 0, rIn = 0, rTri = 0; for (const m of TREE_MESHES) { tAll += tri(m); if (!m.frustumCulled || f.intersectsObject(m)) { tIn++; tTri += tri(m); } } for (const m of TIE_RUNS) if (m.parent && m.parent.visible && (!m.frustumCulled || f.intersectsObject(m))) { rIn++; rTri += 12 * m.count; } return { pending: pendingUpload.length, trees: TREE_MESHES.length, treesDrawn: tIn, treeTris: tTri, treeTrisAll: tAll, tieRuns: TIE_RUNS.length, tieRunsDrawn: rIn, tieTris: rTri, tieTrisAll: TIE_RUNS.reduce((a, m) => a + 12 * m.count, 0) }; }, lampGain: (k) => { LAMP_GAIN = +k; LAMPMAP.cx = 1e9; return LAMP_GAIN; }, ferry: () => ({ ready: FERRY.ready, vis: FERRY.rec.vis, docked: FERRY.rec.docked, x: Math.round(FERRY.rec.x), z: Math.round(FERRY.rec.z) }), ferryFix: (x, z, hdg, sog, age) => { const gms = sog * 0.5144; shipMap.set(FERRY_MMSI, { mmsi: FERRY_MMSI, name: 'M/V FREEDOM', fx: x, fz: z, ft: performance.now() - (age || 0) * 1000, dx: x, dz: z, sog, cog: hdg, hdg, th: true, moored: sog < 0.25, vx: Math.sin(hdg * DEG) * gms, vz: -Math.cos(hdg * DEG) * gms, len: 28, beam: 14, tn: 'Passenger' }); return true; }, ferryCard: () => { if (!FERRY.rec.vis) return false; pickedTrain = FERRY.rec; ferryCard(FERRY.rec); vehinfoEl.hidden = false; return vehinfoBody.innerHTML; }, roofKit: () => ({ ...(PERF.roofKit || {}), laid: ROOFKIT.laid, off: ROOFKIT.off, counts: ROOFKIT.meshes.map((m) => m.count), r: ROOFKIT.r }), roofKitOn, lampMap: () => ({ cx: LAMPMAP.cx, cz: LAMPMAP.cz, renders: LAMPMAP.renders, lamps: LAMPMAP.n, on: +lampMapU.uLampOn.value.toFixed(3), gain: LAMP_GAIN, span: LAMPMAP.span, size: LAMPMAP.size }),
+        { id: 't90', num: '90', route: 'Palmetto', lat: 39.9560, lon: -75.1815, hdg: 'N', mph: 0, state: 'Active', fix: nowS - 5, orig: 'SAV', dest: 'New York Penn', destCode: 'NYP', next: { code: 'PHL', name: 'Philadelphia 30th Street', sch: nowS - 60, est: nowS + 120, late: 3 }, timely: '3 Minutes Late' }], performance.now(), nowS); return amtrakMap.size; }, cardFor: (kind, id) => { if (kind === 'amtrak') { const p = amtrakMap.get(id); if (!p) return false; pickedTrain = p; amtrakCard(p); } else if (kind === 'patco') { const p = patcoMap.get(id) || [...patcoMap.values()][0]; if (!p) return false; pickedTrain = p; patcoCard(p); } else if (kind === 'closure') { const r = CLOSURES.recs.find((q) => q.id === id || q.addr === id); if (!r) return false; pickedClosure = r; closureCard(r); } else if (kind === 'flight') { const p = flightMap.get(id); if (!p) return false; flightCard(p); } else if (kind === 'market') { const m = markets.find((q) => q.n === id); if (!m) return false; pickedMarket = m; marketCard(m); } else if (kind === 'marker') { const r = markerRecs.find((q) => q.name === id); if (!r) return false; pickedMarker = r; markerCard(r); } else if (kind === 'art') { const r = artRecs.find((q) => q.title === id); if (!r) return false; pickedArt = r; artCard(r); } else { const v = shipMap.get(id); if (!v) return false; shipCard(v); } vehinfoEl.hidden = false; return vehinfoBody.innerHTML; }, railWalk, locateAt: locateFix, inPhiladelphia, notice, civic: () => ({ lib: CIVIC_S.lib.length, rec: CIVIC_S.rec.length, drawn: CIVIC_S.drawn, on: CIVIC.on }), civicOpen: (name) => { const r = CIVIC_S.lib.concat(CIVIC_S.rec).find((q) => q.n === name); if (!r) return false; openCivicCard(r); return vehinfoBody.innerHTML; }, stops: () => ({ bus: STOPS.bus.length, rail: STOPS.rail.length, drawn: STOPS.drawn, on: STOPS.on, stations: STOPS.stations, busPins: busStopPin && busStopPin.count, railPins: railStationPin && railStationPin.count }), stopOpen: (kind, name) => { const r = (kind === 'rail' ? STOPS.rail : STOPS.bus).find((q) => q.n === name || String(q.id) === String(name)); if (!r) return false; openStopCard(r); return true; }, bldgTap: (cx, cy) => { septaNdc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1); septaRay.setFromCamera(septaNdc, camera); return bldgPick(cx, cy); }, bldgCardHtml: () => vehinfoBody.innerHTML, bldgCovers: (x, y, z) => { camera.updateMatrixWorld(); return bldgCovers(x, y, z); }, alerts: () => ({ list: ALERTS.list, sites: ALERTS.sites.length, kind: ALERTS.sitesKind }), alertTest: (ev, list) => { alertsSet(list || [{ id: 'test-' + Date.now(), event: ev || 'Heat Advisory', onset: new Date(Date.now() - 3600e3).toISOString(), ends: new Date(Date.now() + 5 * 3600e3).toISOString(), expires: new Date(Date.now() + 3600e3).toISOString(), status: 'Actual', messageType: 'Alert' }]); return ALERTS.list.length; }, patco: () => ({ ready: patcoReady, on: AMTRAK.on, stats: PATCO_STATS, typical: PATCO_S.typical, sec: Math.round(patcoNowSec(performance.now())), running: [...patcoMap.values()].map((p) => ({ id: p.id, d: p.d, cars: p.cars, t0: p.t0, t1: p.t1, vis: p.vis, x: Math.round(p.hx), y: +p.hy.toFixed(1), z: Math.round(p.hz) })), drawn: patcoReady ? [patcoCar.count, patcoPin.count] : null }), patcoTest: (sec) => { PATCO_S.force = sec == null ? null : +sec; PATCO_S.reconAt = 0; return sec; }, patcoCheck: () => { const L = Math.hypot(BFB_B[0] - BFB_A[0], BFB_B[1] - BFB_A[1]); return patcoTracks().map((t) => { let dev = 0, walk = 1e9; for (let i = 0; i < t.n; i++) if (t.near(i) && t.a[i] >= 0 && t.a[i] <= L) { const f = bfbDeckY(t.a[i] / L) + 1.0; dev = Math.max(dev, Math.abs(t.y[i] - f)); walk = Math.min(walk, (bfbDeckY(t.a[i] / L) + 5.625) - (t.y[i] + 0.4 + 4.02)); } return { d: t.d, side: t.side, mouthP: +t.mouthP.toFixed(1), mouthC: +t.mouthC.toFixed(1), stops: t.st, bedDevOnSpan: +dev.toFixed(3), walkwayClear: +walk.toFixed(3) }; }); }, pinOccAt: (x, y, z) => { const F = PIN_OCC.full.cpu; if (!F.ok) return null; _pov.set(x, y, z).applyMatrix4(F.view); const vz = -_pov.z; _pov.applyMatrix4(F.proj); const W = PIN_OCC.w, H = PIN_OCC.h, px = Math.floor((_pov.x * 0.5 + 0.5) * W), py = Math.floor((_pov.y * 0.5 + 0.5) * H); const ds = []; for (let j = py - 1; j <= py + 1; j++) for (let i = px - 1; i <= px + 1; i++) if (i >= 0 && j >= 0 && i < W && j < H) ds.push(Math.round(occUnpack(F.buf, (j * W + i) * 4))); return { vz: Math.round(vz), need: Math.round(occNeed(vz)), px, py, ds, vis: pinOccVisible(x, y, z), answer: pinOccAnswer(x, y, z), tip: pinOccTipAnswer(x, y, z), frame: F.frame, nearFrame: PIN_OCC.near.cpu.frame }; }, pinOcc: (rows) => ({ shipPinR: SHIP_PIN_R, line: PIN_LINE ? PIN_HIDE_R : null, prep: PIN_LINE ? PIN_OCC_PREP : null, close: PIN_OCC.close, captures: PIN_OCC.n, renders: PIN_OCC.renders, rendersNear: PIN_OCC.rendersNear, cause: { ...PIN_OCC.cause }, frame: PIN_OCC.full.cpu.frame, nearFrame: PIN_OCC.near.cpu.frame, gateFrame: PIN_GATE.frame, reach: Math.round(PIN_OCC.reach), hidden: PIN_OCC.hid, w: PIN_OCC.w, h: PIN_OCC.h, meshes: PIN_MESHES.length, tips: PIN_TIPS.size, rows: rows ? PIN_MESHES.flatMap((m, mi) => { const e = m.instanceMatrix.array, st = m.userData.occ; const o = []; if (!m.visible) return o; for (let i = 0; i < m.count; i++) o.push([mi, i, Math.round(e[i * 16 + 12]), Math.round(e[i * 16 + 13]), Math.round(e[i * 16 + 14]), pinOccAnswer(e[i * 16 + 12], e[i * 16 + 13], e[i * 16 + 14]), st ? st.tgt[i] : -1, st ? st.why[i] : -1]); return o; }) : undefined }), PIN_OCC, PIN_TIPS, PIN_GATE, pinGate: () => { const one = (t) => t ? { view: t.view.toArray(), viewInv: t.viewInv.toArray(), proj: t.proj.toArray(), reach: t.reach, frame: t.frame, noFlats: t.noFlats } : null, im = (ch) => one(ch.slots[ch.gate]); const r = PIN_GATE.reach.value, S = PIN_GATE.soft.value; return { on: r.y > 0 ? 1 : 0, aNewer: r.z > 0, line: r.w, now: frameNo, frame: PIN_GATE.frame, W: PIN_OCC.w, H: PIN_OCC.h, far: PIN_OCC.far, A: im(PIN_OCC.near), B: im(PIN_OCC.full), soft: PIN_OCC.soft && !PIN_WHOLE ? { lo: S.x, hi: S.y, blend: S.z, r: S.w, P: PIN_GATE.prev.value.x > 0 ? one(PIN_GATE.pSlot) : null } : null, whole: PIN_WHOLE ? { r: PIN_GATE.whole.value.x, confirm: PIN_GATE.whole.value.y, rp: PIN_GATE.whole.value.z, P: PIN_GATE.prev.value.x > 0 ? one(PIN_GATE.pSlot) : null, ...PIN_WHOLE_CPU } : null, vertexTextures: renderer.capabilities.vertexTextures }; }, pinWhole: (o) => { const G = PIN_GATE.whole.value; if (o) { if (o.r != null) G.x = Math.min(3, Math.max(0.5, +o.r)); if (o.confirm != null) G.y = +o.confirm; if (o.rp != null) G.z = Math.min(3, Math.max(0.5, +o.rp)); for (const k of ['hide', 'hold', 'show', 'dwell']) if (o[k] != null) PIN_WHOLE_CPU[k] = +o[k]; } return { on: PIN_WHOLE, r: G.x, confirm: G.y, rp: G.z, ...PIN_WHOLE_CPU, prev: PIN_GATE.prev.value.toArray() }; }, pinSoft: (o) => { const S = PIN_GATE.soft.value; if (o) { if (o.lo != null) S.x = +o.lo; if (o.hi != null) S.y = +o.hi; if (o.blend != null) S.z = +o.blend; if (o.r != null) S.w = Math.min(2, Math.max(0.5, +o.r)); if (o.hide != null) PIN_SOFT_CPU.hide = +o.hide; if (o.show != null) PIN_SOFT_CPU.show = +o.show; } return { on: PIN_OCC.soft, lo: S.x, hi: S.y, blend: S.z, r: S.w, hide: PIN_SOFT_CPU.hide, show: PIN_SOFT_CPU.show, prev: PIN_GATE.prev.value.toArray() }; }, pinAsync: (on) => { if (on === false) { pinOccDrop(); PIN_ASYNC.off = true; } else if (on === true) PIN_ASYNC.off = false; return { webgl2: renderer.capabilities.isWebGL2, off: PIN_ASYNC.off, inFlight: !!PIN_ASYNC.sync, issued: PIN_ASYNC.issued, landed: PIN_ASYNC.landed, dropped: PIN_ASYNC.dropped, captures: PIN_OCC.n, renders: PIN_OCC.renders, rendersNear: PIN_OCC.rendersNear }; }, cull: () => { const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const tri = (m) => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3 * m.count; let tIn = 0, tTri = 0, tAll = 0, rIn = 0, rTri = 0; for (const m of TREE_MESHES) { tAll += tri(m); if (!m.frustumCulled || f.intersectsObject(m)) { tIn++; tTri += tri(m); } } for (const m of TIE_RUNS) if (m.parent && m.parent.visible && (!m.frustumCulled || f.intersectsObject(m))) { rIn++; rTri += 12 * m.count; } return { pending: pendingUpload.length, trees: TREE_MESHES.length, treesDrawn: tIn, treeTris: tTri, treeTrisAll: tAll, tieRuns: TIE_RUNS.length, tieRunsDrawn: rIn, tieTris: rTri, tieTrisAll: TIE_RUNS.reduce((a, m) => a + 12 * m.count, 0) }; }, lampGain: (k) => { LAMP_GAIN = +k; LAMPMAP.cx = 1e9; return LAMP_GAIN; }, ferry: () => ({ ready: FERRY.ready, vis: FERRY.rec.vis, docked: FERRY.rec.docked, x: Math.round(FERRY.rec.x), z: Math.round(FERRY.rec.z) }), ferryFix: (x, z, hdg, sog, age) => { const gms = sog * 0.5144; shipMap.set(FERRY_MMSI, { mmsi: FERRY_MMSI, name: 'M/V FREEDOM', fx: x, fz: z, ft: performance.now() - (age || 0) * 1000, dx: x, dz: z, sog, cog: hdg, hdg, th: true, moored: sog < 0.25, vx: Math.sin(hdg * DEG) * gms, vz: -Math.cos(hdg * DEG) * gms, len: 28, beam: 14, tn: 'Passenger' }); return true; }, ferryCard: () => { if (!FERRY.rec.vis) return false; pickedTrain = FERRY.rec; ferryCard(FERRY.rec); vehinfoEl.hidden = false; return vehinfoBody.innerHTML; }, roofKit: () => ({ ...(PERF.roofKit || {}), laid: ROOFKIT.laid, off: ROOFKIT.off, counts: ROOFKIT.meshes.map((m) => m.count), r: ROOFKIT.r }), roofKitOn, lampMap: () => ({ cx: LAMPMAP.cx, cz: LAMPMAP.cz, renders: LAMPMAP.renders, lamps: LAMPMAP.n, on: +lampMapU.uLampOn.value.toFixed(3), gain: LAMP_GAIN, span: LAMPMAP.span, size: LAMPMAP.size }),
       // Round 89: the one call that settles "are there strips of land in the river". Walks the
       // Schuylkill's own centreline at 10 m and reports where the DRAWN ground rises above the
       // water sheet, which is exactly what a strip is. Mike reported those strips eight times

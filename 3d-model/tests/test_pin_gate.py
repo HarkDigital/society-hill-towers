@@ -35,6 +35,8 @@ const PIN_OCC = { w: W, h: H, far: FAR, wide: 1.5, near: { cpu: { ok: false, fra
 const _pov = new THREE.Vector3();
 const camera = new THREE.PerspectiveCamera(60, 2, 0.75, 26000);
 camera.updateMatrixWorld();
+let PIN_LINE = false, PIN_HIDE_R = Infinity;   // Round 284: the line, off here (?pinline=0) unless a test sets it
+PINPAST
 // an image drawn from the camera as it stands, reaching `reach`, of a scene given as depth(ndcX, ndcY) (metres along the view axis)
 function image(depth, reach = FAR, frame = frameNo) {
   camera.updateMatrixWorld();
@@ -63,7 +65,7 @@ class PinAnswers(unittest.TestCase):
         cls.block = cut('  const occUnpack = ', '  // the zone a pin is judged in')
 
     def run_js(self, body):
-        script = HARNESS.replace('THREE_PATH', THREE).replace('BLOCK', self.block) + body
+        script = HARNESS.replace('THREE_PATH', THREE).replace('PINPAST', cut('  const pinPast = ', '\n')).replace('BLOCK', self.block) + body
         r = subprocess.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
@@ -160,10 +162,20 @@ PIN_OCC.near.slots = []; PIN_OCC.near.gate = -1;
 r.covers = pinGateCovers(...tip); r.coversClear = pinGateCovers(...at(0.5, 0, 300).toArray()); r.coversOutside = pinGateCovers(...at(1.6, 0, 300).toArray());
 frameNo = 200; r.coversStill = pinGateCovers(...tip);                     // an old image, the eye where it was drawn
 camera.position.x += 1; camera.updateMatrixWorld(); r.coversMoved = pinGateCovers(...tip);   // an old image from elsewhere: it says nothing
+// Round 284: under the line a tip past it is drawn whatever the images say and one inside it is asked as above; and where the
+// images cannot answer (an old image from elsewhere, a point outside them) pinGateCovers says what it is handed, for the
+// one-pixel render to answer
+PIN_LINE = true; PIN_HIDE_R = 160.934; renderer.capabilities.vertexTextures = true;
+r.lineFar = pinGateShows(...tip);                                         // 300 m out, behind the wall: past the line, drawn
+r.lineNear = pinGateShows(...at(-0.5, 0, 130).toArray());                 // 150 m out behind it: inside the line, hidden
+r.lineUnknownMoved = pinGateCovers(...tip, null);
+camera.position.x -= 1; camera.updateMatrixWorld(); frameNo = 100;
+r.lineCovers = pinGateCovers(...tip, null); r.lineUnknownOutside = pinGateCovers(...at(1.6, 0, 300).toArray(), null);
 console.log(JSON.stringify(r));''')
         self.assertEqual(out, {'none': False, 'cpu': 1, 'gate': False, 'clear': True, 'reads': 1, 'nearTip': True, 'farBehind': False,
                                'farClear': True, 'reads2': 2, 'noGate': True, 'covers': True, 'coversClear': False, 'coversOutside': False,
-                               'coversStill': True, 'coversMoved': False})
+                               'coversStill': True, 'coversMoved': False, 'lineFar': True, 'lineNear': False, 'lineUnknownMoved': None,
+                               'lineCovers': True, 'lineUnknownOutside': None})
 
     def test_soft_answer(self):
         # Round 262/263: the soft gate's CPU twin. A wall fills the left half of the screen 100 m out, open sky the right; a tip

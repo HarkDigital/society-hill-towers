@@ -16214,3 +16214,77 @@ whole: flashes 38 to 2, pulses 2,351 to 40, toggles 1,938 to 405, through 53 to 
 67,026 deep pin-frames), shown of clear 0.792, 0.892, 0.794 to 0.744, 0.852, 0.744.
 
 Deployed Dec 4 (philly3d.com verified by sha256) and sent to TestFlight as app build 86.
+
+## Round 284 — buildings hide a pin only within a tenth of a mile (Dec 5)
+
+Mike, Dec 5, the day after Round 282's whole gate went to the app: "It is still having pins show up and disappear too
+quickly. Only hide the pins behind buildings when they are within .1 miles".
+
+Round 202 (Oct 15) did exactly this at his word ("they should show regardless unless the user is very close, 0.1 miles"),
+and Round 204 took it back the next day at his word ("The not having buildings hide pins thing is not good. Lets go back
+to buildings hiding pins"). This round is his call again; CLAUDE.md now says so beside the rule, so it is not reversed
+without him.
+
+**What changed** (`PIN_LINE`, `?pinline=0` keeps Round 282's rule at every distance; JavaScript and the pins' vertex text):
+- `PIN_HIDE_R` 160.934 m, the straight line from the eye to the pin's tip. Past it nothing hides a pin.
+- The gate: every gate's `pinOccGate()` (the whole one, the soft one, the old one) first asks `pinOccPast()`, the tip in
+  the eye's own frame through `modelViewMatrix` (r149 hands a MeshBasicMaterial no `cameraPosition`) against
+  `uPinOccReach.w`, which was unused and now carries the line (0 under the hatch). One shader text for both arms: the
+  hatch is the uniform. The pins' vertex programs compile once more on every device (their text changed; the key did not).
+- The CPU's judge (`pinOccJudge`): a tip past the line is shown at once and at full when it comes into view or into a new
+  slot (`pinRise` already eases a new record in), and over `PIN_FADE` when it was hidden up close and the eye backs
+  away. Crossing in, it keeps its state until Round 282's rules hide it (two covered images or 0.25 s; the gate hides a
+  deep tip the frame its image is drawn).
+- The placards and score bubbles (`pinBlocked`) run the same judge, so past the line they show; the roof grid's line of
+  sight past 28.5 km (`losClear`) is asked only under the hatch.
+- The images: drawn only while a placard asks or a tip in view stands within `PIN_OCC_PREP` 300 m (`PIN_OCC.close`), so
+  one already holds a pin when it crosses the line, and they reach only those tips (the first image too, which took the
+  30 km packing range). With nothing within 300 m in view no image is drawn at all.
+- The taps: a pin past the line takes a tap (`pinGateShows`). A thing with no gate (a bus, a post, a plinth, a tree, a
+  closed block) asks the images first and, where they cannot answer (none drawn, too old, past their reach, outside
+  them), the building tap's one-pixel render at the thing's OWN pixel (`bldgCovers`, through `pinGateCovers(x, y, z,
+  null)`). Round 202 asked that render at the tap's pixel, which for a tap just beside a bus finds the road in front of
+  it and refuses the bus.
+
+**Measured** (`pin_flash.mjs`, the same flights on Round 282's page, this page and this page under `?pinline=0`; the phone
+path is 740 by 360 at 1.25 and 30 frames a second, `--desk` the computer's 1280 by 720 at 60; no console errors, every
+build at Ready in 16 to 17 s):
+
+| phone, south / oldcity / turn / cc | Round 282 | Round 284 | `?pinline=0` |
+|---|---|---|---|
+| flashes | 1 / 2 / 0 / 2 | 0 / 0 / 0 / 0 | 0 / 2 / 0 / 2 |
+| size pulses | 6 / 58 / 1 / 7 | 0 / 0 / 0 / 0 | 4 / 58 / 1 / 7 |
+| show and hide toggles | 74 / 411 / 10 / 69 | 0 / 1 / 0 / 0 | 75 / 411 / 10 / 69 |
+| shown of the clear | 0.935 / 0.706 / 0.855 / 0.653 | 1 / 1 / 1 / 1 | 0.936 / 0.706 / 0.855 / 0.653 |
+| CPU ms a frame | 4.57 / 3.92 / 3.70 / 3.88 | 4.69 / 4.07 / 3.73 / 3.86 | 4.74 / 4.14 / 3.79 / 4.04 |
+
+The hatch reads as Round 282 did (south's difference is the run's noise). `through` (a pin drawn over a building in
+front of it) goes from 36 / 131 / 22 / 55 to 1,270 / 24,635 / 627 / 13,852, every one of them past the line but 6 (oldcity,
+none deep): that is the request. These flights stand few pins within a tenth of a mile (oldcity 125 pin-frames of 63,062,
+the others none), so a new flight, `low`, crosses Old City at 60 m and 15 m/s (172,804 pin-frames, 6,812 within the line):
+flashes 13 to 4, pulses 114 to 10, toggles 478 to 68, shown of the clear 0.574 to 0.995, through 207 to 109,244 (22 within
+the line). Every flash, pulse and toggle left on it is inside the line, where Round 282's rules still hide a pin: a
+covered pin hidden as it crosses in (two covered images), and pins that hover at the line.
+
+The computer path (oldcity / turn / cc / low): flashes 1 / 4 / 0 / 4 to 0 / 0 / 0 / 2, pulses 36 / 10 / 5 / 92 to
+0 / 0 / 0 / 10, toggles 331 / 18 / 53 / 388 to 3 / 0 / 0 / 67, shown of the clear 0.742 / 0.847 / 0.749 / 0.763 to
+1 / 1 / 1 / 0.994, CPU ms 11.21 / 10.02 / 7.56 / 9.72 against 11.67 / 10.0 / 7.83 / 11.21.
+
+No CPU is saved at these heights: a tip within 300 m is nearly always in view below 100 m or so, so the images are drawn
+as often as before (598 / 851 / 361 / 395 against the hatch's 602 / 850 / 361 / 395; `low` 2,264 both ways), only nearer
+(each reaches some 300 to 380 m). They stop only higher up, or where no pin stands near. The tap's render
+(`__dbg.bldgCovers`, the pane): from 25 m up 420 m south of the South Tower, points ahead at 30 to 300 m read clear and
+at 450 m and on, behind its face at 410 m, covered, with the camera's projection given back to the bit.
+
+`tests/pin_gate_gpu.html` (Metal, the pane) checks the line in every gate: past it every pin drawn with no image and
+whatever the image says (700 of 700, 438 of them behind its buildings), inside it no image still hides every pin, the
+whole gate's twin agrees inside the line exactly as without it, and under `?pinsoft=0` the old gate agrees with the CPU
+for 700 of 700. `tests/test_pin_fade.py`'s `PinPolicyLine` runs every flight of the file again under the line (the four
+that stood a pin past it moved inside), plus a far pin shown at once and the crossing both ways; `tests/test_cull.py`
+the first image's reach under both arms; `tests/test_pin_gate.py` the tap's answers under the line; `tests/test_occ_flats.py` counts the tap's second
+one-pixel render. The whole suite passes (2,026 tests).
+
+The harness: `pin_through.js` applies the page's line in its recomputed gate (`__dbg.pinGate().line`) and splits every
+count at a tenth of a mile on every build; `pin_flash.mjs` prints the split and each run's `cpuMs`.
+
+Deployed Dec 5 (philly3d.com verified by sha256) and sent to TestFlight.
