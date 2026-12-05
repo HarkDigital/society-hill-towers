@@ -16208,3 +16208,9 @@ show, dwell })` tunes it live with no compile.
 
 The harness gained `pulses` (a pin's drawn size reversing by 0.2 or more), `toggles`, `tv` (the summed change in drawn
 size) and `tdWhy`, the `cc` flight, and whole and cpu variants.
+
+On the computer path (`--desk`, 1280 by 720 at 60 frames a second, the same three flights), the soft gate against the
+whole: flashes 38 to 2, pulses 2,351 to 40, toggles 1,938 to 405, through 53 to 151, throughDeep 0 and 0 (of 67,009 and
+67,026 deep pin-frames), shown of clear 0.792, 0.892, 0.794 to 0.744, 0.852, 0.744.
+
+Deployed Dec 4 (philly3d.com verified by sha256) and sent to TestFlight as app build 86.
